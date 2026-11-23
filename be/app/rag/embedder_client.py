@@ -1,12 +1,16 @@
+from typing import Literal
+
 import httpx
 
 from app.config import settings
 
+EmbedKind = Literal["query", "passage"]
 
-async def embed(texts: list[str]) -> list[list[float]]:
+
+async def embed(texts: list[str], kind: EmbedKind = "passage") -> list[list[float]]:
     url = f"{settings.embedder_url.rstrip('/')}/embed"
     async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.post(url, json={"texts": texts})
+        resp = await client.post(url, json={"texts": texts, "kind": kind})
         resp.raise_for_status()
         payload = resp.json()
         return payload["vectors"]
