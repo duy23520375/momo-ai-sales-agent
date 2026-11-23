@@ -1,0 +1,54 @@
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    postgres_user: str = "app"
+    postgres_password: str = "app"
+    postgres_db: str = "sales"
+    database_url: str = "postgresql+asyncpg://app:app@db:5432/sales"
+
+    embedder_url: str = "http://embedder:8000"
+    embed_dim: int = 384
+
+    llm_mode: str = "auto"  # auto | mock
+    glm_api_key: str = ""
+    glm_base_url: str = "https://api.z.ai/api/paas/v4/"
+    glm_model: str = "glm-4.6"
+    google_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
+
+    shop_name: str = "TechDesk"
+    shop_bank_id: str = "970422"
+    shop_account_no: str = "0000000000"
+    shop_account_name: str = "TECHDESK DEMO"
+
+    cors_origins_raw: str = Field(default="http://localhost:3000", validation_alias="CORS_ORIGINS")
+
+    @property
+    def llm_mode_effective(self) -> str:
+        if self.llm_mode.strip().lower() == "mock":
+            return "mock"
+        if not self.glm_api_key.strip() and not self.google_api_key.strip():
+            return "mock"
+        return "live"
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [item.strip() for item in self.cors_origins_raw.split(",") if item.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

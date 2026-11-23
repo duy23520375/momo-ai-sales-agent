@@ -1,0 +1,32 @@
+[
+  {
+    "topic": "warranty",
+    "question": "Chính sách bảo hành và đổi mới sản phẩm của TechDesk như thế nào?",
+    "answer": "Tất cả sản phẩm chính hãng tại TechDesk được bảo hành từ 6 đến 24 tháng tùy mẫu (xem chi tiết từng SKU) và hỗ trợ đổi mới 1-1 trong 7 ngày đầu nếu phát sinh lỗi phần cứng từ nhà sản xuất (còn nguyên hộp và tem bảo hành)."
+  },
+  {
+    "topic": "installment",
+    "question": "Điều kiện áp dụng trả góp 0% tại cửa hàng là gì?",
+    "answer": "TechDesk hỗ trợ trả góp 0% lãi suất với kỳ hạn 3 tháng hoặc 6 tháng cho mọi đơn hàng có tổng thanh toán từ 1.500.000đ trở lên. Số tiền mỗi kỳ được hệ thống tính chia đều chính xác theo tổng đơn sau giảm giá."
+  },
+  {
+    "topic": "wholesale",
+    "question": "Mua số lượng lớn cho công ty (B2B) có được giảm giá sỉ không?",
+    "answer": "Đơn hàng có tổng số lượng từ 10 sản phẩm trở lên được tự động giảm 5% trên tổng giá trị đơn hàng. Nếu doanh nghiệp cần mức chiết khấu sâu hơn (trên 10%), yêu cầu sẽ được gửi tới quản lý cửa hàng duyệt trực tiếp."
+  },
+  {
+    "topic": "shipping",
+    "question": "Phí giao hàng và thời gian giao nhận mất bao lâu?",
+    "answer": "Miễn phí giao hàng toàn quốc cho đơn từ 1.000.000đ; đơn dưới 1.000.000đ đồng giá 30.000đ. Nội thành TP.HCM và Hà Nội giao trong 2-4 giờ (hỏa tốc) hoặc 1 ngày; các tỉnh khác từ 2-3 ngày làm việc."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Bàn phím cơ KeyFlow bị mất kết nối Bluetooth hoặc không nhận phím trên MacBook thì xử lý sao?",
+    "answer": "Anh/chị thử lần lượt 3 bước sau: (1) Gạt công tắc hông trái sang đúng chế độ Mac và bật Bluetooth; (2) Nhấn giữ tổ hợp Fn + Q (hoặc Fn + 1) trong 4 giây cho tới khi đèn nhấp nháy nhanh để ghép nối lại; (3) Nếu vẫn chưa được, nhấn giữ Fn + J + Z trong 4 giây để reset mặc định bàn phím."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Hub USB-C 7-in-1 cắm vào laptop nhưng không xuất được hình ảnh HDMI?",
+    "answer": "Anh/chị kiểm tra 3 điểm: (1) Cổng USB-C trên laptop có hỗ trợ xuất hình DisplayPort Alt Mode hoặc Thunderbolt không; (2) Thử rút và cắm chặt lại dây HDMI hai đầu; (3) Nếu dùng thêm sạc qua cổng PD của hub, cần dùng củ sạc tối thiểu 65W để đủ nguồn cho màn hình rời."
+  }
+]

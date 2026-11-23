@@ -1,0 +1,98 @@
+from app.guardrails.checks import ToolRecord, run_guardrails
+
+
+def test_grounded_amount_passes():
+    records = [
+        ToolRecord(
+            name="search_products",
+            ok=True,
+            output={"items": [{"sku": "KB-001", "price": 1890000}]},
+        )
+    ]
+    violations = run_guardrails("Mẫu KB-001 hiện có giá 1.890.000đ ạ.", records)
+    assert violations == []
+
+
+def test_ungrounded_amount_fails():
+    records = [
+        ToolRecord(
+            name="search_products",
+            ok=True,
+            output={"items": [{"sku": "KB-001", "price": 1890000}]},
+        )
+    ]
+    violations = run_guardrails("Mẫu KB-001 đang khuyến mãi còn 1.250.000đ ạ.", records)
+    assert [v.code for v in violations] == ["ungrounded_amount"]
+
+
+def test_unknown_sku_fails():
+    records = [
+        ToolRecord(
+            name="search_products",
+            ok=True,
+            output={"items": [{"sku": "KB-001", "price": 1890000}]},
+        )
+    ]
+    violations = run_guardrails("Anh/chị có thể xem thêm mẫu KB-999 ạ.", records)
+    assert [v.code for v in violations] == ["unknown_sku"]
+
+
+def test_fabricated_order_claim_without_tool_fails():
+    violations = run_guardrails("Dạ em đã tạo đơn hàng thành công cho anh/chị rồi ạ.", [])
+    assert [v.code for v in violations] == ["fabricated_action"]
+
+
+def test_order_claim_allowed_when_tool_succeeded():
+    records = [
+        ToolRecord(
+            name="create_order_with_qr",
+            ok=True,
+            output={"ok": True, "order_code": "DH-0002", "amount": 1890000},
+        )
+    ]
+    violations = run_guardrails(
+        "Dạ em đã tạo đơn DH-0002 với tổng tiền 1.890.000đ ạ.", records
+    )
+    assert violations == []
+
+
+def test_fabricated_order_code_fails():
+    records = [
+        ToolRecord(
+            name="search_products",
+            ok=True,
+            output={"items": [{"sku": "KB-001", "price": 1890000}]},
+        )
+    ]
+    violations = run_guardrails("Mã đơn của anh/chị là DH-8888 nhé.", records)
+    assert [v.code for v in violations] == ["fabricated_action"]
+
+
+def test_fabricated_ticket_claim_fails():
+    violations = run_guardrails("Em đã mở phiếu bảo hành cho anh/chị rồi ạ.", [])
+    assert [v.code for v in violations] == ["fabricated_action"]
+
+
+def test_fabricated_payment_claim_fails_when_receipt_invalid():
+    records = [
+        ToolRecord(
+            name="verify_payment_receipt",
+            ok=True,
+            output={"ok": True, "risk_status": "duplicate", "order_code": "DH-0002"},
+        )
+    ]
+    violations = run_guardrails("Hệ thống đã xác nhận thanh toán cho đơn DH-0002 ạ.", records)
+    assert [v.code for v in violations] == ["fabricated_action"]
+
+
+def test_failed_tool_output_does_not_ground_sku_or_amount():
+    records = [
+        ToolRecord(
+            name="calculate_quote",
+            ok=False,
+            output={"sku": "KB-001", "total": 1890000},
+        )
+    ]
+    violations = run_guardrails("Mẫu KB-001 giá 1.890.000đ ạ.", records)
+    codes = {v.code for v in violations}
+    assert codes == {"ungrounded_amount", "unknown_sku"}

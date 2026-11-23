@@ -1,0 +1,79 @@
+export interface RelatedProduct {
+  sku: string;
+  name: string;
+}
+
+export interface ProductArtifactItem {
+  sku: string;
+  name: string;
+  price: number;
+  stock: number;
+  image_url?: string | null;
+  related: RelatedProduct[];
+}
+
+export interface ProductsArtifact {
+  type: "products";
+  items: ProductArtifactItem[];
+}
+
+export interface QuoteLine {
+  sku: string;
+  name: string;
+  qty: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface QuoteArtifact {
+  type: "quote";
+  lines: QuoteLine[];
+  subtotal: number;
+  discount: number;
+  total: number;
+  installment: {
+    months: number;
+    monthly: number;
+  } | null;
+  warnings: string[];
+}
+
+export interface QrArtifact {
+  type: "qr";
+  order_code: string;
+  amount: number;
+  url: string;
+}
+
+export type ChatArtifact = ProductsArtifact | QuoteArtifact | QrArtifact;
+
+export interface ToolChipState {
+  name: string;
+  status: "running" | "done" | "error";
+  summary?: string;
+}
+
+export interface GuardrailResult {
+  passed: boolean;
+  violations: string[];
+  retried: boolean;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  tools?: ToolChipState[];
+  guardrail?: GuardrailResult | null;
+  artifacts?: ChatArtifact[];
+  error?: string | null;
+}
+
+export type SseEvent =
+  | { event: "session"; data: { session_id: string; turn_id: string } }
+  | { event: "tool_start"; data: { name: string; args: Record<string, unknown> } }
+  | { event: "tool_end"; data: { name: string; ok: boolean; summary: string } }
+  | { event: "guardrail"; data: GuardrailResult }
+  | { event: "message"; data: { text: string; artifacts: ChatArtifact[] } }
+  | { event: "error"; data: { message: string } }
+  | { event: "done"; data: Record<string, never> };

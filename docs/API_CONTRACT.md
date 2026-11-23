@@ -1,0 +1,143 @@
+# API Contract — TechDesk AI Sales Agent
+
+Tài liệu đặc tả giao tiếp giữa Frontend (`fe/`) và Backend (`be/`). Mọi PR thay đổi endpoint, payload hoặc SSE event bắt buộc cập nhật file này trong cùng PR.
+
+> **Nguyên tắc Streaming & Guardrail:** Backend **không stream token thô trực tiếp từ LLM** ra client. Toàn bộ câu trả lời phải đi qua node kiểm duyệt (`Guardrails`) xong xuôi mới phát event `message` (sau đó Frontend có thể chạy hiệu ứng typewriter).
+
+---
+
+## 1. `GET /health`
+
+Kiểm tra trạng thái kết nối Database, Embedder 384d và chế độ LLM đang chạy.
+
+**Response `200 OK`:**
+```json
+{
+  "status": "ok",
+  "db": "ok",
+  "embedder": "ok",
+  "llm_mode": "mock"
+}
+```
+- `status`: `"ok"` khi cả `db` và `embedder` đều `"ok"`, ngược lại `"degraded"`.
+- `db`: `"ok"` | `"error"`
+- `embedder`: `"ok"` | `"error"`
+- `llm_mode`: `"mock"` | `"live"`
+
+---
+
+## 2. `GET /api/products`
+
+Lấy danh sách sản phẩm trong DB (phục vụ kiểm tra dữ liệu và debug nhanh trên Frontend).
+
+**Query params:**
+- `q` *(string, optional)*: Từ khóa tìm theo tên, SKU, thương hiệu hoặc mô tả (`ILIKE`).
+- `limit` *(int, optional, default `10`, min `1`, max `50`)*
+
+**Response `200 OK`:**
+```json
+{
+  "items": [
+    {
+      "sku": "KB-001",
+      "name": "Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)",
+      "category": "Bàn phím cơ",
+      "brand": "KeyFlow",
+      "price": 1890000,
+      "stock": 18,
+      "warranty_months": 12,
+      "description": "Bàn phím cơ 75% hỗ trợ Mac/Windows...",
+      "specs": {
+        "os_compat": ["macOS", "Windows"],
+        "connection": ["Bluetooth 5.1", "USB-C"]
+      },
+      "image_url": null
+    }
+  ],
+  "total": 1
+}
+```
+
+---
+
+## 3. `POST /api/chat/stream`
+
+Gửi một lượt hội thoại và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`).
+
+**Request body:**
+```json
+{
+  "session_id": "550e8400-e29b-41d4-a716-446655440000",
+  "message": "tư vấn bàn phím cơ cho macbook"
+}
+```
+
+### Thứ tự các SSE Events
+
+Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
+
+| Thứ tự | Event | Payload (`data`) | Ý nghĩa |
+| :---: | :--- | :--- | :--- |
+| 1 | `session` | `{"session_id": "...", "turn_id": "..."}` | Định danh phiên và mã lượt (`turn_id`) |
+| 2 | `tool_start` | `{"name": "search_products", "args": {...}}` | Phát ngay khi Agent chuẩn bị gọi tool *(có thể lặp 0..N lần)* |
+| 3 | `tool_end` | `{"name": "search_products", "ok": true, "summary": "Tìm thấy 3 sản phẩm"}` | Kết quả tóm tắt sau khi tool chạy xong |
+| 4 | `guardrail` | `{"passed": true, "violations": [], "retried": false}` | Kết quả 4 chốt chặn kiểm duyệt |
+| 5 | `message` | `{"text": "...", "artifacts": [...]}` | Câu trả lời cuối cùng đã qua Guardrail kèm thẻ UI (`artifacts`) |
+| * | `error` | `{"message": "..."}` | Chỉ phát nếu phát sinh lỗi hệ thống trong lượt |
+| 6 | `done` | `{}` | Kết thúc luồng SSE |
+
+### Định dạng `artifacts` trong event `message`
+
+1. **`products`** — Thẻ sản phẩm gợi ý:
+```json
+{
+  "type": "products",
+  "items": [
+    {
+      "sku": "KB-001",
+      "name": "Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)",
+      "price": 1890000,
+      "stock": 18,
+      "image_url": null,
+      "related": [
+        {"sku": "WR-001", "name": "Kê tay gỗ óc chó công thái học 75%"}
+      ]
+    }
+  ]
+}
+```
+
+2. **`quote`** — Bảng báo giá & lịch trả góp 0% (tính 100% ở Backend bằng `Decimal`):
+```json
+{
+  "type": "quote",
+  "lines": [
+    {
+      "sku": "HUB-001",
+      "name": "Hub USB-C 7-in-1 Pro",
+      "qty": 2,
+      "unit_price": 890000,
+      "line_total": 1780000
+    }
+  ],
+  "subtotal": 1780000,
+  "discount": 0,
+  "total": 1780000,
+  "installment": {
+    "months": 6,
+    "monthly": 296667
+  },
+  "warnings": []
+}
+```
+*(Nếu không chọn trả góp hoặc không đủ điều kiện `>= 1.500.000₫` / kỳ hạn khác `3|6`, `installment` trả `null` và kèm mã cảnh báo trong `warnings`.)*
+
+3. **`qr`** — Mã VietQR thanh toán động:
+```json
+{
+  "type": "qr",
+  "order_code": "DH-0002",
+  "amount": 1780000,
+  "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=1780000&addInfo=DH-0002&accountName=TECHDESK%20DEMO"
+}
+```

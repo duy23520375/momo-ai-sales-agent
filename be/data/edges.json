@@ -1,0 +1,12 @@
+[
+  { "src_type": "product", "src_id": "KB-001", "rel": "ACCESSORY_OF", "dst_type": "product", "dst_id": "WR-001" },
+  { "src_type": "product", "src_id": "KB-001", "rel": "RELATED", "dst_type": "product", "dst_id": "MS-001" },
+  { "src_type": "product", "src_id": "KB-002", "rel": "ACCESSORY_OF", "dst_type": "product", "dst_id": "WR-001" },
+  { "src_type": "product", "src_id": "KB-003", "rel": "ACCESSORY_OF", "dst_type": "product", "dst_id": "WR-001" },
+  { "src_type": "product", "src_id": "HUB-001", "rel": "COMPATIBLE_WITH", "dst_type": "product", "dst_id": "CHG-001" },
+  { "src_type": "product", "src_id": "HUB-001", "rel": "RELATED", "dst_type": "product", "dst_id": "ST-001" },
+  { "src_type": "product", "src_id": "ST-001", "rel": "RELATED", "dst_type": "product", "dst_id": "KB-001" },
+  { "src_type": "product", "src_id": "ST-001", "rel": "RELATED", "dst_type": "product", "dst_id": "LMP-001" },
+  { "src_type": "product", "src_id": "KB-001", "rel": "TROUBLESHOOTS", "dst_type": "faq", "dst_faq_index": 4 },
+  { "src_type": "product", "src_id": "HUB-001", "rel": "TROUBLESHOOTS", "dst_type": "faq", "dst_faq_index": 5 }
+]

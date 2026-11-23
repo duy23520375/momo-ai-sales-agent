@@ -1,0 +1,164 @@
+import re
+from dataclasses import dataclass
+from typing import Any
+
+AMOUNT_RE = re.compile(
+    r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|₫|vnđ|vnd)(?![A-Za-zÀ-ỹ0-9_])",
+    re.IGNORECASE,
+)
+SKU_RE = re.compile(r"\b[A-Z]{2,4}-\d{3}\b")
+CODE_RE = re.compile(r"\b(?:DH|BH|AP)-\d{4,}\b")
+
+ORDER_CLAIM_RE = re.compile(r"đã\s+(?:tạo|lên|chốt)\s+đơn", re.IGNORECASE)
+TICKET_CLAIM_RE = re.compile(r"đã\s+(?:tạo|mở|ghi\s+nhận)\s+phiếu", re.IGNORECASE)
+PAYMENT_CLAIM_RE = re.compile(
+    r"(?:đã\s+nhận\s+được|đã\s+xác\s+nhận)\s+thanh\s+toán|thanh\s+toán\s+thành\s+công",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class Violation:
+    code: str
+    hint: str
+
+
+@dataclass(frozen=True)
+class ToolRecord:
+    name: str
+    ok: bool
+    output: dict[str, Any]
+
+
+def _collect_ints_and_strings(value: Any, ints_out: set[int], strings_out: list[str]) -> None:
+    if isinstance(value, bool):
+        return
+    if isinstance(value, int):
+        ints_out.add(value)
+        return
+    if isinstance(value, str):
+        strings_out.append(value)
+        return
+    if isinstance(value, dict):
+        for v in value.values():
+            _collect_ints_and_strings(v, ints_out, strings_out)
+        return
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _collect_ints_and_strings(item, ints_out, strings_out)
+
+
+def _extract_ground_truth(records: list[ToolRecord]) -> tuple[set[int], str]:
+    ints: set[int] = set()
+    strings: list[str] = []
+    for rec in records:
+        if rec.ok:
+            _collect_ints_and_strings(rec.output, ints, strings)
+    return ints, "\n".join(strings)
+
+
+def check_amounts_grounded(reply: str, records: list[ToolRecord]) -> Violation | None:
+    allowed_ints, _ = _extract_ground_truth(records)
+    # Allow explicit business-policy thresholds stated in FAQ/prompts if grounded in string output
+    _, joined_strings = _extract_ground_truth(records)
+    for m in AMOUNT_RE.finditer(reply):
+        raw_num = m.group(1)
+        normalized = int(raw_num.replace(".", "").replace(",", ""))
+        if normalized not in allowed_ints and raw_num not in joined_strings:
+            return Violation(
+                code="ungrounded_amount",
+                hint=(
+                    f"Số tiền '{m.group(0)}' chưa có trong kết quả tool của lượt này. "
+                    "Hãy gọi search_products hoặc calculate_quote để lấy giá và tổng tiền thật."
+                ),
+            )
+    return None
+
+
+def check_sku_grounded(reply: str, records: list[ToolRecord]) -> Violation | None:
+    _, joined_strings = _extract_ground_truth(records)
+    known_skus = set(SKU_RE.findall(joined_strings))
+    for sku in SKU_RE.findall(reply):
+        if sku not in known_skus:
+            return Violation(
+                code="unknown_sku",
+                hint=(
+                    f"Mã SKU '{sku}' không xuất hiện trong kết quả tool lượt này. "
+                    "Chỉ được nhắc mã SKU do search_products hoặc calculate_quote trả về."
+                ),
+            )
+    return None
+
+
+def check_action_claims(reply: str, records: list[ToolRecord]) -> Violation | None:
+    ok_records = [r for r in records if r.ok]
+    _, joined_strings = _extract_ground_truth(records)
+    known_codes = set(CODE_RE.findall(joined_strings))
+
+    if ORDER_CLAIM_RE.search(reply) and not any(
+        r.name == "create_order_with_qr" for r in ok_records
+    ):
+        return Violation(
+            code="fabricated_action",
+            hint=(
+                "Không được nói đã tạo/lên/chốt đơn khi create_order_with_qr "
+                "chưa chạy thành công trong lượt này."
+            ),
+        )
+
+    if TICKET_CLAIM_RE.search(reply) and not any(
+        r.name == "upsert_support_ticket" for r in ok_records
+    ):
+        return Violation(
+            code="fabricated_action",
+            hint=(
+                "Không được nói đã tạo/mở/ghi nhận phiếu khi upsert_support_ticket "
+                "chưa chạy thành công trong lượt này."
+            ),
+        )
+
+    if PAYMENT_CLAIM_RE.search(reply) and not any(
+        r.name == "verify_payment_receipt" and r.output.get("risk_status") == "valid"
+        for r in ok_records
+    ):
+        return Violation(
+            code="fabricated_action",
+            hint=(
+                "Không được xác nhận thanh toán thành công khi verify_payment_receipt "
+                "chưa trả về risk_status='valid' trong lượt này."
+            ),
+        )
+
+    for code in CODE_RE.findall(reply):
+        if code not in known_codes:
+            return Violation(
+                code="fabricated_action",
+                hint=(
+                    f"Mã '{code}' không có trong kết quả tool của lượt này. "
+                    "Không được tự bịa mã đơn hàng, phiếu bảo hành hay yêu cầu duyệt."
+                ),
+            )
+
+    return None
+
+
+def check_receipt_replay(reply: str, records: list[ToolRecord]) -> Violation | None:
+    """Enforced by unique constraint on payment_receipts.tx_ref inside verify_payment_receipt
+    (see issue #4). Returns None in v0.1 baseline.
+    """
+    return None
+
+
+def run_guardrails(reply: str, records: list[ToolRecord]) -> list[Violation]:
+    checks = (
+        check_amounts_grounded,
+        check_sku_grounded,
+        check_action_claims,
+        check_receipt_replay,
+    )
+    violations: list[Violation] = []
+    for check in checks:
+        violation = check(reply, records)
+        if violation is not None:
+            violations.append(violation)
+    return violations

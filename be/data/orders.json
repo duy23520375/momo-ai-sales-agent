@@ -1,0 +1,23 @@
+[
+  {
+    "order_code": "DH-0001",
+    "customer_phone": "0901000111",
+    "items": [
+      {
+        "sku": "KB-001",
+        "name": "Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)",
+        "qty": 1,
+        "unit_price": 1890000,
+        "line_total": 1890000
+      }
+    ],
+    "subtotal": 1890000,
+    "discount": 0,
+    "total": 1890000,
+    "payment_method": "vietqr",
+    "installment_months": null,
+    "payment_status": "paid",
+    "order_status": "delivered",
+    "shipping_address": "123 Nguyễn Văn Linh, Quận 7, TP.HCM"
+  }
+]

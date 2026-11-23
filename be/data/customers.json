@@ -1,0 +1,23 @@
+[
+  {
+    "name": "Nguyễn Minh Anh",
+    "phone": "0901000111",
+    "email": "minhanh.demo@example.com",
+    "customer_type": "retail",
+    "profile": {
+      "device": "MacBook Pro M3",
+      "preferences": "Thích bàn phím gõ êm, setup gọn nhẹ"
+    }
+  },
+  {
+    "name": "Trần Quốc Bảo (Công ty NovaTech)",
+    "phone": "0902000222",
+    "email": "quocbao.hr@novatech.example.com",
+    "customer_type": "b2b",
+    "profile": {
+      "company": "NovaTech",
+      "device": "MacBook Air & ThinkPad",
+      "notes": "Thường đặt theo lô 10-20 bộ cho nhân sự mới"
+    }
+  }
+]

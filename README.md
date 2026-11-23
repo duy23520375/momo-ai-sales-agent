@@ -1,0 +1,80 @@
+# TechDesk — Trợ lý Bán hàng AI (MoMo Tech Contest 2026)
+
+**TechDesk AI Sales Agent** là trợ lý bán hàng thông minh cho cửa hàng đồ công nghệ & phụ kiện setup góc làm việc (phục vụ cả khách lẻ B2C lẫn khách doanh nghiệp mua sỉ B2B). Chỉ với **01 AI Sales Agent duy nhất** điều phối theo trạng thái phiên (`20% Tư vấn – 60% Chốt đơn & Đối soát – 20% Hậu mãi`), hệ thống vừa tư vấn chuẩn thông số từ GraphRAG, tính giá & trả góp 0% tại Backend, tạo mã VietQR động, soi ảnh bill chuyển khoản chống lừa đảo và chăm sóc bảo hành theo quy tắc đồng cảm trước.
+
+Xem tài liệu thiết kế, lộ trình và quy trình làm việc đầy đủ tại [docs/PLAN.md](./docs/PLAN.md) và đặc tả API tại [docs/API_CONTRACT.md](./docs/API_CONTRACT.md).
+
+---
+
+## Yêu cầu môi trường
+
+- **Docker** & **Docker Compose** (v2+)
+- **Node.js 22+** & **pnpm 10+** (cho Frontend `fe/`)
+- *(Tùy chọn chạy test Python trực tiếp tại máy)* **uv** (tự động tải Python 3.12)
+
+---
+
+## Khởi chạy nhanh (Quickstart)
+
+### 1. Chạy Database, Embedder 384d và Backend bằng Docker Compose
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+*(Lần đầu build container `embedder` sẽ tải PyTorch CPU và model embedding 384 chiều, mất khoảng vài phút.)*
+
+Nạp dữ liệu cửa hàng mẫu và tạo vector nhúng vào PostgreSQL:
+
+```bash
+docker compose exec be python -m scripts.seed
+```
+
+Kiểm tra nhanh trạng thái hệ thống:
+```bash
+curl http://localhost:8000/health
+```
+
+### 2. Chạy Frontend (Next.js)
+
+```bash
+cd fe
+cp .env.example .env.local
+pnpm i
+pnpm dev
+```
+
+Mở trình duyệt tại **http://localhost:3000** để bắt đầu chat thử với trợ lý.
+
+> **Chế độ Mock (không cần API key):** Khi `GLM_API_KEY` và `GOOGLE_API_KEY` trong `.env` để trống (hoặc đặt `LLM_MODE=mock`), hệ thống tự động dùng `MockLLM` để toàn đội có thể kiểm tra trọn vẹn luồng `Frontend SSE ↔ FastAPI ↔ LangGraph ↔ GraphRAG 384d ↔ Postgres ↔ Guardrails` mà không tốn quota API. Khi cần test model thật, điền key vào `.env` cục bộ (không commit `.env` lên Git).
+
+---
+
+## Chạy kiểm thử & Lint cục bộ
+
+### Backend (`be/`)
+```bash
+cd be
+uv sync
+uv run ruff check .
+uv run pytest -q
+```
+
+### Frontend (`fe/`)
+```bash
+cd fe
+pnpm lint
+pnpm exec tsc --noEmit
+pnpm build
+```
+
+---
+
+## Công nghệ, thư viện và mô hình sử dụng (Khai báo theo Thể lệ)
+
+- **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, SSE (`fetch` ReadableStream).
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 (async), asyncpg, Alembic, Pydantic v2, `sse-starlette`, `httpx`, VietQR QuickLink.
+- **Điều phối AI & LLM:** `LangGraph`, `langchain-core`, `langchain-openai` (kết nối GLM theo chuẩn OpenAI-compatible), `langchain-google-genai` (Gemini Flash fallback & Vision).
+- **Tìm kiếm & GraphRAG:** `sentence-transformers` tự host model `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384 chiều, chạy CPU) + PostgreSQL 16 với `pgvector` và bảng cạnh đồ thị `kb_edges`.
+- **Giám sát & Kiểm soát chất lượng:** Guardrails kiểm chứng logic/số tiền/mã đơn thuần Python, Langfuse Cloud (tùy chọn cấu hình qua `.env`).
+- **Dữ liệu & Mã nguồn:** Toàn bộ mã nguồn, prompt, quy tắc kiểm duyệt và bộ dữ liệu cửa hàng (`be/data/*.json`) đều do đội tự xây mới hoàn toàn dưới dạng dữ liệu giả lập (synthetic) phục vụ demo cuộc thi.

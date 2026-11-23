@@ -1,0 +1,225 @@
+[
+  {
+    "sku": "KB-001",
+    "name": "Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)",
+    "category": "Bàn phím cơ",
+    "brand": "KeyFlow",
+    "price": 1890000,
+    "stock": 18,
+    "warranty_months": 12,
+    "description": "Bàn phím cơ layout 75% không dây hỗ trợ chuyển nhanh macOS và Windows, kết nối Bluetooth 5.1 tối đa 3 thiết bị và USB-C, switch gõ êm phù hợp văn phòng.",
+    "specs": {
+      "layout": "75%",
+      "os_compat": ["macOS", "Windows", "iPadOS"],
+      "connection": ["Bluetooth 5.1", "USB-C"],
+      "switch": "Gateron Brown (Silent Tactile)",
+      "hotswap": true
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "KB-002",
+    "name": "Bàn phím cơ nhỏ gọn KeyFlow Mini 65",
+    "category": "Bàn phím cơ",
+    "brand": "KeyFlow",
+    "price": 890000,
+    "stock": 25,
+    "warranty_months": 12,
+    "description": "Bàn phím cơ giá tốt cho sinh viên và nhân viên mới, kết nối dây USB-C tháo rời, tương thích Windows và macOS cơ bản.",
+    "specs": {
+      "layout": "65%",
+      "os_compat": ["Windows", "macOS"],
+      "connection": ["USB-C"],
+      "switch": "Linear Red",
+      "hotswap": false
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "KB-003",
+    "name": "Bàn phím cơ nhôm CNC AlumType Q1",
+    "category": "Bàn phím cơ",
+    "brand": "AlumType",
+    "price": 3290000,
+    "stock": 7,
+    "warranty_months": 24,
+    "description": "Bàn phím cơ vỏ nhôm nguyên khối cao cấp, núm xoay âm lượng, hỗ trợ QMK/VIA, Bluetooth 5.3 + Receiver 2.4GHz + USB-C dành riêng cho MacBook và PC.",
+    "specs": {
+      "layout": "75% Knob",
+      "os_compat": ["macOS", "Windows", "Linux"],
+      "connection": ["Bluetooth 5.3", "2.4GHz", "USB-C"],
+      "switch": "Banana Tactile",
+      "hotswap": true
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "MS-001",
+    "name": "Chuột công thái học ErgoGlide Master 3S",
+    "category": "Chuột máy tính",
+    "brand": "ErgoGlide",
+    "price": 2150000,
+    "stock": 14,
+    "warranty_months": 12,
+    "description": "Chuột công thái học giảm mỏi cổ tay khi làm việc dài, cuộn từ tính siêu êm, kết nối Bluetooth trực tiếp với MacBook không cần đầu thu.",
+    "specs": {
+      "os_compat": ["macOS", "Windows", "Linux"],
+      "connection": ["Bluetooth", "2.4GHz USB-A"],
+      "dpi_max": 8000,
+      "silent_click": true
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "MS-002",
+    "name": "Chuột đứng giảm đau cổ tay VertiCare Pro",
+    "category": "Chuột máy tính",
+    "brand": "ErgoGlide",
+    "price": 750000,
+    "stock": 20,
+    "warranty_months": 12,
+    "description": "Thiết kế dáng đứng 57 độ giúp giữ tư thế cổ tay tự nhiên, phù hợp người dùng văn phòng dùng cả Mac và Windows.",
+    "specs": {
+      "os_compat": ["macOS", "Windows"],
+      "connection": ["Bluetooth 5.0", "2.4GHz"],
+      "dpi_max": 3200,
+      "silent_click": true
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "HUB-001",
+    "name": "Hub USB-C 7-in-1 PortLink Pro (HDMI 4K60 & PD 100W)",
+    "category": "Hub & Cáp chuyển",
+    "brand": "PortLink",
+    "price": 890000,
+    "stock": 30,
+    "warranty_months": 12,
+    "description": "Bộ chia cổng USB-C 7 trong 1 cho MacBook Air/Pro và laptop Type-C: 1 HDMI 4K60Hz, 2 USB-A 3.0, khe thẻ SD/TF, mạng LAN RJ45 và sạc truyền qua PD 100W.",
+    "specs": {
+      "os_compat": ["macOS", "Windows", "iPadOS"],
+      "ports": ["HDMI 4K60Hz", "2x USB-A 3.0", "SD", "MicroSD", "RJ45 1Gbps", "USB-C PD 100W"],
+      "host_port": "USB-C / Thunderbolt"
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "CHG-001",
+    "name": "Củ sạc nhanh GaN 65W VoltMini 3 cổng",
+    "category": "Sạc & Nguồn",
+    "brand": "VoltMini",
+    "price": 690000,
+    "stock": 22,
+    "warranty_months": 18,
+    "description": "Củ sạc công nghệ GaN nhỏ gọn 65W (2 cổng Type-C + 1 USB-A), sạc ổn định cho MacBook Air, iPad và điện thoại cùng lúc.",
+    "specs": {
+      "power_w": 65,
+      "ports": ["2x USB-C PD", "1x USB-A QC"],
+      "tech": "GaN"
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "CHG-002",
+    "name": "Củ sạc nhanh GaN 100W VoltMini Ultra 4 cổng",
+    "category": "Sạc & Nguồn",
+    "brand": "VoltMini",
+    "price": 1190000,
+    "stock": 0,
+    "warranty_months": 18,
+    "description": "Củ sạc công suất lớn 100W phù hợp MacBook Pro 14/16 inch hoặc cấp nguồn ổn định cho hub USB-C PD 100W.",
+    "specs": {
+      "power_w": 100,
+      "ports": ["3x USB-C PD", "1x USB-A"],
+      "tech": "GaN"
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "HP-001",
+    "name": "Tai nghe chống ồn chủ động QuietWave ANC 45",
+    "category": "Tai nghe",
+    "brand": "QuietWave",
+    "price": 2490000,
+    "stock": 12,
+    "warranty_months": 12,
+    "description": "Tai nghe chụp tai chống ồn chủ động -42dB, mic lọc tạp âm họp online rõ nét, kết nối đa điểm 2 thiết bị cùng lúc.",
+    "specs": {
+      "os_compat": ["macOS", "Windows", "iOS", "Android"],
+      "connection": ["Bluetooth 5.3", "AUX 3.5mm", "USB-C Audio"],
+      "battery_hours": 45
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "LMP-001",
+    "name": "Đèn treo màn hình chống chói HaloBar Pro",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "HaloBar",
+    "price": 790000,
+    "stock": 16,
+    "warranty_months": 12,
+    "description": "Đèn kẹp cạnh trên màn hình chiếu sáng bất đối xứng không gây lóa màn hình, điều chỉnh nhiệt độ màu 2700K-6500K bằng núm xoay không dây.",
+    "specs": {
+      "power_input": "USB-C 5V/1A",
+      "cri": 95,
+      "color_temp": "2700K-6500K"
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "WR-001",
+    "name": "Kê tay bàn phím gỗ óc chó công thái học 75%",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "DeskCraft",
+    "price": 390000,
+    "stock": 28,
+    "warranty_months": 6,
+    "description": "Kê tay gỗ óc chó tự nhiên vát nghiêng 8 độ giảm gập cổ tay khi gõ bàn phím cơ 75% hoặc 65%.",
+    "specs": {
+      "material": "Gỗ óc chó tự nhiên",
+      "fit_layout": ["65%", "75%"]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  },
+  {
+    "sku": "ST-001",
+    "name": "Giá đỡ laptop hợp kim nhôm nâng tầm mắt DeskLift S1",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "DeskCraft",
+    "price": 550000,
+    "stock": 20,
+    "warranty_months": 12,
+    "description": "Giá nâng laptop gấp gọn chịu lực tới 10kg, phù hợp MacBook 13-16 inch, giúp ngồi thẳng lưng và tản nhiệt tốt hơn.",
+    "specs": {
+      "material": "Hợp kim nhôm",
+      "max_laptop_inch": 16,
+      "foldable": true
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": null
+  }
+]

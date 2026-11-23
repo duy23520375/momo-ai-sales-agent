@@ -1,0 +1,42 @@
+name: Tính năng / Đầu việc mới
+description: Đề xuất hoặc nhận một đầu việc phát triển trong dự án
+title: "[AREA][P0] Tên ngắn gọn của tính năng"
+labels: []
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Khu vực (Area)
+      options:
+        - be
+        - fe
+        - ai
+        - data
+        - devops
+        - docs
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Bối cảnh
+      description: Vì sao cần tính năng này và liên quan thế nào tới sản phẩm demo?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Yêu cầu hoàn thành (Acceptance Criteria)
+      description: Liệt kê các tiêu chí có thể kiểm chứng dưới dạng checkbox (- [ ] ...).
+      value: |
+        - [ ] Tiêu chí 1
+        - [ ] Có test kiểm chứng
+    validations:
+      required: true
+  - type: textarea
+    id: tech_notes
+    attributes:
+      label: Ghi chú kỹ thuật
+      description: Đường dẫn file liên quan, lưu ý API/DB/Guardrail.
+    validations:
+      required: false
