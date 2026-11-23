@@ -2,7 +2,7 @@
 
 **TechDesk AI Sales Agent** là trợ lý bán hàng thông minh cho cửa hàng đồ công nghệ & phụ kiện setup góc làm việc (phục vụ cả khách lẻ B2C lẫn khách doanh nghiệp mua sỉ B2B). Chỉ với **01 AI Sales Agent duy nhất** điều phối theo trạng thái phiên (`20% Tư vấn – 60% Chốt đơn & Đối soát – 20% Hậu mãi`), hệ thống vừa tư vấn chuẩn thông số từ GraphRAG, tính giá & trả góp 0% tại Backend, tạo mã VietQR động, soi ảnh bill chuyển khoản chống lừa đảo và chăm sóc bảo hành theo quy tắc đồng cảm trước.
 
-Xem tài liệu thiết kế, lộ trình và quy trình làm việc đầy đủ tại [docs/PLAN.md](./docs/PLAN.md) và đặc tả API tại [docs/API_CONTRACT.md](./docs/API_CONTRACT.md).
+Xem tài liệu thiết kế, lộ trình và quy trình làm việc đầy đủ tại [docs/PLAN.md](./docs/PLAN.md), đặc tả API tại [docs/API_CONTRACT.md](./docs/API_CONTRACT.md) và hướng dẫn dùng bộ AI agent (Antigravity) tại [CONTRIBUTING.md](./CONTRIBUTING.md#3-làm-việc-với-ai-agent-antigravity).
 
 ---
 
