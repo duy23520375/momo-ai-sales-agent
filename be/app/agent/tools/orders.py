@@ -18,5 +18,5 @@ async def create_order_with_qr(
     return {
         "ok": False,
         "error": "NOT_IMPLEMENTED",
-        "message": "Tính năng tạo đơn hàng và sinh mã VietQR đang được hoàn thiện.",
+        "message": "Tính năng tạo đơn hàng và sinh mã VietQR đang được hoàn thiện (issue #3).",
     }

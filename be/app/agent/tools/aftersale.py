@@ -9,7 +9,7 @@ async def verify_and_lookup_order(order_code: str, phone: str) -> dict[str, Any]
     return {
         "ok": False,
         "error": "NOT_IMPLEMENTED",
-        "message": "Tính năng xác thực và tra cứu đơn hàng đang được hoàn thiện.",
+        "message": "Tính năng xác thực và tra cứu đơn hàng đang được hoàn thiện (issue #5).",
     }
 
 
@@ -24,5 +24,5 @@ async def upsert_support_ticket(
     return {
         "ok": False,
         "error": "NOT_IMPLEMENTED",
-        "message": "Tính năng tạo/cập nhật phiếu bảo hành đang được hoàn thiện.",
+        "message": "Tính năng tạo/cập nhật phiếu bảo hành đang được hoàn thiện (issue #5).",
     }

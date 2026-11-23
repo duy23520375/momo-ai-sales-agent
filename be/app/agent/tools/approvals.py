@@ -14,5 +14,5 @@ async def request_owner_approval(
     return {
         "ok": False,
         "error": "NOT_IMPLEMENTED",
-        "message": "Tính năng gửi yêu cầu chờ chủ shop duyệt đang được hoàn thiện.",
+        "message": "Tính năng gửi yêu cầu chờ chủ shop duyệt đang được hoàn thiện (issue #6).",
     }

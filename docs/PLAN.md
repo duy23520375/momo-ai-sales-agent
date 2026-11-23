@@ -152,12 +152,12 @@ Khi chưa cấu hình API key (`LLM_MODE=auto` hoặc `LLM_MODE=mock`), `MockLLM
 | 1 | `search_products` | Tìm kiếm hybrid (vector 384d + ILIKE) + mở rộng 1-hop phụ kiện từ `kb_edges` | ✅ Baseline |
 | 2 | `search_faq` | Tìm kiếm chính sách bán hàng, bảo hành, trả góp & hướng dẫn sửa lỗi | ✅ Baseline |
 | 3 | `calculate_quote` | Tính tổng tiền, giảm giá sỉ, kiểm kho & lịch trả góp 0% bằng `Decimal` ở server | ✅ Baseline |
-| 4 | `save_customer_profile` | Lưu thông tin khách hàng & nhận diện khách quen qua SĐT | 🚧 Issue (xem §12) |
-| 5 | `create_order_with_qr` | Tạo đơn hàng `DH-xxxx` trong transaction trừ kho & sinh link VietQR động | 🚧 Issue (xem §12) |
-| 6 | `verify_payment_receipt` | Dùng Vision đọc bill chuyển khoản, đối chiếu số tiền/nội dung & chặn trùng `tx_ref` | 🚧 Issue (xem §12) |
-| 7 | `verify_and_lookup_order` | Xác thực khớp `Mã đơn + SĐT` trước khi trả thông tin đơn & bảo hành | 🚧 Issue (xem §12) |
-| 8 | `upsert_support_ticket` | Tạo phiếu bảo hành `BH-xxxx` hoặc nối comment vào phiếu cùng sự cố | 🚧 Issue (xem §12) |
-| 9 | `request_owner_approval` | Tạo yêu cầu chờ chủ shop duyệt (`AP-xxxx`: giảm sỉ >10%, bill nghi giả, đổi trả) | 🚧 Issue (xem §12) |
+| 4 | `save_customer_profile` | Lưu thông tin khách hàng & nhận diện khách quen qua SĐT | 🚧 Issue #2 |
+| 5 | `create_order_with_qr` | Tạo đơn hàng `DH-xxxx` trong transaction trừ kho & sinh link VietQR động | 🚧 Issue #3 |
+| 6 | `verify_payment_receipt` | Dùng Vision đọc bill chuyển khoản, đối chiếu số tiền/nội dung & chặn trùng `tx_ref` | 🚧 Issue #4 |
+| 7 | `verify_and_lookup_order` | Xác thực khớp `Mã đơn + SĐT` trước khi trả thông tin đơn & bảo hành | 🚧 Issue #5 |
+| 8 | `upsert_support_ticket` | Tạo phiếu bảo hành `BH-xxxx` hoặc nối comment vào phiếu cùng sự cố | 🚧 Issue #5 |
+| 9 | `request_owner_approval` | Tạo yêu cầu chờ chủ shop duyệt (`AP-xxxx`: giảm sỉ >10%, bill nghi giả, đổi trả) | 🚧 Issue #6 |
 
 ---
 
@@ -194,27 +194,27 @@ Xem chi tiết tại [docs/API_CONTRACT.md](./API_CONTRACT.md).
 > Các Issue trên GitHub đóng vai trò danh sách việc chính thức của toàn đội. Mọi thành viên tự chọn issue phù hợp, tạo nhánh làm việc và mở Pull Request để review.
 
 ### Milestone 1 — `M1 Core MVP` (24/11 → 29/11/2026)
-- [AI][P0] Hoàn thiện prompt & luồng Lead→Sale→Care (stage/slots, đáp trước hỏi sau, khách Hot B2B)
-- [BE][P0] Tool `save_customer_profile` + nhận diện khách quen theo SĐT
-- [BE][P0] Tool `create_order_with_qr` (xác nhận lượt riêng, transaction trừ kho, sinh `DH-xxxx`, VietQR artifact)
-- [AI][P0] Tool `verify_payment_receipt` – Vision đọc bill, đối chiếu số tiền/nội dung, chặn trùng `tx_ref` (Guardrail #4)
-- [BE][P0] Tools `verify_and_lookup_order` + `upsert_support_ticket` (gộp follow-up cùng sự cố)
-- [BE][P1] Tool `request_owner_approval` + API list/approve/reject
-- [AI][P0] Ảnh đầu vào (ảnh góc bàn / danh sách mua) → route Gemini Vision + FE upload
-- [DATA][P0] Mở rộng dữ liệu giả lập: 25–30 SKU, ~15 FAQ, edges GraphRAG, 5 đơn cũ, 2 tx_ref đã dùng, bộ ảnh test
-- [AI][P1] Checkpointer Postgres + lưu `chat_messages`/trace
-- [FE][P0] Hoàn thiện UI chat (artifact đẹp, trạng thái đang xử lý, responsive, lỗi mạng)
-- [FE][P1] 5 nút "Thử nhanh kịch bản" cho BGK
+- #1 [AI][P0] Hoàn thiện prompt & luồng Lead→Sale→Care (stage/slots, đáp trước hỏi sau, khách Hot B2B)
+- #2 [BE][P0] Tool `save_customer_profile` + nhận diện khách quen theo SĐT
+- #3 [BE][P0] Tool `create_order_with_qr` (xác nhận lượt riêng, transaction trừ kho, sinh `DH-xxxx`, VietQR artifact)
+- #4 [AI][P0] Tool `verify_payment_receipt` – Vision đọc bill, đối chiếu số tiền/nội dung, chặn trùng `tx_ref` (Guardrail #4)
+- #5 [BE][P0] Tools `verify_and_lookup_order` + `upsert_support_ticket` (gộp follow-up cùng sự cố)
+- #6 [BE][P1] Tool `request_owner_approval` + API list/approve/reject
+- #7 [AI][P0] Ảnh đầu vào (ảnh góc bàn / danh sách mua) → route Gemini Vision + FE upload
+- #8 [DATA][P0] Mở rộng dữ liệu giả lập: 25–30 SKU, ~15 FAQ, edges GraphRAG, 5 đơn cũ, 2 tx_ref đã dùng, bộ ảnh test
+- #9 [AI][P1] Checkpointer Postgres + lưu `chat_messages`/trace
+- #10 [FE][P0] Hoàn thiện UI chat (artifact đẹp, trạng thái đang xử lý, responsive, lỗi mạng)
+- #11 [FE][P1] 5 nút "Thử nhanh kịch bản" cho BGK
 
 ### Milestone 2 — `M2 Hoàn thiện & Deploy` (30/11 → 01/12/2026)
-- [DEVOPS][P0] Deploy: FE Vercel, BE+embedder (HF Spaces Docker hoặc VPS) + Neon Postgres + keep-alive cron + CORS prod
-- [AI][P1] Langfuse Cloud callback + bộ 20 câu eval hồi quy (`be/scripts/eval.py`)
-- [FE][P2] Live Inspector panel (đơn/tồn kho, hàng đợi duyệt, AI trace) – Phase 2
-- [BE][P1] Rate-limit + tài khoản demo BGK
+- #12 [DEVOPS][P0] Deploy: FE Vercel, BE+embedder (HF Spaces Docker hoặc VPS) + Neon Postgres + keep-alive cron + CORS prod
+- #13 [AI][P1] Langfuse Cloud callback + bộ 20 câu eval hồi quy (`be/scripts/eval.py`)
+- #14 [FE][P2] Live Inspector panel (đơn/tồn kho, hàng đợi duyệt, AI trace) – Phase 2
+- #15 [BE][P1] Rate-limit + tài khoản demo BGK
 
 ### Milestone 3 — `M3 Nộp bài` (02/12 → 03/12/2026)
-- [DOCS][P0] Hướng dẫn sử dụng 1 trang A4 + README nộp bài (công nghệ, thư viện, model, dữ liệu, tài sản có sẵn)
-- [DOCS][P0] Slide ≤10 trang + video demo ≤3 phút (Google Drive, "Bất kỳ ai có link – Người xem")
+- #16 [DOCS][P0] Hướng dẫn sử dụng 1 trang A4 + README nộp bài (công nghệ, thư viện, model, dữ liệu, tài sản có sẵn)
+- #17 [DOCS][P0] Slide ≤10 trang + video demo ≤3 phút (Google Drive, "Bất kỳ ai có link – Người xem")
 
 ---
 

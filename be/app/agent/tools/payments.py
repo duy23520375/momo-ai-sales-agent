@@ -9,5 +9,7 @@ async def verify_payment_receipt(order_code: str, image_ref: str) -> dict[str, A
     return {
         "ok": False,
         "error": "NOT_IMPLEMENTED",
-        "message": "Tính năng kiểm tra và chống bill chuyển khoản giả đang được hoàn thiện.",
+        "message": (
+            "Tính năng kiểm tra và chống bill chuyển khoản giả đang được hoàn thiện (issue #4)."
+        ),
     }

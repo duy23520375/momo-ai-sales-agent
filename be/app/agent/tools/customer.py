@@ -15,5 +15,5 @@ async def save_customer_profile(
     return {
         "ok": False,
         "error": "NOT_IMPLEMENTED",
-        "message": "Tính năng lưu hồ sơ khách hàng đang được hoàn thiện.",
+        "message": "Tính năng lưu hồ sơ khách hàng đang được hoàn thiện (issue #2).",
     }
