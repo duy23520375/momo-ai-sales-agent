@@ -26,19 +26,23 @@ Tuân thủ quy trình trong `CONTRIBUTING.md`, mẫu `.github/pull_request_temp
    Kiểm tra `git status --short` để chắc chắn không có `.env`, API key hay file tạm.
 
 3. **Chạy đủ CI cục bộ trước khi push** (khớp `.github/workflows/ci.yml`):
-   ```bash
-   # Backend (nếu chạm be/)
-   cd be
-   uv run ruff check .
-   uv run pytest -q
+   - Cách nhanh bằng script (kiểm tra luôn file `.env` lỡ stage, BE `ruff` + `pytest` và FE `next typegen` + `lint` + `tsc` + `build`):
+     - **Windows (PowerShell):** [check-all.ps1](./scripts/check-all.ps1) (`powershell -ExecutionPolicy Bypass -File .agents\skills\pr-workflow\scripts\check-all.ps1`)
+     - **macOS / Linux (Bash):** [check-all.sh](./scripts/check-all.sh) (`bash .agents/skills/pr-workflow/scripts/check-all.sh`)
+   - Hoặc chạy lẻ từng phần:
+     ```bash
+     # Backend (nếu chạm be/)
+     cd be
+     uv run ruff check .
+     uv run pytest -q
 
-   # Frontend (nếu chạm fe/)
-   cd ../fe
-   pnpm exec next typegen
-   pnpm lint
-   pnpm exec tsc --noEmit
-   pnpm build
-   ```
+     # Frontend (nếu chạm fe/)
+     cd ../fe
+     pnpm exec next typegen
+     pnpm lint
+     pnpm exec tsc --noEmit
+     pnpm build
+     ```
    Nếu đổi `be/`, `embedder/` hoặc `be/data/`, chạy thêm `.agents/skills/local-dev-smoke/scripts/smoke.ps1`.
 
 4. **Push & mở Pull Request đúng mẫu:**

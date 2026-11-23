@@ -46,4 +46,8 @@ description: >-
 docker compose exec be alembic current
 cd be && uv run ruff check . && uv run pytest -q
 ```
+Kiểm tra danh sách bảng và số dòng thực tế (chỉ đọc) bằng [db-inspect.ps1](./scripts/db-inspect.ps1):
+```powershell
+powershell -ExecutionPolicy Bypass -File .agents\skills\db-migration\scripts\db-inspect.ps1
+```
 Đảm bảo `alembic current` hiển thị `(head)` đúng revision mới và không có lỗi lint trong `be/alembic/versions/`.

@@ -35,8 +35,15 @@ pnpm build
 ```
 Để kiểm tra nhanh E2E (`health` + SSE chat), dùng skill `local-dev-smoke` và script `.agents/skills/local-dev-smoke/scripts/smoke.ps1`.
 
-## 4. Luật bắt buộc
-1. **Thể lệ cuộc thi (Điều 12 & 28):** toàn bộ code, prompt và dữ liệu phải do đội tự viết mới; không sao chép từ dự án khác hay nguồn có bản quyền; dữ liệu là giả lập (synthetic); mọi thư viện/model thêm mới phải khai báo vào mục *"Công nghệ, thư viện và mô hình sử dụng"* trong `README.md`.
+## 4. Kỷ luật code & Luật bắt buộc
+
+**4 nguyên tắc làm việc cốt lõi:**
+- Đọc kỹ code và module có sẵn trước khi sửa; làm rõ điểm mơ hồ trước khi đoán.
+- Giữ thay đổi tối giản, đúng phạm vi issue, ưu tiên dùng lại helper/thư viện sẵn có (xem `ponytail` & `karpathy-guidelines`).
+- Với logic mới hoặc bug: viết test tái hiện trước khi sửa và truy nguyên nhân gốc từ log thật (`test-driven-development`, `systematic-debugging`).
+- Luôn chạy kiểm tra và xác nhận kết quả thực tế trước khi báo hoàn thành (`verification-before-completion`).
+
+1. **Thể lệ cuộc thi (Điều 12 & 28):** toàn bộ code sản phẩm, prompt và dữ liệu phải do đội tự viết mới; không sao chép code/dữ liệu từ dự án khác hay nguồn có bản quyền; dữ liệu là giả lập (synthetic); mọi thư viện/model hoặc tài sản mở (kể cả skill phát triển) phải khai báo rõ vào mục *"Công nghệ, thư viện và mô hình sử dụng"* trong `README.md`.
 2. **Không commit bí mật:** API key chỉ đặt trong `.env` (đã gitignore); không in key ra log hay phản hồi.
 3. **Không push thẳng `main`:** đặt nhánh `<loại>/<số-issue>-<mô-tả>` (vd `feat/2-customer-profile`), PR ghi `Closes #N`. **Chỉ chủ repo `@duy23520375` được merge**; agent tuyệt đối không tự merge hay approve PR.
 4. **Tiền tệ là số nguyên VND:** giá, tồn kho, chiết khấu và trả góp luôn tính ở Backend (`be/app/services/pricing_core.py`), LLM không tự cộng/chia. Guardrails kiểm tra số tiền, SKU và mã `DH-`/`BH-`/`AP-` phải xuất phát từ output tool.
@@ -48,7 +55,9 @@ pnpm build
 10. **Style & ngôn ngữ:** Ruff giới hạn dòng 100 ký tự; toàn bộ nội dung giao diện và thông báo cho khách dùng tiếng Việt tự nhiên.
 11. **Next.js 16:** đọc `fe/AGENTS.md` trước khi viết hoặc sửa code trong `fe/`.
 
-## 5. Skills dự án (`.agents/skills/`)
+## 5. Skills dự án (`.agents/skills/` — 22 skills)
+
+### A. 12 Skills chuyên biệt TechDesk
 | Skill | Dùng khi... |
 | :--- | :--- |
 | `implement-agent-tool` | Hiện thực các tool nghiệp vụ còn stub (issues `#2`–`#6`) |
@@ -61,9 +70,26 @@ pnpm build
 | `pr-workflow` | Chuẩn bị commit, chạy CI local và mở Pull Request đúng chuẩn |
 | `review-pr` | Review PR của đồng đội cho chủ repo `@duy23520375` |
 | `llm-agent-graph` | Chỉnh LangGraph, prompt, GLM/Gemini fallback, checkpointer, Langfuse (`#1`, `#7`, `#9`, `#13`) |
+| `security-and-guardrails` | Kiểm soát upload ảnh, xác thực SĐT, chống trùng `tx_ref`, CORS, rate-limit |
+| `deploy-and-release` | Deploy Vercel / Docker / Neon Postgres, keep-alive và checklist nộp bài |
 
-## 6. MCP Servers (Plugin `techdesk-dev`)
-- **`context7`:** tra tài liệu mới nhất của LangGraph, FastAPI, SQLAlchemy 2, Next.js 16, shadcn/Base UI — ưu tiên tra thay vì đoán theo trí nhớ.
+### B. 10 Skills mã nguồn mở tuyển chọn (chi tiết nguồn tại `.agents/SOURCES.md`)
+| Skill | Dùng khi... |
+| :--- | :--- |
+| `ponytail` | Giữ thiết kế tối giản YAGNI, ưu tiên standard library và tính năng sẵn có |
+| `karpathy-guidelines` | Tránh giả định ngầm, sửa gọn đúng phạm vi, bám tiêu chí xác minh |
+| `systematic-debugging` | Truy nguyên nhân gốc theo từng tầng trước khi sửa bug |
+| `test-driven-development` | Viết test thất bại trước khi cài đặt logic mới hoặc sửa lỗi |
+| `verification-before-completion` | Chạy lại kiểm chứng thực tế trước khi kết luận xong |
+| `receiving-code-review` | Xử lý góp ý review PR có chọn lọc và kiểm chứng kỹ thuật |
+| `frontend-design` | Thiết kế giao diện có chủ đích, tránh bố cục rập khuôn |
+| `shadcn` | Thêm hoặc tùy biến component `shadcn/ui` (Base UI) đúng chuẩn |
+| `vercel-react-best-practices` | Tối ưu render, bundle và pattern React/Next.js |
+| `supabase-postgres-best-practices` | Thiết kế index, truy vấn, lock `FOR UPDATE` và hiệu năng Postgres |
+
+## 6. MCP Servers & Kiểm tra DB
+- **`context7` (Plugin `techdesk-dev`):** tra tài liệu mới nhất của LangGraph, FastAPI, SQLAlchemy 2, Next.js 16, shadcn/Base UI — ưu tiên tra thay vì đoán theo trí nhớ.
+- **Kiểm tra DB local (chỉ đọc):** chạy `.agents/skills/db-migration/scripts/db-inspect.ps1` để xem các bảng và số dòng hiện tại qua `psql`.
 
 ## 7. Lưu ý Windows (PowerShell 5.1)
 - Luôn dùng `curl.exe` thay vì `curl` (PowerShell gắn `curl` thành alias của `Invoke-WebRequest`).

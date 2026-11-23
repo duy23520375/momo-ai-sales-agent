@@ -43,6 +43,7 @@ Xem cấu hình các service trong `docker-compose.yml` (`db` cổng `5433`, `em
   docker compose logs embedder --tail 50
   ```
 - **Tìm kiếm sản phẩm trả kết quả lạ sau khi kéo code đổi embedder:** vector cũ trong DB không tương thích với model mới — chạy lại `docker compose up -d --build` rồi `docker compose exec be python -m scripts.seed`.
+- **Kiểm tra dữ liệu DB sau khi seed (chỉ đọc):** chạy `.agents/skills/db-migration/scripts/db-inspect.ps1` để xem số dòng các bảng (`products`, `faqs`, `kb_edges`, `orders`...).
 - **Dừng stack an toàn:** dùng `docker compose down` (tránh `-v` nếu muốn giữ dữ liệu Postgres).
 
 ## Kiểm tra
