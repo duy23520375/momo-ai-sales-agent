@@ -46,7 +46,7 @@ async def search_products(
     vector_hits: list[Product] = []
     if query.strip():
         try:
-            q_vec = (await embed([query.strip()]))[0]
+            q_vec = (await embed([query.strip()], kind="query"))[0]
             stmt = (
                 select(Product)
                 .where(Product.embedding.is_not(None), *filters)
@@ -134,7 +134,7 @@ async def search_faqs(session: AsyncSession, query: str, k: int = 3) -> list[dic
     vector_hits: list[FAQ] = []
     if q_clean:
         try:
-            q_vec = (await embed([q_clean]))[0]
+            q_vec = (await embed([q_clean], kind="query"))[0]
             stmt = (
                 select(FAQ)
                 .where(FAQ.embedding.is_not(None))

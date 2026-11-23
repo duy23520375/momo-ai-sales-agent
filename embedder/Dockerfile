@@ -7,7 +7,8 @@ RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/wh
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN python -c "from sentence_transformers import SentenceTransformer as S; S('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')"
+ENV MODEL_NAME=intfloat/multilingual-e5-small
+RUN python -c "import os; from sentence_transformers import SentenceTransformer as S; S(os.environ['MODEL_NAME'])"
 
 COPY main.py .
 

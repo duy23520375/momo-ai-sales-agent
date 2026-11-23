@@ -63,7 +63,7 @@ flowchart LR
     LG --> LLM["GLM-4.6 (Primary)<br/>→ Fallback: Gemini 2.5 Flash (+Vision)"]
     LG --> TOOLS["9 Business Tools"]
     TOOLS --> RAG["Lightweight GraphRAG<br/>(Vector + ILIKE + 1-hop kb_edges)"]
-    RAG --> EMB["Self-hosted Embedder<br/>(MiniLM 384d CPU)"]
+    RAG --> EMB["Self-hosted Embedder<br/>(multilingual-e5-small 384d CPU)"]
     RAG --> PG[("PostgreSQL 16 + pgvector")]
     TOOLS --> PG
     LG --> GUARD["4 Guardrails<br/>(Python Pure Checks)"]
@@ -81,7 +81,7 @@ flowchart LR
 | **Frontend (`fe/`)** | Next.js (App Router, TypeScript) · Tailwind CSS · shadcn/ui · SSE (`fetch` stream) | Giao diện chat, render thẻ sản phẩm/báo giá/VietQR, upload ảnh, nút test nhanh cho BGK. |
 | **Backend (`be/`)** | Python 3.12 · FastAPI · SQLAlchemy 2.0 (async) · `asyncpg` · Alembic · Pydantic v2 · `sse-starlette` · VietQR QuickLink | REST & SSE API, tính toán tiền tệ/trả góp chuẩn xác, quản lý đơn hàng, biên lai và phiếu hỗ trợ. |
 | **AI — Điều phối & LLM** | LangGraph · `langchain-openai` (GLM OpenAI-compatible) · `langchain-google-genai` (Gemini Flash fallback & Vision) | Điều phối vòng lặp Agent-Tool-Guardrail, giữ trạng thái phiên, tự chuyển dự phòng khi lỗi/timeout. |
-| **AI — Tìm kiếm & RAG** | Self-hosted `paraphrase-multilingual-MiniLM-L12-v2` (384 chiều, `embedder/`) + Lightweight GraphRAG trên PostgreSQL (`pgvector` + `kb_edges`) | Tạo vector 384 chiều không phụ thuộc API ngoài; kết hợp hybrid search và mở rộng quan hệ 1-hop. |
+| **AI — Tìm kiếm & RAG** | Self-hosted `intfloat/multilingual-e5-small` (384 chiều, `embedder/`) + Lightweight GraphRAG trên PostgreSQL (`pgvector` + `kb_edges`) | Tạo vector 384 chiều không phụ thuộc API ngoài (huấn luyện riêng cho retrieval, dùng tiền tố `query:` / `passage:`); kết hợp hybrid search và mở rộng quan hệ 1-hop. |
 | **AI — Kiểm duyệt & Trace** | Guardrails thuần Python (`be/app/guardrails/`) + Langfuse Cloud | Chặn bịa số tiền/SKU/trạng thái đơn và chống phát lại bill cũ; theo dõi độ trễ/trace LLM. |
 | **Hạ tầng & Deploy** | Docker Compose (`db`, `embedder`, `be`) · Vercel (FE) · HF Spaces Docker + Neon Postgres hoặc VPS (BE/DB) | Môi trường dev đồng nhất cho 3 thành viên; deploy online ổn định tới hết `11/12/2026`. |
 
