@@ -74,3 +74,23 @@ Trong nội dung PR:
 
 ### Bước 6: Merge
 Sau khi được Approve và CI xanh, sử dụng **Squash and merge** để lịch sử nhánh `main` sạch gọn, sau đó xóa nhánh phụ.
+
+---
+
+## 3. Làm việc với AI agent (Antigravity)
+
+Repo đã tích hợp sẵn bộ cấu hình dùng chung cho **Antigravity** để agent của cả 3 thành viên bám sát kiến trúc và quy ước dự án:
+
+- **Mở đúng thư mục workspace:** bắt buộc mở thư mục gốc `momo-ai-sales-agent` (chứa `.git`) trong Antigravity. Nếu mở thư mục cha bên ngoài, Antigravity sẽ không tự phát hiện bộ rule/skill/plugin của repo.
+- **Rules tự nạp (`AGENTS.md`):** `AGENTS.md` ở gốc repo cùng `be/AGENTS.md`, `fe/AGENTS.md`, `embedder/AGENTS.md` được nạp tự động theo phạm vi thư mục.
+- **22 Skills dự án (`.agents/skills/`):**
+  - Backend, AI & Bảo mật (TechDesk): `implement-agent-tool`, `db-migration`, `api-sse-contract`, `rag-retrieval`, `synthetic-data`, `llm-agent-graph`, `security-and-guardrails`
+  - Frontend, DevOps & Quy trình Git (TechDesk): `fe-chat-ui`, `local-dev-smoke`, `deploy-and-release`, `pr-workflow`, `review-pr`
+  - Kỹ thuật & Framework mã nguồn mở (xem `.agents/SOURCES.md`): `ponytail`, `karpathy-guidelines`, `systematic-debugging`, `test-driven-development`, `verification-before-completion`, `receiving-code-review`, `frontend-design`, `shadcn`, `vercel-react-best-practices`, `supabase-postgres-best-practices`
+- **Script kiểm tra nhanh tại máy:** chạy `.agents/skills/pr-workflow/scripts/check-all.ps1` (hoặc `check-all.sh`) để kiểm tra toàn bộ BE + FE trước khi mở PR, và `.agents/skills/db-migration/scripts/db-inspect.ps1` để xem dữ liệu Postgres chỉ đọc.
+- **MCP Plugin (`techdesk-dev` tại `.agents/plugins/techdesk-dev/`):** tự bật **Context7** (`https://mcp.context7.com/mcp`) để tra tài liệu mới nhất của LangGraph, FastAPI, SQLAlchemy 2, Next.js 16, shadcn/Base UI. Kiểm tra trạng thái tại **Settings → Plugins** hoặc **Additional Options (`...`) → MCP Servers**.
+- **Plugin Marketplace nên tự cài thêm theo đầu việc:**
+  - **Gemini API** (khi làm issue `#4` Vision đọc bill, `#7` ảnh đầu vào)
+  - **Chrome DevTools** (khi debug UI / SSE trên trình duyệt)
+  - **Vercel** (khi làm issue `#12` deploy Frontend)
+- **Nguyên tắc merge:** AI agent **không được tự merge PR** — chỉ hỗ trợ code, chạy kiểm tra và mở PR để `@duy23520375` review và bấm **Squash and merge**.

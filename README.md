@@ -2,7 +2,7 @@
 
 **TechDesk AI Sales Agent** là trợ lý bán hàng thông minh cho cửa hàng đồ công nghệ & phụ kiện setup góc làm việc (phục vụ cả khách lẻ B2C lẫn khách doanh nghiệp mua sỉ B2B). Chỉ với **01 AI Sales Agent duy nhất** điều phối theo trạng thái phiên (`20% Tư vấn – 60% Chốt đơn & Đối soát – 20% Hậu mãi`), hệ thống vừa tư vấn chuẩn thông số từ GraphRAG, tính giá & trả góp 0% tại Backend, tạo mã VietQR động, soi ảnh bill chuyển khoản chống lừa đảo và chăm sóc bảo hành theo quy tắc đồng cảm trước.
 
-Xem tài liệu thiết kế, lộ trình và quy trình làm việc đầy đủ tại [docs/PLAN.md](./docs/PLAN.md) và đặc tả API tại [docs/API_CONTRACT.md](./docs/API_CONTRACT.md).
+Xem tài liệu thiết kế, lộ trình và quy trình làm việc đầy đủ tại [docs/PLAN.md](./docs/PLAN.md), đặc tả API tại [docs/API_CONTRACT.md](./docs/API_CONTRACT.md) và hướng dẫn dùng bộ AI agent (Antigravity) tại [CONTRIBUTING.md](./CONTRIBUTING.md#3-làm-việc-với-ai-agent-antigravity).
 
 ---
 
@@ -78,3 +78,4 @@ pnpm build
 - **Tìm kiếm & GraphRAG:** `sentence-transformers` tự host model `intfloat/multilingual-e5-small` (384 chiều, chạy CPU, kèm tiền tố `query: ` / `passage: `) + PostgreSQL 16 với `pgvector` và bảng cạnh đồ thị `kb_edges`.
 - **Giám sát & Kiểm soát chất lượng:** Guardrails kiểm chứng logic/số tiền/mã đơn thuần Python, Langfuse Cloud (tùy chọn cấu hình qua `.env`).
 - **Dữ liệu & Mã nguồn:** Toàn bộ mã nguồn, prompt, quy tắc kiểm duyệt và bộ dữ liệu cửa hàng (`be/data/*.json`) đều do đội tự xây mới hoàn toàn dưới dạng dữ liệu giả lập (synthetic) phục vụ demo cuộc thi.
+- **Tài sản Agent Skills mã nguồn mở (phục vụ quy trình dev, không nằm trong mã nguồn/dữ liệu chạy runtime):** Bộ 10 skill dev-time lưu tại `.agents/skills/` (chi tiết phiên bản & nguồn tại [.agents/SOURCES.md](./.agents/SOURCES.md)) tham chiếu từ các kho mở: `DietrichGebert/ponytail` (MIT), `multica-ai/andrej-karpathy-skills` (kho công khai), `obra/superpowers` (MIT), `anthropics/skills` (`frontend-design`, Apache-2.0), `shadcn-ui/ui` (MIT), `vercel-labs/agent-skills` (MIT) và `supabase/agent-skills` (MIT).

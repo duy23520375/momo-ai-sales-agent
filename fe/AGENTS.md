@@ -7,3 +7,12 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Quy ước Frontend TechDesk (`fe/`)
+- **Stack:** Next.js `16.4.6` (App Router), React 19, TypeScript strict, Tailwind CSS 4, `pnpm`.
+- **UI library:** `shadcn/ui` style `base-nova` xây trên **Base UI (`@base-ui/react`)**, **không phải Radix** (`fe/components.json`). Component nền nằm trong `fe/src/components/ui/`; thêm component mới bằng `pnpm dlx shadcn@latest add <name>`.
+- **Cấu trúc chat:** component nghiệp vụ nằm trong `fe/src/components/chat/` (`Composer.tsx`, `MessageList.tsx`, `ProductCards.tsx`, `QuoteTable.tsx`, `ToolChips.tsx`); trang chính tại `fe/src/app/page.tsx`.
+- **Kiểu dữ liệu & SSE:** định nghĩa kiểu dùng chung tại `fe/src/lib/types.ts`, bộ đọc luồng SSE tại `fe/src/lib/sse.ts`. Biến môi trường gọi API là `NEXT_PUBLIC_API_BASE_URL` (mẫu tại `fe/.env.example`).
+- **Quy tắc ESLint quan trọng:** rule `react-hooks/set-state-in-effect` cấm gọi `setState` trực tiếp trong `useEffect` — dùng `useRef` hoặc giá trị dẫn xuất (xem cách quản lý `sessionIdRef` trong `fe/src/app/page.tsx`).
+- **Kiểm tra trước khi mở PR (đủ 4 lệnh):** `pnpm exec next typegen` (sinh type route Next 16) → `pnpm lint` → `pnpm exec tsc --noEmit` → `pnpm build`.
+- **Trải nghiệm người dùng:** toàn bộ copy hiển thị bằng tiếng Việt, đảm bảo responsive trên màn hình mobile.
