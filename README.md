@@ -72,7 +72,7 @@ pnpm build
 
 ## Công nghệ, thư viện và mô hình sử dụng (Khai báo theo Thể lệ)
 
-- **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, SSE (`fetch` ReadableStream).
+- **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, `react-markdown` + `remark-gfm`, Google Fonts (`Be Vietnam Pro`, `JetBrains Mono`), SSE (`fetch` ReadableStream).
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 (async), asyncpg, Alembic, Pydantic v2, `sse-starlette`, `httpx`, VietQR QuickLink.
 - **Điều phối AI & LLM:** `LangGraph`, `langchain-core`, `langchain-openai` (kết nối GLM theo chuẩn OpenAI-compatible), `langchain-google-genai` (Gemini Flash fallback & Vision).
 - **Tìm kiếm & GraphRAG:** `sentence-transformers` tự host model `intfloat/multilingual-e5-small` (384 chiều, chạy CPU, kèm tiền tố `query: ` / `passage: `) + PostgreSQL 16 với `pgvector` và bảng cạnh đồ thị `kb_edges`.

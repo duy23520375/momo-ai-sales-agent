@@ -25,54 +25,68 @@ export default function HomePage() {
     sessionIdRef.current = id;
   }, []);
 
-  function handleResetSession() {
-    abortRef.current?.abort();
-    const freshId = crypto.randomUUID();
-    window.localStorage.setItem(SESSION_KEY, freshId);
-    sessionIdRef.current = freshId;
-    setMessages([]);
-    setIsStreaming(false);
-  }
-
-  async function handleSend() {
-    const text = input.trim();
-    if (!text || isStreaming) {
-      return;
-    }
-
+  function ensureSessionId(): string {
     if (!sessionIdRef.current) {
       const existing = window.localStorage.getItem(SESSION_KEY);
       const id = existing || crypto.randomUUID();
       window.localStorage.setItem(SESSION_KEY, id);
       sessionIdRef.current = id;
     }
-    const activeSessionId = sessionIdRef.current;
+    return sessionIdRef.current;
+  }
 
-    const userMsgId = crypto.randomUUID();
-    const assistantMsgId = crypto.randomUUID();
-
+  function handleResetSession() {
+    abortRef.current?.abort();
+    const freshId = crypto.randomUUID();
+    window.localStorage.setItem(SESSION_KEY, freshId);
+    sessionIdRef.current = freshId;
+    setMessages([]);
     setInput("");
+    setIsStreaming(false);
+  }
+
+  async function runTurn(text: string, retryAssistantId?: string) {
+    const activeSessionId = ensureSessionId();
+    const assistantMsgId = retryAssistantId ?? crypto.randomUUID();
+
     setIsStreaming(true);
-    setMessages((prev) => [
-      ...prev,
-      { id: userMsgId, role: "user", text },
-      {
-        id: assistantMsgId,
-        role: "assistant",
-        text: "",
-        tools: [],
-        guardrail: null,
-        artifacts: [],
-      },
-    ]);
+    if (retryAssistantId) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === retryAssistantId
+            ? {
+                id: assistantMsgId,
+                role: "assistant",
+                text: "",
+                tools: [],
+                guardrail: null,
+                artifacts: [],
+                error: null,
+              }
+            : m
+        )
+      );
+    } else {
+      const userMsgId = crypto.randomUUID();
+      setMessages((prev) => [
+        ...prev,
+        { id: userMsgId, role: "user", text },
+        {
+          id: assistantMsgId,
+          role: "assistant",
+          text: "",
+          tools: [],
+          guardrail: null,
+          artifacts: [],
+        },
+      ]);
+    }
 
     const controller = new AbortController();
     abortRef.current = controller;
 
     const updateAssistant = (updater: (msg: ChatMessageItem) => ChatMessageItem) => {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === assistantMsgId ? updater(m) : m))
-      );
+      setMessages((prev) => prev.map((m) => (m.id === assistantMsgId ? updater(m) : m)));
     };
 
     try {
@@ -128,19 +142,45 @@ export default function HomePage() {
     }
   }
 
+  function handleSendPrompt(rawText: string) {
+    const text = rawText.trim();
+    if (!text || isStreaming) {
+      return;
+    }
+    setInput("");
+    void runTurn(text);
+  }
+
+  function handleRetryLast() {
+    if (isStreaming || messages.length < 2) {
+      return;
+    }
+    const lastMsg = messages[messages.length - 1];
+    const prevUser = [...messages].reverse().find((m) => m.role === "user");
+    if (!lastMsg || lastMsg.role !== "assistant" || !prevUser) {
+      return;
+    }
+    void runTurn(prevUser.text, lastMsg.id);
+  }
+
   return (
-    <div className="flex h-screen flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white px-4 py-3">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-[#A50064] text-white">
+    <div className="flex h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[#F6F7F9]">
+      <header className="sticky top-0 z-20 w-full border-b border-[#E4E7EC]/90 bg-white/85 px-3 py-3 backdrop-blur-md sm:px-6">
+        <div className="mx-auto flex w-full max-w-3xl min-w-0 items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#A50064] to-[#7A004B] text-white shadow-xs">
               <Sparkles className="size-4" />
             </div>
-            <div>
-              <h1 className="text-base font-bold text-slate-900">
-                TechDesk · Trợ lý bán hàng AI
-              </h1>
-              <p className="text-xs text-slate-500">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-[15px] font-bold tracking-tight text-[#101828]">
+                  TechDesk Studio
+                </h1>
+                <span className="hidden rounded-full border border-[#FBCFE8] bg-[#FDF2F8] px-2 py-0.5 text-[10.5px] font-semibold text-[#A50064] sm:inline-flex">
+                  AI Sales Agent
+                </span>
+              </div>
+              <p className="truncate text-xs text-[#667085]">
                 Tư vấn setup góc làm việc · Báo giá trả góp 0% · Bảo hành
               </p>
             </div>
@@ -151,20 +191,27 @@ export default function HomePage() {
             variant="outline"
             size="sm"
             onClick={handleResetSession}
-            className="gap-1.5 text-xs"
+            className="shrink-0 gap-1.5 rounded-xl border-[#D0D5DD] bg-white text-xs font-medium text-[#344054] hover:bg-[#F9FAFB]"
           >
             <RotateCcw className="size-3.5" />
-            <span>Cuộc trò chuyện mới</span>
+            <span>Phiên mới</span>
           </Button>
         </div>
       </header>
 
-      <MessageList messages={messages} isStreaming={isStreaming} />
+      <MessageList
+        messages={messages}
+        isStreaming={isStreaming}
+        onSelectPrompt={handleSendPrompt}
+        onRetryLast={handleRetryLast}
+      />
 
       <Composer
         value={input}
         onChange={setInput}
-        onSubmit={handleSend}
+        onSubmit={() => handleSendPrompt(input)}
+        onQuickSend={handleSendPrompt}
+        showQuickChips={messages.length > 0}
         disabled={isStreaming}
       />
     </div>

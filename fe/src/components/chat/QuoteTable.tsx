@@ -1,5 +1,6 @@
-import { AlertTriangle, CreditCard } from "lucide-react";
+import { AlertTriangle, CreditCard, ReceiptText } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { QuoteArtifact } from "@/lib/types";
 
@@ -9,36 +10,48 @@ interface QuoteTableProps {
 
 export function QuoteTable({ artifact }: QuoteTableProps) {
   return (
-    <Card className="mt-3 gap-2 border-slate-200 bg-white py-3 shadow-xs">
-      <CardHeader className="px-3.5 pb-1">
-        <CardTitle className="text-sm font-semibold text-slate-900">
-          Bảng báo giá chi tiết
+    <Card className="gap-3 border border-[#E4E7EC] bg-white py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[#EAECF0] px-4 pb-3">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[#101828]">
+          <ReceiptText className="size-4 text-[#A50064]" />
+          <span>Bảng báo giá tạm tính</span>
         </CardTitle>
+        <Badge variant="secondary" className="bg-[#FDF2F8] text-[11px] font-medium text-[#A50064]">
+          Tính chuẩn từ hệ thống
+        </Badge>
       </CardHeader>
-      <CardContent className="px-3.5 text-xs">
+
+      <CardContent className="flex flex-col gap-3 px-4 text-xs">
         {artifact.lines.length > 0 ? (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-lg border border-[#EAECF0]">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-1.5 pr-2 font-medium">Sản phẩm</th>
-                  <th className="py-1.5 px-2 text-right font-medium">SL</th>
-                  <th className="py-1.5 px-2 text-right font-medium">Đơn giá</th>
-                  <th className="py-1.5 pl-2 text-right font-medium">Thành tiền</th>
+                <tr className="border-b border-[#EAECF0] bg-[#F8FAFC] text-[11.5px] text-[#667085]">
+                  <th className="px-3 py-2 font-semibold">Sản phẩm</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">SL</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">Đơn giá</th>
+                  <th className="px-3 py-2 text-right font-semibold">Thành tiền</th>
                 </tr>
               </thead>
               <tbody>
                 {artifact.lines.map((line) => (
-                  <tr key={line.sku} className="border-b border-slate-100 last:border-0">
-                    <td className="py-1.5 pr-2">
-                      <div className="font-medium text-slate-900">{line.name}</div>
-                      <div className="font-mono text-[10px] text-slate-500">{line.sku}</div>
+                  <tr
+                    key={line.sku}
+                    className="border-b border-[#F2F4F7] transition-colors last:border-0 hover:bg-[#F9FAFB]"
+                  >
+                    <td className="px-3 py-2.5">
+                      <div className="font-medium text-[#101828]">{line.name}</div>
+                      <div className="mt-0.5 font-mono text-[10.5px] text-[#667085]">
+                        {line.sku}
+                      </div>
                     </td>
-                    <td className="py-1.5 px-2 text-right">{line.qty}</td>
-                    <td className="py-1.5 px-2 text-right">
+                    <td className="px-2.5 py-2.5 text-right font-medium text-[#344054] tabular-nums">
+                      {line.qty}
+                    </td>
+                    <td className="px-2.5 py-2.5 text-right text-[#475467] tabular-nums">
                       {line.unit_price.toLocaleString("vi-VN")}₫
                     </td>
-                    <td className="py-1.5 pl-2 text-right font-semibold text-slate-900">
+                    <td className="px-3 py-2.5 text-right font-semibold text-[#101828] tabular-nums">
                       {line.line_total.toLocaleString("vi-VN")}₫
                     </td>
                   </tr>
@@ -48,35 +61,44 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
           </div>
         ) : null}
 
-        <div className="mt-2.5 space-y-1 border-t border-slate-200 pt-2">
-          <div className="flex justify-between text-slate-600">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-[#EAECF0] bg-[#F9FAFB] p-3">
+          <div className="flex items-center justify-between text-[#475467]">
             <span>Tạm tính</span>
-            <span>{artifact.subtotal.toLocaleString("vi-VN")}₫</span>
+            <span className="font-medium tabular-nums">
+              {artifact.subtotal.toLocaleString("vi-VN")}₫
+            </span>
           </div>
+
           {artifact.discount > 0 ? (
-            <div className="flex justify-between text-emerald-700">
-              <span>Chiết khấu sỉ</span>
-              <span>-{artifact.discount.toLocaleString("vi-VN")}₫</span>
+            <div className="flex items-center justify-between text-emerald-700">
+              <span>Chiết khấu đơn sỉ</span>
+              <span className="font-semibold tabular-nums">
+                -{artifact.discount.toLocaleString("vi-VN")}₫
+              </span>
             </div>
           ) : null}
-          <div className="flex justify-between text-sm font-bold text-[#A50064]">
+
+          <div className="mt-1 flex items-center justify-between border-t border-[#E4E7EC] pt-2 text-[15px] font-bold text-[#A50064]">
             <span>Tổng thanh toán</span>
-            <span>{artifact.total.toLocaleString("vi-VN")}₫</span>
+            <span className="tabular-nums">{artifact.total.toLocaleString("vi-VN")}₫</span>
           </div>
+
           {artifact.installment ? (
-            <div className="mt-1.5 flex items-center gap-1.5 rounded-md bg-pink-50 px-2.5 py-1.5 text-xs font-medium text-[#A50064]">
-              <CreditCard className="size-3.5 shrink-0" />
+            <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-[#FBCFE8] bg-[#FDF2F8] px-3 py-2 text-xs font-medium text-[#880052]">
+              <CreditCard className="size-4 shrink-0 text-[#A50064]" />
               <span>
                 Trả góp 0% ({artifact.installment.months} tháng):{" "}
-                <strong>{artifact.installment.monthly.toLocaleString("vi-VN")}₫/tháng</strong>
+                <strong className="tabular-nums">
+                  {artifact.installment.monthly.toLocaleString("vi-VN")}₫/tháng
+                </strong>
               </span>
             </div>
           ) : null}
         </div>
 
         {artifact.warnings.length > 0 ? (
-          <div className="mt-2 flex items-start gap-1.5 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
             <span>Lưu ý: {artifact.warnings.join(", ")}</span>
           </div>
         ) : null}
