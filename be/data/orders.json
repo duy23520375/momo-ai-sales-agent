@@ -18,6 +18,196 @@
     "installment_months": null,
     "payment_status": "paid",
     "order_status": "delivered",
-    "shipping_address": "123 Nguyễn Văn Linh, Quận 7, TP.HCM"
+    "shipping_address": "123 Nguyễn Văn Linh, Quận 7, TP.HCM",
+    "days_ago": 25
+  },
+  {
+    "order_code": "DH-0002",
+    "customer_phone": "0902000222",
+    "items": [
+      {
+        "sku": "KB-001",
+        "name": "Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)",
+        "qty": 10,
+        "unit_price": 1890000,
+        "line_total": 18900000
+      },
+      {
+        "sku": "HUB-001",
+        "name": "Hub USB-C 7-in-1 PortLink Pro (HDMI 4K60 & PD 100W)",
+        "qty": 10,
+        "unit_price": 890000,
+        "line_total": 8900000
+      }
+    ],
+    "subtotal": 27800000,
+    "discount": 1390000,
+    "total": 26410000,
+    "payment_method": "vietqr",
+    "installment_months": null,
+    "payment_status": "paid",
+    "order_status": "delivered",
+    "shipping_address": "Tầng 8, Tòa nhà Viettel, Quận 10, TP.HCM",
+    "days_ago": 18
+  },
+  {
+    "order_code": "DH-0003",
+    "customer_phone": "0903000333",
+    "items": [
+      {
+        "sku": "MS-001",
+        "name": "Chuột công thái học ErgoGlide Master 3S",
+        "qty": 1,
+        "unit_price": 2150000,
+        "line_total": 2150000
+      },
+      {
+        "sku": "LMP-001",
+        "name": "Đèn treo màn hình chống chói HaloBar Pro",
+        "qty": 1,
+        "unit_price": 790000,
+        "line_total": 790000
+      }
+    ],
+    "subtotal": 2940000,
+    "discount": 0,
+    "total": 2940000,
+    "payment_method": "vietqr",
+    "installment_months": null,
+    "payment_status": "paid",
+    "order_status": "delivered",
+    "shipping_address": "45 Lê Lợi, Quận 1, TP.HCM",
+    "days_ago": 3
+  },
+  {
+    "order_code": "DH-0004",
+    "customer_phone": "0904000444",
+    "items": [
+      {
+        "sku": "KB-003",
+        "name": "Bàn phím cơ nhôm CNC AlumType Q1",
+        "qty": 1,
+        "unit_price": 3290000,
+        "line_total": 3290000
+      },
+      {
+        "sku": "ST-001",
+        "name": "Giá đỡ laptop hợp kim nhôm nâng tầm mắt DeskLift S1",
+        "qty": 1,
+        "unit_price": 550000,
+        "line_total": 550000
+      }
+    ],
+    "subtotal": 3840000,
+    "discount": 0,
+    "total": 3840000,
+    "payment_method": "installment",
+    "installment_months": 6,
+    "payment_status": "paid",
+    "order_status": "shipping",
+    "shipping_address": "18 Phạm Hùng, Nam Từ Liêm, Hà Nội",
+    "days_ago": 1
+  },
+  {
+    "order_code": "DH-0005",
+    "customer_phone": "0905000555",
+    "items": [
+      {
+        "sku": "KB-001",
+        "name": "Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)",
+        "qty": 1,
+        "unit_price": 1890000,
+        "line_total": 1890000
+      },
+      {
+        "sku": "WR-001",
+        "name": "Kê tay bàn phím gỗ óc chó công thái học 75%",
+        "qty": 1,
+        "unit_price": 390000,
+        "line_total": 390000
+      }
+    ],
+    "subtotal": 2280000,
+    "discount": 0,
+    "total": 2280000,
+    "payment_method": "vietqr",
+    "installment_months": null,
+    "payment_status": "pending",
+    "order_status": "created",
+    "shipping_address": "88 Võ Văn Tần, Quận 3, TP.HCM",
+    "days_ago": 0
+  },
+  {
+    "order_code": "DH-0006",
+    "customer_phone": "0906000666",
+    "items": [
+      {
+        "sku": "HP-001",
+        "name": "Tai nghe chống ồn chủ động QuietWave ANC 45",
+        "qty": 1,
+        "unit_price": 2490000,
+        "line_total": 2490000
+      }
+    ],
+    "subtotal": 2490000,
+    "discount": 0,
+    "total": 2490000,
+    "payment_method": "vietqr",
+    "installment_months": null,
+    "payment_status": "paid",
+    "order_status": "delivered",
+    "shipping_address": "22 Trần Phú, Hải Châu, Đà Nẵng",
+    "days_ago": 45
+  },
+  {
+    "order_code": "DH-0007",
+    "customer_phone": "0907000777",
+    "items": [
+      {
+        "sku": "HUB-001",
+        "name": "Hub USB-C 7-in-1 PortLink Pro (HDMI 4K60 & PD 100W)",
+        "qty": 2,
+        "unit_price": 890000,
+        "line_total": 1780000
+      }
+    ],
+    "subtotal": 1780000,
+    "discount": 0,
+    "total": 1780000,
+    "payment_method": "vietqr",
+    "installment_months": null,
+    "payment_status": "pending",
+    "order_status": "created",
+    "shipping_address": "102 Nguyễn Thị Minh Khai, Quận 1, TP.HCM",
+    "days_ago": 0
+  },
+  {
+    "order_code": "DH-0008",
+    "customer_phone": "0908000888",
+    "items": [
+      {
+        "sku": "HUB-004",
+        "name": "Dock đứng Thunderbolt 4 PortLink Studio 14-in-1",
+        "qty": 1,
+        "unit_price": 3490000,
+        "line_total": 3490000
+      },
+      {
+        "sku": "ARM-001",
+        "name": "Arm nâng 1 màn hình trợ lực khí nén DeskArm G1",
+        "qty": 1,
+        "unit_price": 1150000,
+        "line_total": 1150000
+      }
+    ],
+    "subtotal": 4640000,
+    "discount": 0,
+    "total": 4640000,
+    "payment_method": "installment",
+    "installment_months": 3,
+    "payment_status": "paid",
+    "order_status": "confirmed",
+    "shipping_address": "64 Lý Thường Kiệt, Hoàn Kiếm, Hà Nội",
+    "days_ago": 2
   }
 ]

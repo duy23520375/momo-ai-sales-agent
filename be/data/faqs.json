@@ -12,7 +12,7 @@
   {
     "topic": "wholesale",
     "question": "Mua số lượng lớn cho công ty (B2B) có được giảm giá sỉ không?",
-    "answer": "Đơn hàng có tổng số lượng từ 10 sản phẩm trở lên được tự động giảm 5% trên tổng giá trị đơn hàng. Nếu doanh nghiệp cần mức chiết khấu sâu hơn (trên 10%), yêu cầu sẽ được gửi tới quản lý cửa hàng duyệt trực tiếp."
+    "answer": "Đơn hàng có tổng số lượng từ 10 sản phẩm trở lên được tự động giảm 5% trên tổng giá trị đơn hàng. Nếu doanh nghiệp cần mức chiết khấu sâu hơn (trên 10%), yêu cầu sẽ được gửi tới quản lý cửa hàng duyệt trực tiếp (mã AP-xxxx)."
   },
   {
     "topic": "shipping",
@@ -20,13 +20,83 @@
     "answer": "Miễn phí giao hàng toàn quốc cho đơn từ 1.000.000đ; đơn dưới 1.000.000đ đồng giá 30.000đ. Nội thành TP.HCM và Hà Nội giao trong 2-4 giờ (hỏa tốc) hoặc 1 ngày; các tỉnh khác từ 2-3 ngày làm việc."
   },
   {
-    "topic": "troubleshoot",
-    "question": "Bàn phím cơ KeyFlow bị mất kết nối Bluetooth hoặc không nhận phím trên MacBook thì xử lý sao?",
-    "answer": "Anh/chị thử lần lượt 3 bước sau: (1) Gạt công tắc hông trái sang đúng chế độ Mac và bật Bluetooth; (2) Nhấn giữ tổ hợp Fn + Q (hoặc Fn + 1) trong 4 giây cho tới khi đèn nhấp nháy nhanh để ghép nối lại; (3) Nếu vẫn chưa được, nhấn giữ Fn + J + Z trong 4 giây để reset mặc định bàn phím."
+    "topic": "vat_invoice",
+    "question": "Khách hàng doanh nghiệp (B2B) có được xuất hóa đơn VAT điện tử không?",
+    "answer": "TechDesk hỗ trợ xuất hóa đơn VAT điện tử hợp lệ cho mọi đơn hàng doanh nghiệp. Anh/chị chỉ cần cung cấp Tên công ty, Mã số thuế, Địa chỉ đăng ký và Email nhận hóa đơn khi chốt đơn."
+  },
+  {
+    "topic": "payment",
+    "question": "Cửa hàng hỗ trợ những hình thức thanh toán nào và xác nhận chuyển khoản ra sao?",
+    "answer": "TechDesk hỗ trợ thanh toán chuyển khoản nhanh qua mã VietQR động (đúng số tiền và nội dung mã đơn DH-xxxx) hoặc trả góp 0%. Sau khi chuyển khoản, anh/chị gửi ảnh biên lai vào khung chat để hệ thống đối soát và xác nhận ngay."
+  },
+  {
+    "topic": "privacy",
+    "question": "Tại sao khi tra cứu đơn hàng hoặc bảo hành tôi phải cung cấp cả Mã đơn và Số điện thoại?",
+    "answer": "Để bảo vệ tuyệt đối thông tin cá nhân và địa chỉ giao hàng của quý khách, hệ thống bắt buộc xác thực khớp đồng thời Mã đơn hàng (DH-xxxx) và Số điện thoại đặt hàng trước khi hiển thị chi tiết đơn."
+  },
+  {
+    "topic": "return_policy",
+    "question": "Điều kiện hoàn tiền hoặc đổi sản phẩm sang mẫu khác khi đã nhận hàng?",
+    "answer": "Trong 7 ngày đầu nếu lỗi phần cứng từ nhà sản xuất, TechDesk đổi mới 1-1 miễn phí. Các trường hợp đổi sang mẫu khác ngoài lỗi kỹ thuật hoặc quá mốc 7 ngày sẽ được chuyển yêu cầu tới chủ cửa hàng xem xét duyệt ngoại lệ (mã AP-xxxx)."
+  },
+  {
+    "topic": "consultation",
+    "question": "Tôi gửi ảnh góc bàn làm việc hoặc danh sách thiết bị công ty lên chat có được tư vấn combo không?",
+    "answer": "Có ạ! Anh/chị có thể tải trực tiếp ảnh góc bàn làm việc hoặc ảnh bảng danh sách cần mua lên khung chat, AI sẽ nhận diện thiết bị đang có và đề xuất combo tương thích kèm báo giá chi tiết."
+  },
+  {
+    "topic": "support_hours",
+    "question": "Thời gian làm việc và xử lý bảo hành của bộ phận kỹ thuật TechDesk là khi nào?",
+    "answer": "Trợ lý AI hỗ trợ tư vấn, lên đơn và tiếp nhận phiếu bảo hành 24/7. Đội ngũ kỹ thuật viên và quản lý cửa hàng xử lý duyệt ngoại lệ, đối soát sao kê và giao nhận bảo hành từ 08:30 đến 21:00 tất cả các ngày trong tuần."
   },
   {
     "topic": "troubleshoot",
-    "question": "Hub USB-C 7-in-1 cắm vào laptop nhưng không xuất được hình ảnh HDMI?",
-    "answer": "Anh/chị kiểm tra 3 điểm: (1) Cổng USB-C trên laptop có hỗ trợ xuất hình DisplayPort Alt Mode hoặc Thunderbolt không; (2) Thử rút và cắm chặt lại dây HDMI hai đầu; (3) Nếu dùng thêm sạc qua cổng PD của hub, cần dùng củ sạc tối thiểu 65W để đủ nguồn cho màn hình rời."
+    "question": "Bàn phím cơ KeyFlow/AlumType bị mất kết nối Bluetooth hoặc gõ sai phím Option/Command trên MacBook?",
+    "answer": "Anh/chị thử 3 bước: (1) Gạt công tắc bên hông phím sang đúng chế độ Mac/Win; (2) Nhấn giữ tổ hợp Fn + Q (hoặc Fn + 1) 4 giây đến khi đèn nháy nhanh để ghép nối lại Bluetooth; (3) Nếu vẫn lỗi, giữ Fn + J + Z trong 4 giây để reset mặc định."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Hub USB-C cắm vào laptop nhưng không xuất được hình ảnh HDMI ra màn hình rời?",
+    "answer": "Anh/chị kiểm tra 3 điểm: (1) Cổng USB-C trên laptop có hỗ trợ xuất hình DisplayPort Alt Mode / Thunderbolt không; (2) Rút và cắm chặt lại dây HDMI 2 đầu và chọn đúng nguồn Input trên màn hình; (3) Nếu vừa sạc qua cổng PD của hub, cần dùng củ sạc tối thiểu 65W-100W."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Chuột không dây bị khựng con trỏ hoặc không di được trên mặt bàn?",
+    "answer": "Anh/chị thử 3 bước: (1) Sạc pin chuột tối thiểu 15 phút bằng cáp USB-C đi kèm; (2) Chuyển nút gạt chế độ dưới đáy sang Bluetooth hoặc cắm đầu thu 2.4GHz sang cổng USB khác (tránh sát bộ phát Wi-Fi); (3) Lau sạch mắt cảm biến bên dưới và dùng thêm thảm lót bàn nếu bàn kính bóng."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Củ sạc nhanh GaN bị nóng hoặc ngắt sạc chập chờn khi cắm nhiều cổng cùng lúc?",
+    "answer": "Anh/chị kiểm tra 3 điểm: (1) Củ sạc GaN tự phân bổ lại dòng điện (ngắt 1-2 giây) khi mới cắm thêm dây thứ 2-3 là bình thường; (2) Dùng cáp USB-C có chip E-Marker hỗ trợ 100W để không bị bóp công suất; (3) Đảm bảo khe thoát nhiệt không bị che kín trong hộp đựng."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Tai nghe chống ồn QuietWave không lên mic khi họp Google Meet/Zoom hoặc bị vọng tiếng?",
+    "answer": "Anh/chị thử 3 bước: (1) Trong phần Audio của Meet/Zoom, chọn đúng Input/Microphone là QuietWave Hands-Free hoặc USB Dongle; (2) Ngắt kết nối Bluetooth trên điện thoại nếu tai nghe đang kết nối đa điểm; (3) Nhấn giữ nút nguồn + giảm âm lượng 5 giây để reset tai nghe."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Đèn treo màn hình HaloBar không sáng hoặc núm xoay không dây không điều khiển được?",
+    "answer": "Anh/chị thử 3 bước: (1) Đổi nguồn cấp sang củ sạc USB 5V/2A thay vì cổng USB màn hình bị thiếu dòng; (2) Kiểm tra pin bên dưới núm xoay không dây (xoay nắp đáy); (3) Nhấn giữ núm xoay 3 giây để ghép nối lại với thanh đèn."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Webcam ClearView cắm vào máy tính không lên hình hoặc ứng dụng báo không tìm thấy camera?",
+    "answer": "Anh/chị kiểm tra 3 bước: (1) Gạt mở nắp che ống kính vật lý ở mặt trước webcam; (2) Vào Cài đặt Quyền riêng tư (macOS/Windows) bật quyền Camera & Micro cho ứng dụng họp; (3) Cắm trực tiếp vào cổng USB trên máy tính thay vì qua hub không có nguồn phụ."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Micro USB VoicePod thu tiếng nhỏ hoặc vẫn lọt tiếng ồn xung quanh?",
+    "answer": "Anh/chị thử 3 bước: (1) Kiểm tra đèn báo trên đầu micro không ở trạng thái Mute (màu đỏ); (2) Xoay mặt trước micro hướng thẳng về phía miệng cách 15-25cm; (3) Chỉnh mức Input Volume trong Sound Settings lên 75-85%."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Tay nâng màn hình DeskArm bị tụt xuống hoặc quá cứng không kéo xuống được?",
+    "answer": "Anh/chị dùng cây lục giác đi kèm vặn ốc chỉnh lực trợ lực khí nén ngay trên khớp tay nâng: vặn về dấu '+' để tăng lực nâng nếu màn hình nặng bị tụt, hoặc vặn về dấu '-' để giảm lực nếu tay nâng bật lên cao."
+  },
+  {
+    "topic": "troubleshoot",
+    "question": "Kệ gỗ, kê tay hoặc thảm nỉ bị vết ố nhẹ hoặc xê dịch trên mặt bàn trơn?",
+    "answer": "Với kê tay gỗ óc chó, anh/chị lau bằng khăn ẩm vắt kiệt rồi lau khô ngay (tránh ngâm nước) và dán 4 chân cao su chống trượt kèm hộp; với thảm nỉ/da PU, dùng khăn ẩm mềm hoặc cây lăn bụi từ bộ vệ sinh CleanKit."
   }
 ]

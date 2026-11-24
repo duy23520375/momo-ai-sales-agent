@@ -1,12 +1,870 @@
 [
-  { "src_type": "product", "src_id": "KB-001", "rel": "ACCESSORY_OF", "dst_type": "product", "dst_id": "WR-001" },
-  { "src_type": "product", "src_id": "KB-001", "rel": "RELATED", "dst_type": "product", "dst_id": "MS-001" },
-  { "src_type": "product", "src_id": "KB-002", "rel": "ACCESSORY_OF", "dst_type": "product", "dst_id": "WR-001" },
-  { "src_type": "product", "src_id": "KB-003", "rel": "ACCESSORY_OF", "dst_type": "product", "dst_id": "WR-001" },
-  { "src_type": "product", "src_id": "HUB-001", "rel": "COMPATIBLE_WITH", "dst_type": "product", "dst_id": "CHG-001" },
-  { "src_type": "product", "src_id": "HUB-001", "rel": "RELATED", "dst_type": "product", "dst_id": "ST-001" },
-  { "src_type": "product", "src_id": "ST-001", "rel": "RELATED", "dst_type": "product", "dst_id": "KB-001" },
-  { "src_type": "product", "src_id": "ST-001", "rel": "RELATED", "dst_type": "product", "dst_id": "LMP-001" },
-  { "src_type": "product", "src_id": "KB-001", "rel": "TROUBLESHOOTS", "dst_type": "faq", "dst_faq_index": 4 },
-  { "src_type": "product", "src_id": "HUB-001", "rel": "TROUBLESHOOTS", "dst_type": "faq", "dst_faq_index": 5 }
+  {
+    "src_type": "product",
+    "src_id": "KB-001",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "WR-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MS-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 10
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-002",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "WR-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-002",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MS-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 10
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-003",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "WR-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-003",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MS-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 10
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-004",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "WR-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-004",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MS-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-004",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 10
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-005",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "PAD-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-005",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MS-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-005",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 10
+  },
+  {
+    "src_type": "product",
+    "src_id": "KB-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "CLN-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "KB-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-001",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "PAD-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-002",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "PAD-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-002",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ST-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-003",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "PAD-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-004",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "KB-004"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-005",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "KB-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 12
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 12
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 12
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-004",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 12
+  },
+  {
+    "src_type": "product",
+    "src_id": "MS-005",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 12
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-001",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "CHG-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-001",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "CHG-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ST-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-002",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "CHG-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-002",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ARM-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-003",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "CHG-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-003",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MS-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-004",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "CBL-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-004",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ARM-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-005",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "CAM-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 11
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 11
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 11
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-004",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 11
+  },
+  {
+    "src_type": "product",
+    "src_id": "HUB-005",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 11
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-001",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "CBL-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-001",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "HUB-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-002",
+    "rel": "REPLACES",
+    "dst_type": "product",
+    "dst_id": "CHG-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-002",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "HUB-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-003",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "CBL-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-003",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "HUB-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CBL-001",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "CHG-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CBL-002",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "HUB-004"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 13
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 13
+  },
+  {
+    "src_type": "product",
+    "src_id": "CHG-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 13
+  },
+  {
+    "src_type": "product",
+    "src_id": "CBL-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 13
+  },
+  {
+    "src_type": "product",
+    "src_id": "CBL-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 13
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-001",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "ORG-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MIC-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-002",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "CLN-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-003",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "CAM-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-004",
+    "rel": "REPLACES",
+    "dst_type": "product",
+    "dst_id": "HP-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-005",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "CAM-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 14
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 14
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 14
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-004",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 14
+  },
+  {
+    "src_type": "product",
+    "src_id": "HP-005",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 14
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ST-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ARM-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-002",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ARM-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-003",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "PAD-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-004",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ST-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-005",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "LMP-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 15
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 15
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 15
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-004",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 15
+  },
+  {
+    "src_type": "product",
+    "src_id": "LMP-005",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 15
+  },
+  {
+    "src_type": "product",
+    "src_id": "WR-001",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "KB-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "WR-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "PAD-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "WR-002",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "KB-004"
+  },
+  {
+    "src_type": "product",
+    "src_id": "PAD-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ORG-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "PAD-002",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "WR-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "PAD-003",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MS-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "WR-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "WR-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "PAD-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "PAD-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "PAD-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "ST-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "KB-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ST-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "LMP-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ST-002",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "KB-004"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ARM-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "LMP-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ARM-001",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "ORG-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ARM-002",
+    "rel": "REPLACES",
+    "dst_type": "product",
+    "dst_id": "ARM-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ARM-002",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "HUB-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ARM-003",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "WR-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ST-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 18
+  },
+  {
+    "src_type": "product",
+    "src_id": "ST-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 18
+  },
+  {
+    "src_type": "product",
+    "src_id": "ARM-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 18
+  },
+  {
+    "src_type": "product",
+    "src_id": "ARM-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 18
+  },
+  {
+    "src_type": "product",
+    "src_id": "ARM-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 18
+  },
+  {
+    "src_type": "product",
+    "src_id": "CAM-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "LMP-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CAM-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "MIC-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CAM-002",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "HP-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CAM-003",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "HUB-004"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CAM-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 16
+  },
+  {
+    "src_type": "product",
+    "src_id": "CAM-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 16
+  },
+  {
+    "src_type": "product",
+    "src_id": "CAM-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 16
+  },
+  {
+    "src_type": "product",
+    "src_id": "MIC-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "CAM-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MIC-002",
+    "rel": "REPLACES",
+    "dst_type": "product",
+    "dst_id": "MIC-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "MIC-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 17
+  },
+  {
+    "src_type": "product",
+    "src_id": "MIC-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 17
+  },
+  {
+    "src_type": "product",
+    "src_id": "ORG-001",
+    "rel": "ACCESSORY_OF",
+    "dst_type": "product",
+    "dst_id": "CLN-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ORG-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "ORG-002"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ORG-002",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "CBL-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ORG-003",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "HP-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CLN-001",
+    "rel": "RELATED",
+    "dst_type": "product",
+    "dst_id": "KB-001"
+  },
+  {
+    "src_type": "product",
+    "src_id": "CLN-002",
+    "rel": "COMPATIBLE_WITH",
+    "dst_type": "product",
+    "dst_id": "CHG-003"
+  },
+  {
+    "src_type": "product",
+    "src_id": "ORG-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "ORG-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "ORG-003",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "CLN-001",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  },
+  {
+    "src_type": "product",
+    "src_id": "CLN-002",
+    "rel": "TROUBLESHOOTS",
+    "dst_type": "faq",
+    "dst_faq_index": 19
+  }
 ]
