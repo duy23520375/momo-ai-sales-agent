@@ -21,6 +21,11 @@ def _sse(event: str, payload: dict[str, Any]) -> dict[str, str]:
 def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
     if not ok:
         return str(output.get("error") or output.get("message") or "Thất bại")
+    if name == "save_customer_profile" and isinstance(output.get("customer"), dict):
+        cust_name = str(output["customer"].get("name") or "Khách hàng")
+        if output.get("returning"):
+            return f"Khách quen: {cust_name}"
+        return f"Đã lưu hồ sơ: {cust_name}"
     if "items" in output and isinstance(output["items"], list):
         return f"Tìm thấy {len(output['items'])} kết quả"
     if "total" in output:
