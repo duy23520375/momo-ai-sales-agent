@@ -28,21 +28,29 @@ function ProductThumbnail({
   stock: number;
   outOfStock: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [stage, setStage] = useState<"primary" | "fallback" | "failed">("primary");
+  const skuFallback = `/products/${sku}.webp`;
+  const primarySrc = src || skuFallback;
+  const activeSrc =
+    stage === "primary" ? primarySrc : stage === "fallback" ? skuFallback : null;
 
   return (
     <div className="relative aspect-[4/3] w-full overflow-hidden border-b border-[#EAECF0] bg-[#F2F4F7]">
-      {!src || failed ? (
+      {!activeSrc ? (
         <div className="flex size-full items-center justify-center text-[#98A2B3]">
           <Package className="size-9" />
         </div>
       ) : (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
-          src={src}
+          src={activeSrc}
           alt={alt}
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() =>
+            setStage((prev) =>
+              prev === "primary" && primarySrc !== skuFallback ? "fallback" : "failed"
+            )
+          }
           className={cn(
             "size-full object-cover transition-transform duration-300 group-hover/card:scale-[1.03]",
             outOfStock && "opacity-60 grayscale-[35%]"
