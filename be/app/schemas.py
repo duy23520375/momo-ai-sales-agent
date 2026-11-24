@@ -1,6 +1,6 @@
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ChatRequest(BaseModel):
@@ -35,6 +35,14 @@ class HealthResponse(BaseModel):
 
 class ApprovalDecisionRequest(BaseModel):
     reviewer_note: str | None = Field(default=None, max_length=1000)
+    approved_discount_pct: int | None = Field(default=None, ge=1, le=50)
+
+    @field_validator("approved_discount_pct", mode="before")
+    @classmethod
+    def _reject_bool_discount(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("approved_discount_pct must be an integer percentage")
+        return value
 
 
 class ApprovalItemOut(BaseModel):

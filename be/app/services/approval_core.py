@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
 from app.services.aftersale_core import normalize_order_code
@@ -7,6 +8,9 @@ from app.services.aftersale_core import normalize_order_code
 APPROVAL_CODE_RE = re.compile(r"^AP-\d{4,}$")
 AWAITING_APPROVAL_STATUSES = ("pending", "open")
 VALID_APPROVAL_STATUSES = {"pending", "open", "approved", "rejected"}
+MIN_B2B_APPROVAL_DISCOUNT_PCT = 11
+MAX_B2B_APPROVAL_DISCOUNT_PCT = 50
+ORDER_REQUIRED_APPROVAL_KINDS = {"receipt_review", "refund_exception"}
 
 APPROVAL_KIND_ALIASES = {
     "b2b_discount": "b2b_discount",
@@ -83,11 +87,21 @@ def compute_order_updates_for_decision(
     return {}
 
 
+def compute_discounted_order_totals(subtotal: int, discount_pct: int) -> tuple[int, int]:
+    """Tính tiền chiết khấu và tổng đơn hàng bằng Decimal + ROUND_HALF_UP chuẩn pricing_core."""
+    subtotal_dec = Decimal(int(subtotal))
+    discount_dec = (subtotal_dec * Decimal(int(discount_pct)) / Decimal("100")).quantize(
+        Decimal("1"), rounding=ROUND_HALF_UP
+    )
+    total_dec = max(Decimal("0"), subtotal_dec - discount_dec)
+    return int(discount_dec), int(total_dec)
+
+
 def prepare_approval_request(
     kind: str | None,
     summary: str | None,
     order_code: str | None = None,
-    requested_discount_pct: int | None = None,
+    requested_discount_pct: Any = None,
 ) -> tuple[ApprovalRequestInput | None, dict[str, Any] | None]:
     """Validate và chuẩn hóa dữ liệu đầu vào trước khi tạo phiếu chờ duyệt AP-xxxx."""
     try:
@@ -101,7 +115,7 @@ def prepare_approval_request(
             ),
         }
 
-    if summary is None or not summary.strip():
+    if summary is None or not str(summary).strip():
         return None, {
             "ok": False,
             "error": "MISSING_SUMMARY",
@@ -109,8 +123,8 @@ def prepare_approval_request(
         }
 
     norm_order_code: str | None = None
-    if order_code is not None and order_code.strip():
-        cleaned_order = order_code.strip()
+    if order_code is not None and str(order_code).strip():
+        cleaned_order = str(order_code).strip()
         if cleaned_order.lower() not in {"null", "none", "n/a"}:
             norm_order_code = normalize_order_code(cleaned_order)
             if norm_order_code is None:
@@ -120,21 +134,76 @@ def prepare_approval_request(
                     "message": "Mã đơn hàng chưa đúng định dạng DH-xxxx.",
                 }
 
+    if norm_kind in ORDER_REQUIRED_APPROVAL_KINDS and norm_order_code is None:
+        return None, {
+            "ok": False,
+            "error": "MISSING_ORDER_CODE",
+            "message": (
+                "Yêu cầu duyệt biên lai hoặc đổi trả/hoàn tiền bắt buộc phải có "
+                "mã đơn hàng hợp lệ (DH-xxxx)."
+            ),
+        }
+
     norm_discount: int | None = None
     if requested_discount_pct is not None:
-        norm_discount = int(requested_discount_pct)
-        if norm_discount <= 0 or norm_discount > 100:
+        if isinstance(requested_discount_pct, bool) or (
+            isinstance(requested_discount_pct, float)
+            and not requested_discount_pct.is_integer()
+        ):
             return None, {
                 "ok": False,
                 "error": "INVALID_DISCOUNT_PCT",
-                "message": "Mức chiết khấu đề xuất phải nằm trong khoảng 1% đến 100%.",
+                "message": "Mức chiết khấu đề xuất phải là số nguyên phần trăm hợp lệ.",
             }
+        try:
+            norm_discount = int(requested_discount_pct)
+        except (ValueError, TypeError):
+            return None, {
+                "ok": False,
+                "error": "INVALID_DISCOUNT_PCT",
+                "message": "Mức chiết khấu đề xuất phải là số nguyên phần trăm hợp lệ.",
+            }
+
+    if norm_kind == "b2b_discount":
+        if norm_discount is None:
+            return None, {
+                "ok": False,
+                "error": "MISSING_DISCOUNT_PCT",
+                "message": (
+                    "Vui lòng nêu rõ mức chiết khấu sỉ (%) cần chủ shop phê duyệt "
+                    f"(từ {MIN_B2B_APPROVAL_DISCOUNT_PCT}% đến {MAX_B2B_APPROVAL_DISCOUNT_PCT}%)."
+                ),
+            }
+        if (
+            norm_discount < MIN_B2B_APPROVAL_DISCOUNT_PCT
+            or norm_discount > MAX_B2B_APPROVAL_DISCOUNT_PCT
+        ):
+            return None, {
+                "ok": False,
+                "error": "INVALID_DISCOUNT_PCT",
+                "message": (
+                    f"Chiết khấu sỉ cần chủ shop duyệt phải nằm trong khoảng "
+                    f"{MIN_B2B_APPROVAL_DISCOUNT_PCT}% đến {MAX_B2B_APPROVAL_DISCOUNT_PCT}% "
+                    "(mức từ 10% trở xuống không cần tạo phiếu duyệt)."
+                ),
+            }
+    elif norm_discount is not None and (
+        norm_discount < 1 or norm_discount > MAX_B2B_APPROVAL_DISCOUNT_PCT
+    ):
+        return None, {
+            "ok": False,
+            "error": "INVALID_DISCOUNT_PCT",
+            "message": (
+                f"Mức chiết khấu đề xuất phải nằm trong khoảng "
+                f"1% đến {MAX_B2B_APPROVAL_DISCOUNT_PCT}%."
+            ),
+        }
 
     priority = "high" if norm_kind == "receipt_review" else "normal"
     return (
         ApprovalRequestInput(
             approval_kind=norm_kind,
-            summary=summary.strip(),
+            summary=str(summary).strip(),
             order_code=norm_order_code,
             requested_discount_pct=norm_discount,
             priority=priority,

@@ -7,7 +7,7 @@ from langchain_core.tools import tool
 from sqlalchemy import or_, select
 
 from app.db import SessionLocal
-from app.models import Ticket
+from app.models import Order, Ticket
 from app.services.approval_core import (
     AWAITING_APPROVAL_STATUSES,
     format_approval_code,
@@ -26,33 +26,49 @@ async def request_owner_approval(
 ) -> dict[str, Any]:
     """Tạo yêu cầu chờ chủ shop duyệt (AP-xxxx) khi vượt thẩm quyền tự động.
     Tham số `kind` bắt buộc dùng một trong 3 giá trị:
-    `b2b_discount` (giảm giá sỉ >10%), `receipt_review` (bill nghi giả/trùng mã),
-    hoặc `refund_exception` (đổi trả/hoàn tiền ngoài chính sách).
-    `order_code` là tùy chọn (bỏ trống nếu khách chưa có mã đơn DH-xxxx).
+    - `b2b_discount`: giảm giá sỉ >10%, bắt buộc `requested_discount_pct` (11–50),
+      `order_code` tùy chọn (nếu truyền phải là đơn tồn tại trong hệ thống).
+    - `receipt_review`: bill nghi giả/trùng mã, bắt buộc `order_code` tồn tại trong hệ thống.
+    - `refund_exception`: đổi trả/hoàn tiền ngoài chính sách, bắt buộc `order_code` tồn tại.
     """
-    data, err = prepare_approval_request(
-        kind=kind,
-        summary=summary,
-        order_code=order_code,
-        requested_discount_pct=requested_discount_pct,
-    )
-    if err is not None or data is None:
-        return err or {
-            "ok": False,
-            "error": "INVALID_INPUT",
-            "message": "Thông tin yêu cầu phê duyệt chưa hợp lệ.",
+    try:
+        data, err = prepare_approval_request(
+            kind=kind,
+            summary=summary,
+            order_code=order_code,
+            requested_discount_pct=requested_discount_pct,
+        )
+        if err is not None or data is None:
+            return err or {
+                "ok": False,
+                "error": "INVALID_INPUT",
+                "message": "Thông tin yêu cầu phê duyệt chưa hợp lệ.",
+            }
+
+        new_comment = {
+            "text": data.summary,
+            "created_at": datetime.now(UTC).isoformat(),
         }
 
-    new_comment = {
-        "text": data.summary,
-        "created_at": datetime.now(UTC).isoformat(),
-    }
-
-    try:
         async with SessionLocal() as session:
             async with session.begin():
                 ticket: Ticket | None = None
                 if data.order_code is not None:
+                    existing_order = (
+                        await session.execute(
+                            select(Order.id).where(Order.order_code == data.order_code).limit(1)
+                        )
+                    ).scalars().first()
+                    if existing_order is None:
+                        return {
+                            "ok": False,
+                            "error": "ORDER_NOT_FOUND",
+                            "message": (
+                                f"Không tìm thấy đơn hàng {data.order_code} trong hệ thống. "
+                                "Anh/chị kiểm tra lại mã đơn giúp em ạ."
+                            ),
+                        }
+
                     kind_filter = (
                         or_(
                             Ticket.payload["approval_kind"].astext == "b2b_discount",

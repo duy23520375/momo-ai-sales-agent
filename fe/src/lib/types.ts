@@ -110,6 +110,7 @@ export interface ApprovalsListResponse {
 
 export interface ApprovalDecisionRequest {
   reviewer_note?: string | null;
+  approved_discount_pct?: number | null;
 }
 
 export interface ApprovalDecisionResponse {

@@ -11,6 +11,7 @@ from app.main import app
 from app.models import Order, Ticket
 from app.services.approval_core import (
     ApprovalRequestInput,
+    compute_discounted_order_totals,
     compute_order_updates_for_decision,
     format_approval_code,
     normalize_approval_code,
@@ -82,21 +83,43 @@ def test_compute_order_updates_for_decision():
     assert compute_order_updates_for_decision("b2b_discount", "rejected") == {}
 
 
+def test_compute_discounted_order_totals():
+    assert compute_discounted_order_totals(2_280_000, 12) == (273_600, 2_006_400)
+    # 1_890_005 * 15 / 100 = 283500.75 -> ROUND_HALF_UP = 283501
+    assert compute_discounted_order_totals(1_890_005, 15) == (283_501, 1_606_504)
+
+
 def test_prepare_approval_request():
     data, err = prepare_approval_request("unknown", "Cần duyệt")
     assert data is None and err is not None and err["error"] == "INVALID_APPROVAL_KIND"
 
-    data, err = prepare_approval_request("b2b_discount", "   ")
+    data, err = prepare_approval_request("b2b_discount", "   ", requested_discount_pct=15)
     assert data is None and err is not None and err["error"] == "MISSING_SUMMARY"
 
-    data, err = prepare_approval_request("b2b_discount", "Giảm 15%", order_code="BAD-1")
+    data, err = prepare_approval_request(
+        "b2b_discount", "Giảm 15%", order_code="BAD-1", requested_discount_pct=15
+    )
     assert data is None and err is not None and err["error"] == "INVALID_ORDER_CODE"
 
-    for bad_pct in (0, -5, 101):
+    data, err = prepare_approval_request("b2b_discount", "Xin giảm sỉ", requested_discount_pct=None)
+    assert data is None and err is not None and err["error"] == "MISSING_DISCOUNT_PCT"
+
+    for bad_pct in (0, -5, 10, 51, 100, "15%", True, False, 12.5):
         data, err = prepare_approval_request(
             "b2b_discount", "Giảm sâu", requested_discount_pct=bad_pct
         )
         assert data is None and err is not None and err["error"] == "INVALID_DISCOUNT_PCT"
+
+    for kind in ("receipt_review", "refund_exception"):
+        for missing_order in (None, "", "null"):
+            data, err = prepare_approval_request(kind, "Cần kiểm tra", order_code=missing_order)
+            assert data is None and err is not None and err["error"] == "MISSING_ORDER_CODE"
+
+    for edge_pct in (11, 50):
+        ok_b2b, err = prepare_approval_request(
+            "b2b_discount", f"Xin giảm {edge_pct}%", requested_discount_pct=edge_pct
+        )
+        assert err is None and ok_b2b is not None and ok_b2b.requested_discount_pct == edge_pct
 
     b2b, err = prepare_approval_request(
         "b2b_discount",
@@ -157,11 +180,15 @@ class _FakeScalarResult:
 
 
 class _FakeResult:
-    def __init__(self, rows: list[object]):
+    def __init__(self, rows: list[object], scalar: int | None = None):
         self._rows = rows
+        self._scalar = scalar
 
     def scalars(self) -> _FakeScalarResult:
         return _FakeScalarResult(self._rows)
+
+    def scalar_one(self) -> int:
+        return 0 if self._scalar is None else self._scalar
 
 
 class _FakeBeginCtx:
@@ -237,12 +264,22 @@ class _FakeApprovalSession:
         if self.exc is not None:
             raise self.exc
         col_desc = getattr(stmt, "column_descriptions", None) or []
-        entity = col_desc[0].get("entity") if col_desc else None
+        first_col = col_desc[0] if col_desc else {}
+        entity = first_col.get("entity")
+        if entity is Ticket and first_col.get("name") == "count":
+            rows = [t for t in self.tickets if t.kind == "approval"]
+            for crit in getattr(stmt, "_where_criteria", ()):
+                rows = [t for t in rows if _match_ticket_clause(t, crit)]
+            return _FakeResult([], scalar=len(rows))
         if entity is Ticket:
             rows = [t for t in self.tickets if t.kind == "approval"]
             for crit in getattr(stmt, "_where_criteria", ()):
                 rows = [t for t in rows if _match_ticket_clause(t, crit)]
-            return _FakeResult(list(reversed(rows)))
+            ordered = list(reversed(rows))
+            limit_val = getattr(getattr(stmt, "_limit_clause", None), "value", None)
+            if isinstance(limit_val, int):
+                ordered = ordered[:limit_val]
+            return _FakeResult(ordered)
         if entity is Order:
             rows = list(self.orders)
             for crit in getattr(stmt, "_where_criteria", ()):
@@ -250,6 +287,8 @@ class _FakeApprovalSession:
                 right_val = getattr(getattr(crit, "right", None), "value", None)
                 if left_name == "order_code" and right_val is not None:
                     rows = [o for o in rows if o.order_code == right_val]
+            if first_col.get("name") == "id":
+                return _FakeResult([getattr(o, "id", idx + 1) for idx, o in enumerate(rows)])
             return _FakeResult(rows)
         return _FakeResult([])
 
@@ -272,7 +311,10 @@ async def test_request_owner_approval_invalid_kind_skips_db(monkeypatch: pytest.
 async def test_request_owner_approval_create_dedup_and_guardrail(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    session = _FakeApprovalSession(next_ticket_id=1)
+    order = SimpleNamespace(
+        id=1, order_code="DH-0002", payment_status="pending", order_status="created"
+    )
+    session = _FakeApprovalSession(orders=[order], next_ticket_id=1)
     monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
 
     first = await request_owner_approval.ainvoke(
@@ -312,12 +354,46 @@ async def test_request_owner_approval_create_dedup_and_guardrail(
     assert len(session.tickets) == 1
 
 
+async def test_request_owner_approval_rejects_unknown_order(monkeypatch: pytest.MonkeyPatch):
+    session = _FakeApprovalSession(orders=[])
+    monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
+
+    res = await request_owner_approval.ainvoke(
+        {
+            "kind": "receipt_review",
+            "summary": "Kiểm tra bill nghi vấn",
+            "order_code": "DH-9999",
+        }
+    )
+    assert res["ok"] is False
+    assert res["error"] == "ORDER_NOT_FOUND"
+    assert session.tickets == []
+
+
+async def test_request_owner_approval_catches_unexpected_validation_exception(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    def _explode(**kwargs):
+        raise RuntimeError("unexpected validation bug")
+
+    monkeypatch.setattr("app.agent.tools.approvals.prepare_approval_request", _explode)
+    res = await request_owner_approval.ainvoke(
+        {"kind": "b2b_discount", "summary": "Xin giảm 15%", "requested_discount_pct": 15}
+    )
+    assert res["ok"] is False
+    assert res["error"] == "DB_ERROR"
+
+
 async def test_request_owner_approval_db_error(monkeypatch: pytest.MonkeyPatch):
     session = _FakeApprovalSession(exc=RuntimeError("db down"))
     monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
 
     res = await request_owner_approval.ainvoke(
-        {"kind": "refund_exception", "summary": "Khách xin đổi hàng ngày thứ 10"}
+        {
+            "kind": "refund_exception",
+            "summary": "Khách xin đổi hàng ngày thứ 10",
+            "order_code": "DH-0001",
+        }
     )
     assert res["ok"] is False
     assert res["error"] == "DB_ERROR"
@@ -338,7 +414,10 @@ async def test_request_owner_approval_dedups_seeded_open_ticket_without_kind(
         comments=[],
         created_at=datetime.now(UTC),
     )
-    session = _FakeApprovalSession(tickets=[seeded], next_ticket_id=3)
+    order = SimpleNamespace(
+        id=2, order_code="DH-0002", payment_status="paid", order_status="delivered"
+    )
+    session = _FakeApprovalSession(tickets=[seeded], orders=[order], next_ticket_id=3)
     monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
 
     merged = await request_owner_approval.ainvoke(
@@ -493,3 +572,120 @@ async def test_approvals_api_handles_seeded_open_ticket(monkeypatch: pytest.Monk
 
         repeat_resp = await client.post("/api/approvals/AP-0001/approve", json={})
         assert repeat_resp.status_code == 409
+
+
+async def test_approvals_api_b2b_updates_pending_order_skips_paid_and_counts_total(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    pending_ticket_1 = Ticket(
+        id=10,
+        code="AP-0010",
+        kind="approval",
+        order_code="DH-0005",
+        status="pending",
+        priority="normal",
+        summary="Mua sỉ xin giảm 15%",
+        payload={"approval_kind": "b2b_discount", "requested_discount_pct": 15},
+        comments=[],
+        created_at=datetime.now(UTC),
+    )
+    pending_ticket_2 = Ticket(
+        id=11,
+        code="AP-0011",
+        kind="approval",
+        order_code="DH-0007",
+        status="pending",
+        priority="normal",
+        summary="Mua sỉ xin giảm 18%",
+        payload={"approval_kind": "b2b_discount", "requested_discount_pct": 18},
+        comments=[],
+        created_at=datetime.now(UTC),
+    )
+    paid_ticket = Ticket(
+        id=12,
+        code="AP-0012",
+        kind="approval",
+        order_code="DH-0002",
+        status="pending",
+        priority="normal",
+        summary="Đơn đã trả tiền xin giảm thêm",
+        payload={"approval_kind": "b2b_discount", "requested_discount_pct": 15},
+        comments=[],
+        created_at=datetime.now(UTC),
+    )
+    o_pending_1 = SimpleNamespace(
+        id=5,
+        order_code="DH-0005",
+        subtotal=2_280_000,
+        discount=0,
+        total=2_280_000,
+        payment_status="pending",
+        order_status="created",
+    )
+    o_pending_2 = SimpleNamespace(
+        id=7,
+        order_code="DH-0007",
+        subtotal=1_780_000,
+        discount=0,
+        total=1_780_000,
+        payment_status="pending",
+        order_status="created",
+    )
+    o_paid = SimpleNamespace(
+        id=2,
+        order_code="DH-0002",
+        subtotal=27_800_000,
+        discount=1_390_000,
+        total=26_410_000,
+        payment_status="paid",
+        order_status="delivered",
+    )
+    session = _FakeApprovalSession(
+        tickets=[pending_ticket_1, pending_ticket_2, paid_ticket],
+        orders=[o_pending_1, o_pending_2, o_paid],
+    )
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # Pagination total must reflect matching count BEFORE limit=1 truncation.
+        paged = await client.get("/api/approvals?limit=1")
+        assert paged.status_code == 200
+        assert len(paged.json()["items"]) == 1
+        assert paged.json()["total"] == 3
+
+        # Approve using owner override percentage (12% instead of 15%).
+        app_override = await client.post(
+            "/api/approvals/AP-0010/approve",
+            json={"approved_discount_pct": 12, "reviewer_note": "Chỉ duyệt 12%"},
+        )
+        assert app_override.status_code == 200
+        body_10 = app_override.json()
+        assert body_10["order_updated"] is True
+        assert body_10["approval"]["approved_discount_pct"] == 12
+        assert o_pending_1.discount == 273_600
+        assert o_pending_1.total == 2_006_400
+
+        # Approve falling back to requested_discount_pct (18%).
+        app_default = await client.post("/api/approvals/AP-0011/approve", json={})
+        assert app_default.status_code == 200
+        body_11 = app_default.json()
+        assert body_11["order_updated"] is True
+        assert body_11["approval"]["approved_discount_pct"] == 18
+        assert o_pending_2.discount == 320_400
+        assert o_pending_2.total == 1_459_600
+
+        # Paid order must NEVER have its discount/total mutated.
+        app_paid = await client.post("/api/approvals/AP-0012/approve", json={})
+        assert app_paid.status_code == 200
+        assert app_paid.json()["order_updated"] is False
+        assert o_paid.discount == 1_390_000
+        assert o_paid.total == 26_410_000
+
+        # Invalid approved_discount_pct values are rejected by schema validation (422).
+        for bad in (0, 51, True):
+            bad_resp = await client.post(
+                "/api/approvals/AP-0012/approve",
+                json={"approved_discount_pct": bad},
+            )
+            assert bad_resp.status_code == 422

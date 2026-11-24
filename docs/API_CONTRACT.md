@@ -149,7 +149,7 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
 
 ### `GET /api/approvals`
 
-Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `tickets`), sắp xếp mới nhất trước.
+Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `tickets`), sắp xếp mới nhất trước. Trường `total` trả về **tổng số bản ghi khớp bộ lọc trước khi cắt `limit`**.
 
 **Query params:**
 - `status` *(string, optional)*: `pending` | `open` | `approved` | `rejected` *(truyền `pending` hoặc `open` đều trả các phiếu đang chờ duyệt `pending` và `open`)*
@@ -187,14 +187,18 @@ Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `
 
 ### `POST /api/approvals/{code}/approve` & `POST /api/approvals/{code}/reject`
 
-Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `FOR UPDATE`; trả `404` nếu không tồn tại, `409` nếu đã xử lý trước đó).
+Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `FOR UPDATE`; trả `404` nếu không tồn tại, `409` nếu đã xử lý trước đó):
+- Khi duyệt `b2b_discount` gắn với đơn hàng đang ở trạng thái `payment_status = "pending"`, hệ thống tự tính lại `orders.discount` và `orders.total` theo % được duyệt (`Decimal` + `ROUND_HALF_UP`, `order_updated = true`); không sửa đơn đã `paid` (`order_updated = false`).
+- Khi duyệt/từ chối `receipt_review` hoặc duyệt `refund_exception` có `order_code`, hệ thống cập nhật trạng thái đơn tương ứng (`order_updated = true`).
 
 **Request body (optional):**
 ```json
 {
-  "reviewer_note": "Đã đối chiếu sao kê VCB"
+  "reviewer_note": "Đã đối chiếu sao kê VCB",
+  "approved_discount_pct": 12
 }
 ```
+*(Trường `approved_discount_pct` là tùy chọn `1..50`, chỉ dùng khi duyệt `b2b_discount` để chốt % khác với mức khách đề xuất.)*
 
 **Response `200 OK`:**
 ```json
