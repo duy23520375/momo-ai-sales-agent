@@ -80,6 +80,9 @@ def get_llm(tools: list[Any]) -> Any:
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
             temperature=0.2,
+            extra_body={
+                "thinking": {"type": "enabled" if settings.glm_thinking else "disabled"}
+            },
         ).bind_tools(tools)
         candidates.append(glm)
 
