@@ -1,12 +1,13 @@
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
 
 from app.db import SessionLocal
-from app.models import FAQ, Customer, KBEdge, Order, Product
+from app.models import FAQ, Customer, KBEdge, Order, PaymentReceipt, Product, Ticket
 from app.rag.embedder_client import embed
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -15,6 +16,8 @@ BATCH_SIZE = 32
 
 def _load_json(filename: str) -> list[dict[str, Any]]:
     path = DATA_DIR / filename
+    if not path.exists():
+        return []
     with path.open("r", encoding="utf-8") as f:
         return json.load(f)
 
@@ -23,7 +26,7 @@ async def _embed_batched(texts: list[str]) -> list[list[float]]:
     vectors: list[list[float]] = []
     for i in range(0, len(texts), BATCH_SIZE):
         batch = texts[i : i + BATCH_SIZE]
-        vectors.extend(await embed(batch))
+        vectors.extend(await embed(batch, kind="passage"))
     return vectors
 
 
@@ -33,6 +36,8 @@ async def seed() -> None:
     edges_raw = _load_json("edges.json")
     customers_raw = _load_json("customers.json")
     orders_raw = _load_json("orders.json")
+    receipts_raw = _load_json("payment_receipts.json")
+    tickets_raw = _load_json("tickets.json")
 
     product_texts = [
         (
@@ -45,6 +50,7 @@ async def seed() -> None:
 
     product_vecs = await _embed_batched(product_texts) if product_texts else []
     faq_vecs = await _embed_batched(faq_texts) if faq_texts else []
+    now_utc = datetime.now(UTC)
 
     async with SessionLocal() as session:
         await session.execute(
@@ -93,16 +99,26 @@ async def seed() -> None:
         for ord_data in orders_raw:
             payload = dict(ord_data)
             cust_phone = payload.pop("customer_phone", None)
+            days_ago = payload.pop("days_ago", None)
+            if days_ago is not None and "created_at" not in payload:
+                payload["created_at"] = now_utc - timedelta(days=int(days_ago))
             customer_id = (
                 phone_to_customer[cust_phone].id if cust_phone in phone_to_customer else None
             )
             session.add(Order(**payload, customer_id=customer_id))
 
+        for rec_data in receipts_raw:
+            session.add(PaymentReceipt(**rec_data))
+
+        for tkt_data in tickets_raw:
+            session.add(Ticket(**tkt_data))
+
         await session.commit()
 
     print(
         f"Seeded: {len(products_raw)} products, {len(faqs_raw)} faqs, "
-        f"{len(edges_raw)} edges, {len(customers_raw)} customers, {len(orders_raw)} orders"
+        f"{len(edges_raw)} edges, {len(customers_raw)} customers, "
+        f"{len(orders_raw)} orders, {len(receipts_raw)} receipts, {len(tickets_raw)} tickets"
     )
 
 

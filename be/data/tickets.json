@@ -1,0 +1,33 @@
+[
+  {
+    "code": "BH-0001",
+    "kind": "warranty",
+    "order_code": "DH-0001",
+    "status": "open",
+    "priority": "normal",
+    "summary": "Bàn phím KB-001 thỉnh thoảng mất kết nối Bluetooth trên MacBook sau khi sleep",
+    "payload": {
+      "sku": "KB-001",
+      "customer_phone": "0901000111"
+    },
+    "comments": [
+      {
+        "text": "Khách đã thử reset Fn+J+Z nhưng vẫn bị chập chờn khi mở lại máy.",
+        "created_at": "2026-11-23T09:00:00+00:00"
+      }
+    ]
+  },
+  {
+    "code": "AP-0001",
+    "kind": "approval",
+    "order_code": "DH-0002",
+    "status": "open",
+    "priority": "high",
+    "summary": "Công ty NovaTech xin chiết khấu sỉ 12% cho lô 20 bộ phụ kiện văn phòng tiếp theo",
+    "payload": {
+      "requested_discount_pct": 12,
+      "customer_phone": "0902000222"
+    },
+    "comments": []
+  }
+]

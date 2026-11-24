@@ -10,14 +10,35 @@
     "description": "Bàn phím cơ layout 75% không dây hỗ trợ chuyển nhanh macOS và Windows, kết nối Bluetooth 5.1 tối đa 3 thiết bị và USB-C, switch gõ êm phù hợp văn phòng.",
     "specs": {
       "layout": "75%",
-      "os_compat": ["macOS", "Windows", "iPadOS"],
-      "connection": ["Bluetooth 5.1", "USB-C"],
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "iPadOS"
+      ],
+      "connection": [
+        "Bluetooth 5.1",
+        "USB-C"
+      ],
       "switch": "Gateron Brown (Silent Tactile)",
-      "hotswap": true
+      "hotswap": true,
+      "battery_mah": 4000,
+      "color": "Xám đen",
+      "weight_g": 780,
+      "in_the_box": [
+        "Bàn phím",
+        "Cáp USB-C bọc dù",
+        "Keycap Mac/Win",
+        "Keycap puller"
+      ],
+      "use_cases": [
+        "Văn phòng",
+        "Lập trình",
+        "Setup MacBook tối giản"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-keyboard.webp"
   },
   {
     "sku": "KB-002",
@@ -30,14 +51,31 @@
     "description": "Bàn phím cơ giá tốt cho sinh viên và nhân viên mới, kết nối dây USB-C tháo rời, tương thích Windows và macOS cơ bản.",
     "specs": {
       "layout": "65%",
-      "os_compat": ["Windows", "macOS"],
-      "connection": ["USB-C"],
+      "os_compat": [
+        "Windows",
+        "macOS"
+      ],
+      "connection": [
+        "USB-C"
+      ],
       "switch": "Linear Red",
-      "hotswap": false
+      "hotswap": false,
+      "color": "Trắng xám",
+      "weight_g": 610,
+      "in_the_box": [
+        "Bàn phím",
+        "Cáp USB-C 1.5m",
+        "Sách hướng dẫn"
+      ],
+      "use_cases": [
+        "Sinh viên",
+        "Nhân viên mới",
+        "Bàn làm việc nhỏ"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-keyboard.webp"
   },
   {
     "sku": "KB-003",
@@ -50,14 +88,116 @@
     "description": "Bàn phím cơ vỏ nhôm nguyên khối cao cấp, núm xoay âm lượng, hỗ trợ QMK/VIA, Bluetooth 5.3 + Receiver 2.4GHz + USB-C dành riêng cho MacBook và PC.",
     "specs": {
       "layout": "75% Knob",
-      "os_compat": ["macOS", "Windows", "Linux"],
-      "connection": ["Bluetooth 5.3", "2.4GHz", "USB-C"],
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "Linux"
+      ],
+      "connection": [
+        "Bluetooth 5.3",
+        "2.4GHz",
+        "USB-C"
+      ],
       "switch": "Banana Tactile",
-      "hotswap": true
+      "hotswap": true,
+      "battery_mah": 4500,
+      "color": "Bạc Anodized",
+      "weight_g": 1650,
+      "in_the_box": [
+        "Bàn phím CNC",
+        "Receiver 2.4GHz",
+        "Cáp xoắn Aviator",
+        "Keycap puller"
+      ],
+      "use_cases": [
+        "Lập trình viên",
+        "Designer",
+        "Setup cao cấp"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-keyboard.webp"
+  },
+  {
+    "sku": "KB-004",
+    "name": "Bàn phím cơ siêu mỏng KeyFlow Air 84 Low-Profile",
+    "category": "Bàn phím cơ",
+    "brand": "KeyFlow",
+    "price": 1450000,
+    "stock": 14,
+    "warranty_months": 12,
+    "description": "Bàn phím cơ low-profile mỏng nhẹ dễ bỏ balo mang đi làm, gõ êm như phím laptop cao cấp nhưng nảy rõ hơn, hỗ trợ MacBook và Windows.",
+    "specs": {
+      "layout": "75% Low-Profile",
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "iPadOS"
+      ],
+      "connection": [
+        "Bluetooth 5.1",
+        "USB-C"
+      ],
+      "switch": "Low-Profile Brown",
+      "hotswap": true,
+      "battery_mah": 2500,
+      "color": "Đen nhám",
+      "weight_g": 490,
+      "in_the_box": [
+        "Bàn phím",
+        "Cáp USB-C",
+        "Túi nhung chống sốc"
+      ],
+      "use_cases": [
+        "Làm việc di động",
+        "Quán cà phê",
+        "Văn phòng mở"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-keyboard.webp"
+  },
+  {
+    "sku": "KB-005",
+    "name": "Bàn phím cơ Fullsize KeyFlow Office 100 (Có Numpad)",
+    "category": "Bàn phím cơ",
+    "brand": "KeyFlow",
+    "price": 1690000,
+    "stock": 12,
+    "warranty_months": 12,
+    "description": "Bàn phím cơ 96% giữ nguyên cụm phím số Numpad gọn gàng cho kế toán, tài chính và nhập liệu doanh nghiệp, switch silent giảm 60% tiếng ồn.",
+    "specs": {
+      "layout": "96% Fullsize",
+      "os_compat": [
+        "Windows",
+        "macOS"
+      ],
+      "connection": [
+        "Bluetooth 5.0",
+        "2.4GHz",
+        "USB-C"
+      ],
+      "switch": "Silent Peach Linear",
+      "hotswap": true,
+      "battery_mah": 4000,
+      "color": "Xám trắng",
+      "weight_g": 920,
+      "in_the_box": [
+        "Bàn phím",
+        "Receiver 2.4GHz",
+        "Cáp USB-C"
+      ],
+      "use_cases": [
+        "Kế toán",
+        "Tài chính",
+        "Văn phòng B2B"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-keyboard.webp"
   },
   {
     "sku": "MS-001",
@@ -69,14 +209,34 @@
     "warranty_months": 12,
     "description": "Chuột công thái học giảm mỏi cổ tay khi làm việc dài, cuộn từ tính siêu êm, kết nối Bluetooth trực tiếp với MacBook không cần đầu thu.",
     "specs": {
-      "os_compat": ["macOS", "Windows", "Linux"],
-      "connection": ["Bluetooth", "2.4GHz USB-A"],
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "Linux"
+      ],
+      "connection": [
+        "Bluetooth",
+        "2.4GHz USB-A"
+      ],
       "dpi_max": 8000,
-      "silent_click": true
+      "silent_click": true,
+      "battery_hours": 140,
+      "color": "Xám Graphite",
+      "weight_g": 135,
+      "in_the_box": [
+        "Chuột Master 3S",
+        "Receiver USB-A",
+        "Cáp sạc USB-C"
+      ],
+      "use_cases": [
+        "Lập trình",
+        "Chỉnh sửa video",
+        "Làm việc 8 tiếng/ngày"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-mouse.webp"
   },
   {
     "sku": "MS-002",
@@ -88,14 +248,143 @@
     "warranty_months": 12,
     "description": "Thiết kế dáng đứng 57 độ giúp giữ tư thế cổ tay tự nhiên, phù hợp người dùng văn phòng dùng cả Mac và Windows.",
     "specs": {
-      "os_compat": ["macOS", "Windows"],
-      "connection": ["Bluetooth 5.0", "2.4GHz"],
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "connection": [
+        "Bluetooth 5.0",
+        "2.4GHz"
+      ],
       "dpi_max": 3200,
-      "silent_click": true
+      "silent_click": true,
+      "color": "Đen than",
+      "weight_g": 118,
+      "in_the_box": [
+        "Chuột đứng",
+        "Receiver 2.4GHz",
+        "Cáp sạc USB-C"
+      ],
+      "use_cases": [
+        "Giảm đau cổ tay",
+        "Dân văn phòng",
+        "Hội chứng ống cổ tay"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-mouse.webp"
+  },
+  {
+    "sku": "MS-003",
+    "name": "Chuột không dây siêu êm ErgoGlide Pebble S2",
+    "category": "Chuột máy tính",
+    "brand": "ErgoGlide",
+    "price": 490000,
+    "stock": 32,
+    "warranty_months": 12,
+    "description": "Chuột không dây mỏng gọn bỏ túi, nút bấm silent không gây tiếng động trong phòng họp hay thư viện, kết nối 2 thiết bị Bluetooth/2.4GHz.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "iPadOS"
+      ],
+      "connection": [
+        "Bluetooth 5.1",
+        "2.4GHz"
+      ],
+      "dpi_max": 2400,
+      "silent_click": true,
+      "color": "Trắng kem",
+      "weight_g": 76,
+      "in_the_box": [
+        "Chuột Pebble S2",
+        "Receiver mini",
+        "Pin AA"
+      ],
+      "use_cases": [
+        "Sinh viên",
+        "Di chuyển thường xuyên",
+        "Mua kèm đủ trả góp"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-mouse.webp"
+  },
+  {
+    "sku": "MS-004",
+    "name": "Chuột văn phòng đa thiết bị ErgoGlide Anywhere M2",
+    "category": "Chuột máy tính",
+    "brand": "ErgoGlide",
+    "price": 1290000,
+    "stock": 15,
+    "warranty_months": 12,
+    "description": "Cảm biến chạy mượt trên mặt kính bàn làm việc mà không cần lót chuột, chuyển nhanh 3 máy bằng nút dưới đáy, sạc nhanh USB-C.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "Linux"
+      ],
+      "connection": [
+        "Bluetooth 5.1",
+        "2.4GHz"
+      ],
+      "dpi_max": 4000,
+      "glass_tracking": true,
+      "silent_click": true,
+      "color": "Đen nhám",
+      "weight_g": 95,
+      "in_the_box": [
+        "Chuột Anywhere M2",
+        "Cáp sạc USB-C"
+      ],
+      "use_cases": [
+        "Bàn mặt kính",
+        "Làm việc hybrid",
+        "MacBook Air/Pro"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-mouse.webp"
+  },
+  {
+    "sku": "MS-005",
+    "name": "Trackpad không dây cảm ứng đa điểm TouchFlow Glass",
+    "category": "Chuột máy tính",
+    "brand": "TouchFlow",
+    "price": 1950000,
+    "stock": 3,
+    "warranty_months": 12,
+    "description": "Bàn di chuột mặt kính cường lực hỗ trợ đầy đủ thao tác vuốt đa điểm 3–4 ngón cho macOS và Windows Precision, pin dùng 30 ngày.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "connection": [
+        "Bluetooth 5.2",
+        "USB-C"
+      ],
+      "surface": "Kính cường lực mờ",
+      "color": "Bạc trắng",
+      "weight_g": 210,
+      "in_the_box": [
+        "Trackpad",
+        "Cáp USB-C sang USB-C"
+      ],
+      "use_cases": [
+        "Dựng phim",
+        "Thao tác đa điểm macOS",
+        "Setup tối giản"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-mouse.webp"
   },
   {
     "sku": "HUB-001",
@@ -107,13 +396,189 @@
     "warranty_months": 12,
     "description": "Bộ chia cổng USB-C 7 trong 1 cho MacBook Air/Pro và laptop Type-C: 1 HDMI 4K60Hz, 2 USB-A 3.0, khe thẻ SD/TF, mạng LAN RJ45 và sạc truyền qua PD 100W.",
     "specs": {
-      "os_compat": ["macOS", "Windows", "iPadOS"],
-      "ports": ["HDMI 4K60Hz", "2x USB-A 3.0", "SD", "MicroSD", "RJ45 1Gbps", "USB-C PD 100W"],
-      "host_port": "USB-C / Thunderbolt"
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "iPadOS"
+      ],
+      "ports": [
+        "HDMI 4K60Hz",
+        "2x USB-A 3.0",
+        "SD",
+        "MicroSD",
+        "RJ45 1Gbps",
+        "USB-C PD 100W"
+      ],
+      "host_port": "USB-C / Thunderbolt",
+      "color": "Xám Space Gray",
+      "weight_g": 98,
+      "in_the_box": [
+        "Hub 7-in-1",
+        "Túi vải bảo vệ"
+      ],
+      "use_cases": [
+        "MacBook Air/Pro",
+        "Xuất màn hình 4K",
+        "Cắm dây mạng văn phòng"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-hub.webp"
+  },
+  {
+    "sku": "HUB-002",
+    "name": "Docking Station USB-C 11-in-1 PortLink Dual-4K",
+    "category": "Hub & Cáp chuyển",
+    "brand": "PortLink",
+    "price": 1990000,
+    "stock": 11,
+    "warranty_months": 18,
+    "description": "Trạm kết nối để bàn 11 cổng hỗ trợ xuất đồng thời 2 màn hình 4K, 4 USB 3.2 tốc độ 10Gbps, Gigabit LAN, Audio 3.5mm và sạc PD 100W.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "ports": [
+        "2x HDMI 4K",
+        "DisplayPort",
+        "2x USB-A 10Gbps",
+        "2x USB-A 2.0",
+        "USB-C Data",
+        "RJ45",
+        "Audio 3.5mm",
+        "PD 100W"
+      ],
+      "host_port": "USB-C / Thunderbolt 3/4",
+      "color": "Nhôm xám đen",
+      "weight_g": 265,
+      "in_the_box": [
+        "Dock 11-in-1",
+        "Cáp host Thunderbolt 0.8m"
+      ],
+      "use_cases": [
+        "Setup 2 màn hình",
+        "Workstation cố định",
+        "Doanh nghiệp B2B"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-hub.webp"
+  },
+  {
+    "sku": "HUB-003",
+    "name": "Hub USB-C 4-in-1 PortLink Mini Travel",
+    "category": "Hub & Cáp chuyển",
+    "brand": "PortLink",
+    "price": 420000,
+    "stock": 28,
+    "warranty_months": 12,
+    "description": "Bộ chuyển nhỏ gọn bỏ túi gồm 1 HDMI 4K30Hz, 2 USB-A 3.0 và 1 cổng sạc nhanh USB-C PD 65W cho sinh viên và nhân viên hay đi họp.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "iPadOS",
+        "Android"
+      ],
+      "ports": [
+        "HDMI 4K30Hz",
+        "2x USB-A 3.0",
+        "USB-C PD 65W"
+      ],
+      "host_port": "USB-C",
+      "color": "Bạc nhám",
+      "weight_g": 52,
+      "in_the_box": [
+        "Hub Mini 4-in-1"
+      ],
+      "use_cases": [
+        "Thuyết trình",
+        "Cắm USB & chuột",
+        "Mang theo gọn nhẹ"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-hub.webp"
+  },
+  {
+    "sku": "HUB-004",
+    "name": "Dock đứng Thunderbolt 4 PortLink Studio 14-in-1",
+    "category": "Hub & Cáp chuyển",
+    "brand": "PortLink",
+    "price": 3490000,
+    "stock": 4,
+    "warranty_months": 24,
+    "description": "Dock Thunderbolt 4 băng thông 40Gbps kèm adapter nguồn riêng 130W, sạc trực tiếp laptop 96W không sụt nguồn khi cắm ổ cứng NVMe và 2 màn 4K60Hz.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "ports": [
+        "3x Thunderbolt 4",
+        "HDMI 2.1",
+        "4x USB-A 10Gbps",
+        "RJ45 2.5Gbps",
+        "SD UHS-II",
+        "Audio 3.5mm"
+      ],
+      "host_port": "Thunderbolt 4 / USB4",
+      "power_included_w": 130,
+      "color": "Xám Titan",
+      "weight_g": 520,
+      "in_the_box": [
+        "Dock Studio",
+        "Adapter nguồn 130W",
+        "Cáp TB4 0.8m"
+      ],
+      "use_cases": [
+        "MacBook Pro M-series",
+        "Editor 4K",
+        "Setup 1 dây duy nhất"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-hub.webp"
+  },
+  {
+    "sku": "HUB-005",
+    "name": "Đầu chuyển USB-C sang LAN Gigabit + USB 3.0 PortLink Net",
+    "category": "Hub & Cáp chuyển",
+    "brand": "PortLink",
+    "price": 350000,
+    "stock": 22,
+    "warranty_months": 12,
+    "description": "Adapter cắm dây mạng LAN ổn định 1000Mbps kèm thêm 2 cổng USB-A 3.0, giải pháp tiết kiệm cho công ty cần mạng nội bộ bảo mật.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "Linux"
+      ],
+      "ports": [
+        "RJ45 1Gbps",
+        "2x USB-A 3.0"
+      ],
+      "host_port": "USB-C",
+      "color": "Đen xám",
+      "weight_g": 45,
+      "in_the_box": [
+        "Adapter LAN USB-C"
+      ],
+      "use_cases": [
+        "Văn phòng B2B",
+        "Mạng LAN ổn định",
+        "Họp trực tuyến không lag"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-hub.webp"
   },
   {
     "sku": "CHG-001",
@@ -126,12 +591,26 @@
     "description": "Củ sạc công nghệ GaN nhỏ gọn 65W (2 cổng Type-C + 1 USB-A), sạc ổn định cho MacBook Air, iPad và điện thoại cùng lúc.",
     "specs": {
       "power_w": 65,
-      "ports": ["2x USB-C PD", "1x USB-A QC"],
-      "tech": "GaN"
+      "ports": [
+        "2x USB-C PD",
+        "1x USB-A QC"
+      ],
+      "tech": "GaN",
+      "plug_type": "Chân gập gọn",
+      "color": "Đen nhám",
+      "weight_g": 115,
+      "in_the_box": [
+        "Củ sạc 65W"
+      ],
+      "use_cases": [
+        "MacBook Air",
+        "Laptop 65W",
+        "Đi công tác"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-charger.webp"
   },
   {
     "sku": "CHG-002",
@@ -144,12 +623,115 @@
     "description": "Củ sạc công suất lớn 100W phù hợp MacBook Pro 14/16 inch hoặc cấp nguồn ổn định cho hub USB-C PD 100W.",
     "specs": {
       "power_w": 100,
-      "ports": ["3x USB-C PD", "1x USB-A"],
-      "tech": "GaN"
+      "ports": [
+        "3x USB-C PD",
+        "1x USB-A"
+      ],
+      "tech": "GaN",
+      "color": "Đen nhám",
+      "weight_g": 195,
+      "in_the_box": [
+        "Củ sạc 100W",
+        "Cáp C-to-C 100W 1.5m"
+      ],
+      "use_cases": [
+        "MacBook Pro",
+        "Cấp nguồn qua Hub PD 100W"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-charger.webp"
+  },
+  {
+    "sku": "CHG-003",
+    "name": "Củ sạc nhanh GaN 100W VoltMini Pro Gen2 (4 cổng)",
+    "category": "Sạc & Nguồn",
+    "brand": "VoltMini",
+    "price": 1290000,
+    "stock": 16,
+    "warranty_months": 24,
+    "description": "Phiên bản nâng cấp Gen2 mát hơn 15% của dòng 100W, tự động chia điện thông minh không ngắt kết nối khi cắm thêm thiết bị, thay thế hoàn hảo cho CHG-002.",
+    "specs": {
+      "power_w": 100,
+      "ports": [
+        "3x USB-C PD 3.0",
+        "1x USB-A QC"
+      ],
+      "tech": "GaN Gen2",
+      "plug_type": "Chân gập + dây nối bàn tùy chọn",
+      "color": "Xám Titan",
+      "weight_g": 188,
+      "in_the_box": [
+        "Củ sạc 100W Gen2",
+        "Cáp C-to-C 100W 1.5m"
+      ],
+      "use_cases": [
+        "Thay thế CHG-002",
+        "Sạc 2 laptop cùng lúc",
+        "Hub PD 100W"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-charger.webp"
+  },
+  {
+    "sku": "CBL-001",
+    "name": "Cáp sạc nhanh bọc dù VoltMini USB-C to USB-C 100W (2m)",
+    "category": "Sạc & Nguồn",
+    "brand": "VoltMini",
+    "price": 220000,
+    "stock": 45,
+    "warranty_months": 12,
+    "description": "Cáp bọc dù chống đứt gãy tích hợp chip E-Marker chuẩn PD 100W (20V/5A), dài 2 mét đi dây gọn dưới bàn tới ổ cắm.",
+    "specs": {
+      "power_w": 100,
+      "length_m": 2.0,
+      "connector": "USB-C to USB-C",
+      "e_marker": true,
+      "color": "Đen xám",
+      "in_the_box": [
+        "Cáp C-C 2m",
+        "Dây đai Velcro cuốn gọn"
+      ],
+      "use_cases": [
+        "Sạc MacBook/Laptop",
+        "Mua kèm đủ trả góp",
+        "Đi dây bàn làm việc"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-charger.webp"
+  },
+  {
+    "sku": "CBL-002",
+    "name": "Cáp xuất hình Thunderbolt 4 / USB4 VoltMini 40Gbps (1m)",
+    "category": "Sạc & Nguồn",
+    "brand": "VoltMini",
+    "price": 490000,
+    "stock": 19,
+    "warranty_months": 18,
+    "description": "Cáp chuẩn USB4/TB4 truyền dữ liệu 40Gbps, xuất màn hình 6K/4K120Hz và sạc nhanh 240W chỉ bằng một sợi cáp duy nhất.",
+    "specs": {
+      "power_w": 240,
+      "bandwidth_gbps": 40,
+      "length_m": 1.0,
+      "connector": "USB-C to USB-C (USB4)",
+      "color": "Đen bọc dù",
+      "in_the_box": [
+        "Cáp USB4 1m"
+      ],
+      "use_cases": [
+        "Màn hình Type-C",
+        "Ổ cứng SSD rời",
+        "Dock Thunderbolt"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-charger.webp"
   },
   {
     "sku": "HP-001",
@@ -161,13 +743,182 @@
     "warranty_months": 12,
     "description": "Tai nghe chụp tai chống ồn chủ động -42dB, mic lọc tạp âm họp online rõ nét, kết nối đa điểm 2 thiết bị cùng lúc.",
     "specs": {
-      "os_compat": ["macOS", "Windows", "iOS", "Android"],
-      "connection": ["Bluetooth 5.3", "AUX 3.5mm", "USB-C Audio"],
-      "battery_hours": 45
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "iOS",
+        "Android"
+      ],
+      "connection": [
+        "Bluetooth 5.3",
+        "AUX 3.5mm",
+        "USB-C Audio"
+      ],
+      "anc_db": -42,
+      "battery_hours": 45,
+      "color": "Đen nhám",
+      "weight_g": 248,
+      "in_the_box": [
+        "Tai nghe ANC 45",
+        "Hộp cứng chống sốc",
+        "Cáp USB-C",
+        "Dây 3.5mm"
+      ],
+      "use_cases": [
+        "Văn phòng ồn",
+        "Họp Zoom/Meet",
+        "Bay công tác"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-headphone.webp"
+  },
+  {
+    "sku": "HP-002",
+    "name": "Tai nghe nhét tai họp online QuietWave Buds Pro",
+    "category": "Tai nghe",
+    "brand": "QuietWave",
+    "price": 1290000,
+    "stock": 19,
+    "warranty_months": 12,
+    "description": "Tai nghe True Wireless nhỏ gọn chống ồn chủ động, 6 micro khử ồn gió và tiếng gõ phím khi họp trực tuyến, hộp sạc USB-C dùng tổng 32 giờ.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "iOS",
+        "Android"
+      ],
+      "connection": [
+        "Bluetooth 5.3"
+      ],
+      "anc_db": -36,
+      "battery_hours": 32,
+      "color": "Trắng ngọc",
+      "weight_g": 46,
+      "in_the_box": [
+        "Tai nghe + Hộp sạc",
+        "3 cặp nút silicon",
+        "Cáp USB-C"
+      ],
+      "use_cases": [
+        "Họp online di động",
+        "Không muốn đeo chụp tai",
+        "Nghe nhạc tập trung"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-headphone.webp"
+  },
+  {
+    "sku": "HP-003",
+    "name": "Tai nghe văn phòng có cần mic lọc ồn QuietWave CallPro B2B",
+    "category": "Tai nghe",
+    "brand": "QuietWave",
+    "price": 1690000,
+    "stock": 3,
+    "warranty_months": 18,
+    "description": "Tai nghe chụp tai nhẹ kèm cần mic xoay lọc 95% tiếng ồn nền văn phòng, có USB dongle chống nhiễu Bluetooth cho CSKH và Sales.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "connection": [
+        "Bluetooth 5.2",
+        "USB-A Dongle",
+        "USB-C"
+      ],
+      "battery_hours": 35,
+      "boom_mic": true,
+      "color": "Đen xám",
+      "weight_g": 162,
+      "in_the_box": [
+        "Tai nghe CallPro",
+        "USB Dongle",
+        "Đế sạc bàn"
+      ],
+      "use_cases": [
+        "Đội Sales/CSKH B2B",
+        "Họp Google Meet/Teams liên tục"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-headphone.webp"
+  },
+  {
+    "sku": "HP-004",
+    "name": "Tai nghe Studio kiểm âm QuietWave OpenAir S1",
+    "category": "Tai nghe",
+    "brand": "QuietWave",
+    "price": 2190000,
+    "stock": 0,
+    "warranty_months": 12,
+    "description": "Tai nghe chụp tai thoáng khí đệm nhung mềm chuyên nghe lâu không bí tai, hỗ trợ giải mã Hi-Res qua USB-C DAC tích hợp.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "connection": [
+        "USB-C Audio",
+        "AUX 3.5mm"
+      ],
+      "color": "Xám bạc",
+      "weight_g": 230,
+      "in_the_box": [
+        "Tai nghe OpenAir S1",
+        "Dây USB-C",
+        "Dây 3.5mm"
+      ],
+      "use_cases": [
+        "Dựng video",
+        "Nghe nhạc không bí tai"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-headphone.webp"
+  },
+  {
+    "sku": "HP-005",
+    "name": "Loa hội nghị để bàn đa hướng QuietWave MeetPod 360",
+    "category": "Tai nghe",
+    "brand": "QuietWave",
+    "price": 1850000,
+    "stock": 9,
+    "warranty_months": 12,
+    "description": "Loa kèm 4 micro thu âm 360 độ bán kính 3m cho phòng họp 4–6 người, cắm USB-C hoặc Bluetooth là họp ngay không cần đeo tai nghe.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "connection": [
+        "Bluetooth 5.1",
+        "USB-C"
+      ],
+      "pickup_radius_m": 3,
+      "battery_hours": 18,
+      "color": "Xám vải dệt",
+      "weight_g": 320,
+      "in_the_box": [
+        "Loa MeetPod 360",
+        "Túi đựng",
+        "Cáp USB-C"
+      ],
+      "use_cases": [
+        "Phòng họp startup",
+        "Họp nhóm B2B",
+        "Làm việc tại nhà"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-headphone.webp"
   },
   {
     "sku": "LMP-001",
@@ -181,11 +932,141 @@
     "specs": {
       "power_input": "USB-C 5V/1A",
       "cri": 95,
-      "color_temp": "2700K-6500K"
+      "color_temp": "2700K-6500K",
+      "wireless_dial": true,
+      "color": "Đen nhôm",
+      "weight_g": 410,
+      "in_the_box": [
+        "Thanh đèn HaloBar",
+        "Núm xoay không dây",
+        "Cáp nguồn USB-C"
+      ],
+      "use_cases": [
+        "Làm việc ban đêm",
+        "Chống mỏi mắt",
+        "Màn hình rời"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-lamp.webp"
+  },
+  {
+    "sku": "LMP-002",
+    "name": "Đèn treo màn hình cao cấp HaloBar Ultra (Backlight RGB + CRI97)",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "HaloBar",
+    "price": 1350000,
+    "stock": 4,
+    "warranty_months": 18,
+    "description": "Bản nâng cấp có thêm dải đèn hắt tường phía sau giảm tương phản mắt, độ hoàn màu Ra97 chuẩn màu cho Designer và tương thích cả màn hình cong.",
+    "specs": {
+      "power_input": "USB-C 5V/2A",
+      "cri": 97,
+      "color_temp": "2700K-6500K",
+      "curved_monitor_fit": true,
+      "wireless_dial": true,
+      "color": "Đen Titan",
+      "weight_g": 520,
+      "in_the_box": [
+        "Đèn HaloBar Ultra",
+        "Núm xoay kim loại",
+        "Cáp USB-C 2m"
+      ],
+      "use_cases": [
+        "Màn hình cong",
+        "Thiết kế đồ họa",
+        "Setup gaming/làm việc"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-lamp.webp"
+  },
+  {
+    "sku": "LMP-003",
+    "name": "Đèn bàn kẹp cạnh kiến trúc HaloBar DeskArm",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "HaloBar",
+    "price": 990000,
+    "stock": 13,
+    "warranty_months": 12,
+    "description": "Đèn bàn trục xoay linh hoạt kẹp vào cạnh bàn tiết kiệm diện tích, chiếu sáng rộng 120cm cho cả laptop và sổ ghi chép.",
+    "specs": {
+      "power_input": "Adapter 12W đi kèm",
+      "cri": 95,
+      "color_temp": "3000K-6000K",
+      "clamp_max_mm": 55,
+      "color": "Đen nhám",
+      "in_the_box": [
+        "Đèn DeskArm",
+        "Ngàm kẹp bàn",
+        "Adapter nguồn"
+      ],
+      "use_cases": [
+        "Đọc tài liệu giấy",
+        "Dùng laptop không có màn rời",
+        "Bàn rộng"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-lamp.webp"
+  },
+  {
+    "sku": "LMP-004",
+    "name": "Đèn kẹp laptop di động HaloBar Clip Mini",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "HaloBar",
+    "price": 390000,
+    "stock": 24,
+    "warranty_months": 12,
+    "description": "Đèn LED mini kẹp trực tiếp lên viền màn hình MacBook/laptop, tích hợp pin sạc 1500mAh giúp gõ phím và họp online rõ mặt ở nơi thiếu sáng.",
+    "specs": {
+      "power_input": "USB-C / Pin 1500mAh",
+      "cri": 92,
+      "color_temp": "3200K-5600K",
+      "color": "Xám bạc",
+      "weight_g": 85,
+      "in_the_box": [
+        "Đèn Clip Mini",
+        "Cáp sạc USB-C"
+      ],
+      "use_cases": [
+        "Dùng laptop di động",
+        "Bổ trợ ánh sáng họp webcam"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-lamp.webp"
+  },
+  {
+    "sku": "LMP-005",
+    "name": "Thanh LED nền hắt tường sau bàn HaloBar Ambient Sync",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "HaloBar",
+    "price": 590000,
+    "stock": 15,
+    "warranty_months": 12,
+    "description": "Bộ 2 thanh đèn đứng/dán sau màn hình tạo ánh sáng nền dịu mắt ban đêm, chỉnh màu ấm hoặc trung tính qua nút bấm dây.",
+    "specs": {
+      "power_input": "USB-A / USB-C 5V",
+      "color_temp": "2700K-6000K + RGB",
+      "color": "Đen",
+      "in_the_box": [
+        "2 thanh đèn Ambient",
+        "Chân đế bàn",
+        "Cáp điều khiển"
+      ],
+      "use_cases": [
+        "Làm việc ban đêm",
+        "Tăng thẩm mỹ góc setup"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-lamp.webp"
   },
   {
     "sku": "WR-001",
@@ -198,16 +1079,137 @@
     "description": "Kê tay gỗ óc chó tự nhiên vát nghiêng 8 độ giảm gập cổ tay khi gõ bàn phím cơ 75% hoặc 65%.",
     "specs": {
       "material": "Gỗ óc chó tự nhiên",
-      "fit_layout": ["65%", "75%"]
+      "fit_layout": [
+        "65%",
+        "75%"
+      ],
+      "dimensions_mm": "325 x 80 x 19",
+      "color": "Nâu óc chó",
+      "in_the_box": [
+        "Kê tay gỗ",
+        "4 chân cao su chống trượt"
+      ],
+      "use_cases": [
+        "Dùng kèm KB-001 / KB-002 / KB-003",
+        "Chống mỏi cổ tay"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-deskmat.webp"
+  },
+  {
+    "sku": "WR-002",
+    "name": "Kê tay bàn phím đệm Memory Foam mềm DeskCraft Cloud 75%",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "DeskCraft",
+    "price": 250000,
+    "stock": 35,
+    "warranty_months": 6,
+    "description": "Kê tay bọc vải lụa lạnh nhân tạo bên trong memory foam đàn hồi chậm, êm ái khi gõ phím nhiều giờ và dễ vệ sinh.",
+    "specs": {
+      "material": "Memory Foam + Vải thoáng khí",
+      "fit_layout": [
+        "65%",
+        "75%",
+        "80%"
+      ],
+      "dimensions_mm": "320 x 85 x 20",
+      "color": "Đen than",
+      "in_the_box": [
+        "Kê tay Memory Foam"
+      ],
+      "use_cases": [
+        "Gõ văn bản dài",
+        "Mua kèm đủ ngưỡng trả góp 0%"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-deskmat.webp"
+  },
+  {
+    "sku": "PAD-001",
+    "name": "Lót bàn làm việc da PU chống nước DeskCraft 90x40cm",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "DeskCraft",
+    "price": 320000,
+    "stock": 30,
+    "warranty_months": 6,
+    "description": "Thảm trải bàn kích thước lớn 90x40cm phủ da PU 2 mặt (đen/xám), chống thấm cà phê và bảo vệ mặt bàn gỗ khỏi trầy xước.",
+    "specs": {
+      "material": "Da PU cao cấp 2 mặt",
+      "dimensions_mm": "900 x 400 x 2",
+      "waterproof": true,
+      "color": "Đen / Xám đảo mặt",
+      "in_the_box": [
+        "Thảm bàn 90x40cm",
+        "Dây buộc da"
+      ],
+      "use_cases": [
+        "Đặt trọn phím + chuột",
+        "Dễ lau chùi",
+        "Setup gọn gàng"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-deskmat.webp"
+  },
+  {
+    "sku": "PAD-002",
+    "name": "Lót bàn nỉ len tối giản DeskCraft Felt 90x40cm",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "DeskCraft",
+    "price": 450000,
+    "stock": 21,
+    "warranty_months": 6,
+    "description": "Thảm trải bàn chất liệu nỉ len dày 4mm tạo cảm giác ấm áp và tiêu âm nhẹ tiếng gõ bàn phím cơ, mặt đáy có hạt cao su bám bàn.",
+    "specs": {
+      "material": "Nỉ len Merino pha + Đế chống trượt",
+      "dimensions_mm": "900 x 400 x 4",
+      "color": "Xám lông chuột",
+      "in_the_box": [
+        "Thảm bàn nỉ len"
+      ],
+      "use_cases": [
+        "Tiêu âm bàn phím cơ",
+        "Setup phong cách tối giản"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-deskmat.webp"
+  },
+  {
+    "sku": "PAD-003",
+    "name": "Lót chuột công thái học có đệm gel cổ tay DeskCraft Mini",
+    "category": "Phụ kiện bàn làm việc",
+    "brand": "DeskCraft",
+    "price": 190000,
+    "stock": 40,
+    "warranty_months": 6,
+    "description": "Lót chuột gọn nhẹ có gối gel nâng nhẹ cổ tay, mặt vải mịn di chuột chính xác, phù hợp bàn làm việc diện tích hẹp.",
+    "specs": {
+      "material": "Vải mịn + Đệm Gel",
+      "dimensions_mm": "250 x 210 x 18",
+      "color": "Xám đậm",
+      "in_the_box": [
+        "Lót chuột đệm gel"
+      ],
+      "use_cases": [
+        "Bàn nhỏ",
+        "Mua kèm đạt ngưỡng trả góp"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-deskmat.webp"
   },
   {
     "sku": "ST-001",
     "name": "Giá đỡ laptop hợp kim nhôm nâng tầm mắt DeskLift S1",
-    "category": "Phụ kiện bàn làm việc",
+    "category": "Giá đỡ & Arm màn hình",
     "brand": "DeskCraft",
     "price": 550000,
     "stock": 20,
@@ -216,10 +1218,459 @@
     "specs": {
       "material": "Hợp kim nhôm",
       "max_laptop_inch": 16,
-      "foldable": true
+      "max_load_kg": 10,
+      "foldable": true,
+      "color": "Bạc nhôm",
+      "weight_g": 260,
+      "in_the_box": [
+        "Giá đỡ DeskLift S1",
+        "Túi nỉ mang theo"
+      ],
+      "use_cases": [
+        "Chống đau cổ vai gáy",
+        "Dùng kèm phím + chuột rời"
+      ]
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": null
+    "image_url": "/products/cat-stand.webp"
+  },
+  {
+    "sku": "ST-002",
+    "name": "Giá đỡ laptop chân đế xoay 360 độ DeskLift R360",
+    "category": "Giá đỡ & Arm màn hình",
+    "brand": "DeskCraft",
+    "price": 790000,
+    "stock": 14,
+    "warranty_months": 12,
+    "description": "Chân đế hợp kim nhôm bản dày xoay 360 độ êm ái để chia sẻ màn hình nhanh khi họp nhóm, nâng cao đến 22cm ngang tầm mắt.",
+    "specs": {
+      "material": "Hợp kim nhôm nguyên khối",
+      "max_laptop_inch": 17,
+      "max_load_kg": 12,
+      "swivel_360": true,
+      "color": "Xám Space Gray",
+      "weight_g": 890,
+      "in_the_box": [
+        "Giá đỡ R360",
+        "Lục giác chỉnh độ cứng khớp"
+      ],
+      "use_cases": [
+        "Góc làm việc cố định",
+        "Thảo luận nhóm tại bàn"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-stand.webp"
+  },
+  {
+    "sku": "ARM-001",
+    "name": "Arm nâng 1 màn hình trợ lực khí nén DeskArm G1",
+    "category": "Giá đỡ & Arm màn hình",
+    "brand": "DeskCraft",
+    "price": 1150000,
+    "stock": 12,
+    "warranty_months": 24,
+    "description": "Tay nâng 1 màn hình 17-34 inch chuẩn VESA 75x75/100x100, piston khí nén nâng hạ nhẹ nhàng, giải phóng toàn bộ mặt bàn bên dưới.",
+    "specs": {
+      "vesa": [
+        "75x75",
+        "100x100"
+      ],
+      "screen_inch": "17-34",
+      "max_load_kg": 9,
+      "mount_type": "Kẹp cạnh bàn / Khoan lỗ",
+      "color": "Đen nhám",
+      "in_the_box": [
+        "Tay nâng DeskArm G1",
+        "Bộ ốc VESA",
+        "Dụng cụ lắp"
+      ],
+      "use_cases": [
+        "Màn hình rời",
+        "Xoay dọc code/đọc tài liệu",
+        "Tiết kiệm mặt bàn"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-stand.webp"
+  },
+  {
+    "sku": "ARM-002",
+    "name": "Arm nâng 2 màn hình độc lập DeskArm Dual Pro",
+    "category": "Giá đỡ & Arm màn hình",
+    "brand": "DeskCraft",
+    "price": 2290000,
+    "stock": 0,
+    "warranty_months": 24,
+    "description": "Tay nâng đôi trợ lực cho 2 màn hình 24-32 inch xếp ngang hoặc dọc, tích hợp rãnh giấu dây gọn gàng.",
+    "specs": {
+      "vesa": [
+        "75x75",
+        "100x100"
+      ],
+      "screen_inch": "24-32 (x2)",
+      "max_load_kg_per_arm": 9,
+      "color": "Đen nhám",
+      "in_the_box": [
+        "Arm đôi",
+        "Bộ ốc VESA"
+      ],
+      "use_cases": [
+        "Setup 2 màn hình",
+        "Trading / Lập trình"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-stand.webp"
+  },
+  {
+    "sku": "ARM-003",
+    "name": "Kệ nâng màn hình gỗ óc chó + nhôm DeskShelf Pro (110cm)",
+    "category": "Giá đỡ & Arm màn hình",
+    "brand": "DeskCraft",
+    "price": 1590000,
+    "stock": 8,
+    "warranty_months": 12,
+    "description": "Kệ đặt màn hình gỗ óc chó dài 110cm tạo tầng cất gọn bàn phím, chuột và hub USB-C bên dưới khi không sử dụng.",
+    "specs": {
+      "material": "Gỗ óc chó + Chân hợp kim nhôm",
+      "dimensions_mm": "1100 x 230 x 110",
+      "max_load_kg": 25,
+      "color": "Nâu gỗ / Đen",
+      "in_the_box": [
+        "Mặt kệ gỗ",
+        "2 chân nhôm",
+        "Bộ ốc lắp"
+      ],
+      "use_cases": [
+        "Setup tối giản",
+        "Đặt 2 màn hoặc 1 màn + laptop"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-stand.webp"
+  },
+  {
+    "sku": "CAM-001",
+    "name": "Webcam 2K QHD tự cân sáng ClearView C2K (Kèm nắp che)",
+    "category": "Webcam & Micro",
+    "brand": "ClearView",
+    "price": 1390000,
+    "stock": 14,
+    "warranty_months": 12,
+    "description": "Webcam độ phân giải 2K 30fps / 1080p 60fps lấy nét tự động nhanh, tự cân bằng ánh sáng ngược nắng và tích hợp nắp gạt bảo mật riêng tư.",
+    "specs": {
+      "resolution": "2K QHD (2560x1440)",
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "Linux"
+      ],
+      "connection": [
+        "USB-A",
+        "Adapter USB-C đi kèm"
+      ],
+      "privacy_cover": true,
+      "dual_mic": true,
+      "color": "Đen nhám",
+      "in_the_box": [
+        "Webcam C2K",
+        "Đầu chuyển USB-A sang USB-C"
+      ],
+      "use_cases": [
+        "Họp online chuyên nghiệp",
+        "Dạy học / Thuyết trình"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-webcam.webp"
+  },
+  {
+    "sku": "CAM-002",
+    "name": "Webcam FullHD 1080p văn phòng ClearView C1",
+    "category": "Webcam & Micro",
+    "brand": "ClearView",
+    "price": 650000,
+    "stock": 26,
+    "warranty_months": 12,
+    "description": "Webcam 1080p góc rộng 85 độ cắm là chạy (Plug & Play) không cần cài driver, tối ưu chi phí trang bị đồng loạt cho doanh nghiệp B2B.",
+    "specs": {
+      "resolution": "1080p FullHD",
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "connection": [
+        "USB-A"
+      ],
+      "privacy_cover": true,
+      "color": "Đen",
+      "in_the_box": [
+        "Webcam C1"
+      ],
+      "use_cases": [
+        "Trang bị văn phòng B2B",
+        "Sinh viên học online"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-webcam.webp"
+  },
+  {
+    "sku": "CAM-003",
+    "name": "Webcam 4K AI Tracking ClearView Pro 4K",
+    "category": "Webcam & Micro",
+    "brand": "ClearView",
+    "price": 2590000,
+    "stock": 3,
+    "warranty_months": 18,
+    "description": "Cảm biến Sony 4K góc nhìn tùy chỉnh, tự động căn khung khuôn mặt bằng AI khi di chuyển trước bảng trắng, kết nối USB-C trực tiếp MacBook.",
+    "specs": {
+      "resolution": "4K UHD (3840x2160)",
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "connection": [
+        "USB-C",
+        "USB-A"
+      ],
+      "ai_auto_frame": true,
+      "privacy_cover": true,
+      "color": "Xám đen",
+      "in_the_box": [
+        "Webcam Pro 4K",
+        "Cáp USB-C sang USB-C",
+        "Tripod mini"
+      ],
+      "use_cases": [
+        "Lãnh đạo họp cấp cao",
+        "Livestream / Quay khóa học"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-webcam.webp"
+  },
+  {
+    "sku": "MIC-001",
+    "name": "Micro USB thu âm lọc ồn ClearView VoicePod",
+    "category": "Webcam & Micro",
+    "brand": "ClearView",
+    "price": 1590000,
+    "stock": 2,
+    "warranty_months": 12,
+    "description": "Micro tụ điện hướng thu Cardioid tập trung giọng nói phía trước, loại bỏ tiếng quạt và tiếng gõ phím, có nút chạm Mute nhanh kèm đèn báo.",
+    "specs": {
+      "polar_pattern": "Cardioid",
+      "os_compat": [
+        "macOS",
+        "Windows"
+      ],
+      "connection": [
+        "USB-C"
+      ],
+      "tap_to_mute": true,
+      "headphone_monitor": true,
+      "color": "Đen mờ",
+      "in_the_box": [
+        "Micro VoicePod",
+        "Chân đế bàn",
+        "Cáp USB-C"
+      ],
+      "use_cases": [
+        "Podcast",
+        "Họp Zoom rõ giọng",
+        "Quay video demo"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-webcam.webp"
+  },
+  {
+    "sku": "MIC-002",
+    "name": "Micro cài áo không dây kép ClearView ClipAir Dual",
+    "category": "Webcam & Micro",
+    "brand": "ClearView",
+    "price": 1890000,
+    "stock": 0,
+    "warranty_months": 12,
+    "description": "Bộ 2 micro cài áo không dây kèm đầu thu USB-C dùng cho phỏng vấn, quay video training nội bộ công ty và thuyết trình.",
+    "specs": {
+      "os_compat": [
+        "macOS",
+        "Windows",
+        "iOS",
+        "Android"
+      ],
+      "connection": [
+        "USB-C Receiver",
+        "2.4GHz"
+      ],
+      "battery_hours": 14,
+      "color": "Đen",
+      "in_the_box": [
+        "2 Micro cài áo",
+        "1 Đầu thu USB-C",
+        "Hộp sạc"
+      ],
+      "use_cases": [
+        "Quay video training",
+        "Phỏng vấn 2 người"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-webcam.webp"
+  },
+  {
+    "sku": "ORG-001",
+    "name": "Khay đi dây gầm bàn kẹp không khoan DeskCraft CableTray",
+    "category": "Tổ chức & Vệ sinh",
+    "brand": "DeskCraft",
+    "price": 490000,
+    "stock": 20,
+    "warranty_months": 12,
+    "description": "Khay thép sơn tĩnh điện kẹp dưới mặt bàn không cần khoan vít, giấu gọn toàn bộ ổ cắm điện và adapter sạc laptop.",
+    "specs": {
+      "material": "Thép sơn tĩnh điện",
+      "dimensions_mm": "550 x 135 x 140",
+      "clamp_max_mm": 50,
+      "no_drill": true,
+      "color": "Đen nhám",
+      "in_the_box": [
+        "Khay thép",
+        "2 ngàm kẹp đệm cao su",
+        "5 dây rút Velcro"
+      ],
+      "use_cases": [
+        "Giấu dây điện gầm bàn",
+        "Chống vướng chân",
+        "Setup gọn gàng"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-organizer.webp"
+  },
+  {
+    "sku": "ORG-002",
+    "name": "Bộ kẹp giữ cáp từ tính & dây dán DeskCraft TidyPack",
+    "category": "Tổ chức & Vệ sinh",
+    "brand": "DeskCraft",
+    "price": 190000,
+    "stock": 50,
+    "warranty_months": 6,
+    "description": "Gồm 1 thanh đế gắn 4 kẹp nam châm giữ đầu cáp sạc khỏi rơi xuống đất và 20 dây đai Velcro tái sử dụng.",
+    "specs": {
+      "material": "Nhôm + Silicone từ tính",
+      "slots": 4,
+      "color": "Đen xám",
+      "in_the_box": [
+        "Đế từ tính",
+        "4 kẹp cáp",
+        "20 dây buộc Velcro"
+      ],
+      "use_cases": [
+        "Giữ đầu cáp USB-C trên bàn",
+        "Mua kèm đủ trả góp"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-organizer.webp"
+  },
+  {
+    "sku": "ORG-003",
+    "name": "Bảng Pegboard kẹp cạnh bàn đa năng DeskCraft Grid 60x40cm",
+    "category": "Tổ chức & Vệ sinh",
+    "brand": "DeskCraft",
+    "price": 750000,
+    "stock": 9,
+    "warranty_months": 12,
+    "description": "Bảng thép đục lỗ kẹp cạnh bàn (không khoan tường) kèm móc treo tai nghe, khay đựng bút, giá đỡ điện thoại và bàn phím.",
+    "specs": {
+      "material": "Thép sơn tĩnh điện",
+      "dimensions_mm": "600 x 400",
+      "no_drill": true,
+      "color": "Đen mờ",
+      "in_the_box": [
+        "Bảng Pegboard",
+        "2 chân kẹp bàn",
+        "Móc tai nghe + 2 khay phụ"
+      ],
+      "use_cases": [
+        "Treo tai nghe & phụ kiện",
+        "Tối ưu bàn nhỏ"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-organizer.webp"
+  },
+  {
+    "sku": "CLN-001",
+    "name": "Bộ vệ sinh Laptop, Màn hình & Bàn phím cơ 7-in-1 CleanKit",
+    "category": "Tổ chức & Vệ sinh",
+    "brand": "DeskCraft",
+    "price": 240000,
+    "stock": 35,
+    "warranty_months": 6,
+    "description": "Bộ vệ sinh đa năng gồm chổi quét khe phím, đầu bông lau hộp tai nghe, kẹp gắp keycap, bình xịt màn hình an toàn lớp phủ chống lóa và khăn microfiber.",
+    "specs": {
+      "tools_count": 7,
+      "safe_for_retina": true,
+      "color": "Trắng xám",
+      "in_the_box": [
+        "Hộp 7 dụng cụ vệ sinh",
+        "Dung dịch lau màn hình 20ml"
+      ],
+      "use_cases": [
+        "Lau màn hình MacBook",
+        "Vệ sinh bàn phím cơ & tai nghe"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-organizer.webp"
+  },
+  {
+    "sku": "CLN-002",
+    "name": "Ổ cắm điện tháp đứng 6 ổ + 3 cổng USB-C 30W VoltTower",
+    "category": "Tổ chức & Vệ sinh",
+    "brand": "VoltMini",
+    "price": 690000,
+    "stock": 17,
+    "warranty_months": 18,
+    "description": "Ổ điện dáng tháp tiết kiệm diện tích với 6 ổ cắm đa năng chống quá tải và 3 cổng USB sạc phụ kiện, dây nguồn dài 2m có công tắc tổng.",
+    "specs": {
+      "ac_outlets": 6,
+      "usb_ports": [
+        "1x USB-C PD 30W",
+        "2x USB-A"
+      ],
+      "max_power_w": 2500,
+      "surge_protection": true,
+      "cord_length_m": 2.0,
+      "color": "Đen nhám",
+      "in_the_box": [
+        "Ổ điện tháp VoltTower"
+      ],
+      "use_cases": [
+        "Cấp điện cho cả góc làm việc",
+        "Đặt gọn trong CableTray"
+      ]
+    },
+    "wholesale_min_qty": 10,
+    "wholesale_discount_pct": 5,
+    "image_url": "/products/cat-organizer.webp"
   }
 ]
