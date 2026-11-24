@@ -141,3 +141,85 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
   "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=1780000&addInfo=DH-0002&accountName=TECHDESK%20DEMO"
 }
 ```
+
+
+---
+
+## 4. Quản trị Hàng đợi Chủ shop duyệt (HITL — `AP-xxxx`)
+
+### `GET /api/approvals`
+
+Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `tickets`), sắp xếp mới nhất trước. Trường `total` trả về **tổng số bản ghi khớp bộ lọc trước khi cắt `limit`**.
+
+**Query params:**
+- `status` *(string, optional)*: `pending` | `open` | `approved` | `rejected` *(truyền `pending` hoặc `open` đều trả các phiếu đang chờ duyệt `pending` và `open`)*
+- `approval_kind` *(string, optional)*: `b2b_discount` | `receipt_review` | `refund_exception`
+- `limit` *(int, optional, default `20`, min `1`, max `100`)*
+
+**Response `200 OK`:**
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "code": "AP-0001",
+      "approval_kind": "b2b_discount",
+      "order_code": null,
+      "status": "pending",
+      "priority": "normal",
+      "summary": "Công ty ABC mua 15 bàn phím KB-001 xin giảm 15%",
+      "requested_discount_pct": 15,
+      "approved_discount_pct": null,
+      "reviewer_note": null,
+      "reviewed_at": null,
+      "comments": [
+        {
+          "text": "Công ty ABC mua 15 bàn phím KB-001 xin giảm 15%",
+          "created_at": "2026-11-24T13:00:00+00:00"
+        }
+      ],
+      "created_at": "2026-11-24T13:00:00+00:00"
+    }
+  ],
+  "total": 1
+}
+```
+
+### `POST /api/approvals/{code}/approve` & `POST /api/approvals/{code}/reject`
+
+Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `FOR UPDATE`; trả `404` nếu không tồn tại, `409` nếu đã xử lý trước đó):
+- Khi duyệt `b2b_discount` gắn với đơn hàng đang ở trạng thái `payment_status = "pending"`, hệ thống tự tính lại `orders.discount` và `orders.total` theo % được duyệt (`Decimal` + `ROUND_HALF_UP`, `order_updated = true`); không sửa đơn đã `paid` (`order_updated = false`).
+- Khi duyệt/từ chối `receipt_review` hoặc duyệt `refund_exception` có `order_code`, hệ thống cập nhật trạng thái đơn tương ứng (`order_updated = true`).
+
+**Request body (optional):**
+```json
+{
+  "reviewer_note": "Đã đối chiếu sao kê VCB",
+  "approved_discount_pct": 12
+}
+```
+*(Trường `approved_discount_pct` là tùy chọn `1..50`, chỉ dùng khi duyệt `b2b_discount` để chốt % khác với mức khách đề xuất.)*
+
+**Response `200 OK`:**
+```json
+{
+  "ok": true,
+  "approval": {
+    "id": 1,
+    "code": "AP-0001",
+    "approval_kind": "receipt_review",
+    "order_code": "DH-0001",
+    "status": "approved",
+    "priority": "high",
+    "summary": "Bill lệch nội dung CK",
+    "requested_discount_pct": null,
+    "approved_discount_pct": null,
+    "reviewer_note": "Đã đối chiếu sao kê VCB",
+    "reviewed_at": "2026-11-24T13:05:00+00:00",
+    "comments": [],
+    "created_at": "2026-11-24T13:00:00+00:00"
+  },
+  "order_updated": true,
+  "message": "Chủ shop đã duyệt yêu cầu AP-0001."
+}
+```

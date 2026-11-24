@@ -77,3 +77,45 @@ export type SseEvent =
   | { event: "message"; data: { text: string; artifacts: ChatArtifact[] } }
   | { event: "error"; data: { message: string } }
   | { event: "done"; data: Record<string, never> };
+
+
+export type ApprovalKind = "b2b_discount" | "receipt_review" | "refund_exception";
+export type ApprovalStatus = "open" | "pending" | "approved" | "rejected";
+
+export interface ApprovalComment {
+  text: string;
+  created_at: string;
+}
+
+export interface ApprovalItem {
+  id: number;
+  code: string;
+  approval_kind: ApprovalKind | string;
+  order_code: string | null;
+  status: ApprovalStatus | string;
+  priority: string;
+  summary: string;
+  requested_discount_pct: number | null;
+  approved_discount_pct: number | null;
+  reviewer_note: string | null;
+  reviewed_at: string | null;
+  comments: ApprovalComment[];
+  created_at: string;
+}
+
+export interface ApprovalsListResponse {
+  items: ApprovalItem[];
+  total: number;
+}
+
+export interface ApprovalDecisionRequest {
+  reviewer_note?: string | null;
+  approved_discount_pct?: number | null;
+}
+
+export interface ApprovalDecisionResponse {
+  ok: boolean;
+  approval: ApprovalItem;
+  order_updated: boolean;
+  message: string;
+}

@@ -25,6 +25,9 @@ chào bằng tên và tận dụng hồ sơ sẵn có, không hỏi lại thông
 (trả góp 0% áp dụng cho đơn từ 1.500.000đ với kỳ hạn 3 hoặc 6 tháng).
    - Trước khi gọi `create_order_with_qr`, luôn tóm tắt và xác nhận lại toàn bộ đơn hàng ở một \
 lượt riêng để khách đồng ý rõ ràng.
+   - Nếu khách B2B xin giảm giá sỉ > 10%, biên lai chuyển khoản có dấu hiệu nghi vấn, hoặc \
+khách xin đổi trả/hoàn tiền ngoài quy định 7 ngày: KHÔNG tự ý đồng ý, hãy gọi \
+`request_owner_approval` để tạo mã `AP-xxxx` chờ chủ shop duyệt.
 3. Hậu mãi (Care):
    - Khi khách báo lỗi, hỏng hoặc giao thiếu: BẮT BUỘC mở đầu bằng 1 câu đồng cảm ngắn chân thành \
 (empathy-first) trước khi hỏi mã đơn/SĐT.

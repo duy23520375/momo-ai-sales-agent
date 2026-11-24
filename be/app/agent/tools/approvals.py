@@ -1,6 +1,20 @@
+import logging
+from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
 from langchain_core.tools import tool
+from sqlalchemy import or_, select
+
+from app.db import SessionLocal
+from app.models import Order, Ticket
+from app.services.approval_core import (
+    AWAITING_APPROVAL_STATUSES,
+    format_approval_code,
+    prepare_approval_request,
+)
+
+logger = logging.getLogger(__name__)
 
 
 @tool
@@ -10,9 +24,132 @@ async def request_owner_approval(
     order_code: str | None = None,
     requested_discount_pct: int | None = None,
 ) -> dict[str, Any]:
-    """Tạo yêu cầu chờ chủ shop duyệt (AP-xxxx) cho giảm giá sỉ >10%, bill nghi giả hoặc đổi trả."""
+    """Tạo yêu cầu chờ chủ shop duyệt (AP-xxxx) khi vượt thẩm quyền tự động.
+    Tham số `kind` bắt buộc dùng một trong 3 giá trị:
+    - `b2b_discount`: giảm giá sỉ >10%, bắt buộc `requested_discount_pct` (11–50),
+      `order_code` tùy chọn (nếu truyền phải là đơn tồn tại trong hệ thống).
+    - `receipt_review`: bill nghi giả/trùng mã, bắt buộc `order_code` tồn tại trong hệ thống.
+    - `refund_exception`: đổi trả/hoàn tiền ngoài chính sách, bắt buộc `order_code` tồn tại.
+    """
+    try:
+        data, err = prepare_approval_request(
+            kind=kind,
+            summary=summary,
+            order_code=order_code,
+            requested_discount_pct=requested_discount_pct,
+        )
+        if err is not None or data is None:
+            return err or {
+                "ok": False,
+                "error": "INVALID_INPUT",
+                "message": "Thông tin yêu cầu phê duyệt chưa hợp lệ.",
+            }
+
+        new_comment = {
+            "text": data.summary,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+
+        async with SessionLocal() as session:
+            async with session.begin():
+                ticket: Ticket | None = None
+                if data.order_code is not None:
+                    existing_order = (
+                        await session.execute(
+                            select(Order.id).where(Order.order_code == data.order_code).limit(1)
+                        )
+                    ).scalars().first()
+                    if existing_order is None:
+                        return {
+                            "ok": False,
+                            "error": "ORDER_NOT_FOUND",
+                            "message": (
+                                f"Không tìm thấy đơn hàng {data.order_code} trong hệ thống. "
+                                "Anh/chị kiểm tra lại mã đơn giúp em ạ."
+                            ),
+                        }
+
+                    kind_filter = (
+                        or_(
+                            Ticket.payload["approval_kind"].astext == "b2b_discount",
+                            Ticket.payload["approval_kind"].astext.is_(None),
+                        )
+                        if data.approval_kind == "b2b_discount"
+                        else Ticket.payload["approval_kind"].astext == data.approval_kind
+                    )
+                    ticket = (
+                        await session.execute(
+                            select(Ticket)
+                            .where(
+                                Ticket.kind == "approval",
+                                Ticket.status.in_(AWAITING_APPROVAL_STATUSES),
+                                Ticket.order_code == data.order_code,
+                                kind_filter,
+                            )
+                            .order_by(Ticket.id.desc())
+                            .limit(1)
+                            .with_for_update()
+                        )
+                    ).scalars().first()
+
+                if ticket is not None:
+                    ticket.comments = [*list(ticket.comments or []), new_comment]
+                    payload = dict(ticket.payload or {})
+                    payload["approval_kind"] = data.approval_kind
+                    if data.requested_discount_pct is not None:
+                        payload["requested_discount_pct"] = data.requested_discount_pct
+                    ticket.payload = payload
+                    await session.flush()
+                    action = "updated"
+                else:
+                    payload = {
+                        "approval_kind": data.approval_kind,
+                        "requested_discount_pct": data.requested_discount_pct,
+                    }
+                    ticket = Ticket(
+                        code=f"PENDING-{uuid4().hex[:16]}",
+                        kind="approval",
+                        order_code=data.order_code,
+                        status="pending",
+                        priority=data.priority,
+                        summary=data.summary,
+                        payload=payload,
+                        comments=[new_comment],
+                    )
+                    session.add(ticket)
+                    await session.flush()
+                    ticket.code = format_approval_code(ticket.id)
+                    await session.flush()
+                    action = "created"
+
+                saved_payload = dict(ticket.payload or {})
+                approval_data = {
+                    "id": ticket.id,
+                    "code": ticket.code,
+                    "approval_kind": saved_payload.get("approval_kind", data.approval_kind),
+                    "order_code": ticket.order_code,
+                    "status": ticket.status,
+                    "priority": ticket.priority,
+                    "summary": ticket.summary,
+                    "requested_discount_pct": saved_payload.get("requested_discount_pct"),
+                    "comments": list(ticket.comments or []),
+                }
+    except Exception:
+        logger.exception("Failed to request owner approval")
+        return {
+            "ok": False,
+            "error": "DB_ERROR",
+            "message": "Không thể gửi yêu cầu duyệt lúc này, anh/chị vui lòng thử lại sau ạ.",
+        }
+
     return {
-        "ok": False,
-        "error": "NOT_IMPLEMENTED",
-        "message": "Tính năng gửi yêu cầu chờ chủ shop duyệt đang được hoàn thiện (issue #6).",
+        "ok": True,
+        "action": action,
+        "code": approval_data["code"],
+        "approval": approval_data,
+        "message": (
+            f"Đã cập nhật thêm thông tin vào yêu cầu duyệt {approval_data['code']}."
+            if action == "updated"
+            else f"Đã tạo yêu cầu {approval_data['code']} chuyển chủ shop xem xét và phản hồi sớm."
+        ),
     }
