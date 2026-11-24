@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     llm_mode: str = "auto"  # auto | mock
     glm_api_key: str = ""
     glm_base_url: str = "https://api.z.ai/api/paas/v4/"
-    glm_model: str = "glm-4.6"
+    glm_model: str = "glm-5.3-flash"
+    glm_thinking: bool = False
     google_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 

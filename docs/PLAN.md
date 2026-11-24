@@ -60,7 +60,7 @@ Thay vì tách nhiều bot rời dễ lỗi chuyển ca, đội xây dựng **01
 flowchart LR
     FE["Next.js 15 UI<br/>(Chat + Artifacts + Quick Chips)"] -->|POST /api/chat/stream<br/>SSE| BE["FastAPI Backend"]
     BE --> LG["LangGraph Loop<br/>(MemorySaver / PG Checkpointer)"]
-    LG --> LLM["GLM-4.6 (Primary)<br/>→ Fallback: Gemini 2.5 Flash (+Vision)"]
+    LG --> LLM["GLM-5.3-Flash (Primary + Vision)<br/>→ Fallback: Gemini 2.5 Flash (+Vision)"]
     LG --> TOOLS["9 Business Tools"]
     TOOLS --> RAG["Lightweight GraphRAG<br/>(Vector + ILIKE + 1-hop kb_edges)"]
     RAG --> EMB["Self-hosted Embedder<br/>(multilingual-e5-small 384d CPU)"]
