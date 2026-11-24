@@ -1,3 +1,4 @@
+import hashlib
 import json
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -30,13 +31,19 @@ def test_products_dataset_schema_stock_and_images() -> None:
     assert len(out_of_stock) >= 4
     assert len(low_stock) >= 4
 
+    sha_hashes: set[str] = set()
     for p in products:
         assert isinstance(p["price"], int) and p["price"] > 0
         assert isinstance(p["specs"], dict) and p["specs"]
         img_url = p.get("image_url")
-        assert isinstance(img_url, str) and img_url.startswith("/products/")
+        expected_url = f"/products/{p['sku']}.webp"
+        assert img_url == expected_url, f"Expected {expected_url}, got {img_url}"
         img_path = FE_PUBLIC_DIR / img_url.lstrip("/")
-        assert img_path.is_file() and img_path.stat().st_size > 1000, f"Missing image: {img_path}"
+        assert img_path.is_file() and img_path.stat().st_size > 2000, (
+            f"Missing or empty image: {img_path}"
+        )
+        sha_hashes.add(hashlib.sha256(img_path.read_bytes()).hexdigest())
+    assert len(sha_hashes) == 50, "Product images must be unique across all 50 SKUs"
 
 
 def test_faqs_and_edges_graphrag_integrity() -> None:

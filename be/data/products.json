@@ -38,7 +38,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-keyboard.webp"
+    "image_url": "/products/KB-001.webp"
   },
   {
     "sku": "KB-002",
@@ -75,7 +75,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-keyboard.webp"
+    "image_url": "/products/KB-002.webp"
   },
   {
     "sku": "KB-003",
@@ -117,7 +117,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-keyboard.webp"
+    "image_url": "/products/KB-003.webp"
   },
   {
     "sku": "KB-004",
@@ -157,7 +157,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-keyboard.webp"
+    "image_url": "/products/KB-004.webp"
   },
   {
     "sku": "KB-005",
@@ -197,7 +197,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-keyboard.webp"
+    "image_url": "/products/KB-005.webp"
   },
   {
     "sku": "MS-001",
@@ -236,7 +236,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-mouse.webp"
+    "image_url": "/products/MS-001.webp"
   },
   {
     "sku": "MS-002",
@@ -273,7 +273,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-mouse.webp"
+    "image_url": "/products/MS-002.webp"
   },
   {
     "sku": "MS-003",
@@ -311,7 +311,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-mouse.webp"
+    "image_url": "/products/MS-003.webp"
   },
   {
     "sku": "MS-004",
@@ -349,7 +349,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-mouse.webp"
+    "image_url": "/products/MS-004.webp"
   },
   {
     "sku": "MS-005",
@@ -384,7 +384,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-mouse.webp"
+    "image_url": "/products/MS-005.webp"
   },
   {
     "sku": "HUB-001",
@@ -424,7 +424,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-hub.webp"
+    "image_url": "/products/HUB-001.webp"
   },
   {
     "sku": "HUB-002",
@@ -465,7 +465,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-hub.webp"
+    "image_url": "/products/HUB-002.webp"
   },
   {
     "sku": "HUB-003",
@@ -502,7 +502,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-hub.webp"
+    "image_url": "/products/HUB-003.webp"
   },
   {
     "sku": "HUB-004",
@@ -543,7 +543,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-hub.webp"
+    "image_url": "/products/HUB-004.webp"
   },
   {
     "sku": "HUB-005",
@@ -578,7 +578,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-hub.webp"
+    "image_url": "/products/HUB-005.webp"
   },
   {
     "sku": "CHG-001",
@@ -610,7 +610,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-charger.webp"
+    "image_url": "/products/CHG-001.webp"
   },
   {
     "sku": "CHG-002",
@@ -641,7 +641,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-charger.webp"
+    "image_url": "/products/CHG-002.webp"
   },
   {
     "sku": "CHG-003",
@@ -674,7 +674,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-charger.webp"
+    "image_url": "/products/CHG-003.webp"
   },
   {
     "sku": "CBL-001",
@@ -703,7 +703,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-charger.webp"
+    "image_url": "/products/CBL-001.webp"
   },
   {
     "sku": "CBL-002",
@@ -731,7 +731,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-charger.webp"
+    "image_url": "/products/CBL-002.webp"
   },
   {
     "sku": "HP-001",
@@ -772,7 +772,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-headphone.webp"
+    "image_url": "/products/HP-001.webp"
   },
   {
     "sku": "HP-002",
@@ -810,7 +810,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-headphone.webp"
+    "image_url": "/products/HP-002.webp"
   },
   {
     "sku": "HP-003",
@@ -847,7 +847,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-headphone.webp"
+    "image_url": "/products/HP-003.webp"
   },
   {
     "sku": "HP-004",
@@ -881,7 +881,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-headphone.webp"
+    "image_url": "/products/HP-004.webp"
   },
   {
     "sku": "HP-005",
@@ -918,7 +918,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-headphone.webp"
+    "image_url": "/products/HP-005.webp"
   },
   {
     "sku": "LMP-001",
@@ -949,7 +949,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-lamp.webp"
+    "image_url": "/products/LMP-001.webp"
   },
   {
     "sku": "LMP-002",
@@ -981,7 +981,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-lamp.webp"
+    "image_url": "/products/LMP-002.webp"
   },
   {
     "sku": "LMP-003",
@@ -1011,7 +1011,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-lamp.webp"
+    "image_url": "/products/LMP-003.webp"
   },
   {
     "sku": "LMP-004",
@@ -1039,7 +1039,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-lamp.webp"
+    "image_url": "/products/LMP-004.webp"
   },
   {
     "sku": "LMP-005",
@@ -1066,7 +1066,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-lamp.webp"
+    "image_url": "/products/LMP-005.webp"
   },
   {
     "sku": "WR-001",
@@ -1096,7 +1096,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-deskmat.webp"
+    "image_url": "/products/WR-001.webp"
   },
   {
     "sku": "WR-002",
@@ -1126,7 +1126,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-deskmat.webp"
+    "image_url": "/products/WR-002.webp"
   },
   {
     "sku": "PAD-001",
@@ -1154,7 +1154,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-deskmat.webp"
+    "image_url": "/products/PAD-001.webp"
   },
   {
     "sku": "PAD-002",
@@ -1179,7 +1179,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-deskmat.webp"
+    "image_url": "/products/PAD-002.webp"
   },
   {
     "sku": "PAD-003",
@@ -1204,7 +1204,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-deskmat.webp"
+    "image_url": "/products/PAD-003.webp"
   },
   {
     "sku": "ST-001",
@@ -1233,7 +1233,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-stand.webp"
+    "image_url": "/products/ST-001.webp"
   },
   {
     "sku": "ST-002",
@@ -1262,7 +1262,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-stand.webp"
+    "image_url": "/products/ST-002.webp"
   },
   {
     "sku": "ARM-001",
@@ -1295,7 +1295,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-stand.webp"
+    "image_url": "/products/ARM-001.webp"
   },
   {
     "sku": "ARM-002",
@@ -1325,7 +1325,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-stand.webp"
+    "image_url": "/products/ARM-002.webp"
   },
   {
     "sku": "ARM-003",
@@ -1353,7 +1353,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-stand.webp"
+    "image_url": "/products/ARM-003.webp"
   },
   {
     "sku": "CAM-001",
@@ -1389,7 +1389,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-webcam.webp"
+    "image_url": "/products/CAM-001.webp"
   },
   {
     "sku": "CAM-002",
@@ -1421,7 +1421,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-webcam.webp"
+    "image_url": "/products/CAM-002.webp"
   },
   {
     "sku": "CAM-003",
@@ -1457,7 +1457,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-webcam.webp"
+    "image_url": "/products/CAM-003.webp"
   },
   {
     "sku": "MIC-001",
@@ -1493,7 +1493,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-webcam.webp"
+    "image_url": "/products/MIC-001.webp"
   },
   {
     "sku": "MIC-002",
@@ -1529,7 +1529,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-webcam.webp"
+    "image_url": "/products/MIC-002.webp"
   },
   {
     "sku": "ORG-001",
@@ -1559,7 +1559,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-organizer.webp"
+    "image_url": "/products/ORG-001.webp"
   },
   {
     "sku": "ORG-002",
@@ -1586,7 +1586,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-organizer.webp"
+    "image_url": "/products/ORG-002.webp"
   },
   {
     "sku": "ORG-003",
@@ -1614,7 +1614,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-organizer.webp"
+    "image_url": "/products/ORG-003.webp"
   },
   {
     "sku": "CLN-001",
@@ -1640,7 +1640,7 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-organizer.webp"
+    "image_url": "/products/CLN-001.webp"
   },
   {
     "sku": "CLN-002",
@@ -1671,6 +1671,6 @@
     },
     "wholesale_min_qty": 10,
     "wholesale_discount_pct": 5,
-    "image_url": "/products/cat-organizer.webp"
+    "image_url": "/products/CLN-002.webp"
   }
 ]

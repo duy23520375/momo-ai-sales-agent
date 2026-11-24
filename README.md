@@ -72,10 +72,11 @@ pnpm build
 
 ## Công nghệ, thư viện và mô hình sử dụng (Khai báo theo Thể lệ)
 
-- **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, SSE (`fetch` ReadableStream).
+- **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, `react-markdown` + `remark-gfm`, Google Fonts (`Be Vietnam Pro`, `JetBrains Mono`), SSE (`fetch` ReadableStream).
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 (async), asyncpg, Alembic, Pydantic v2, `sse-starlette`, `httpx`, VietQR QuickLink.
 - **Điều phối AI & LLM:** `LangGraph`, `langchain-core`, `langchain-openai` (kết nối GLM theo chuẩn OpenAI-compatible), `langchain-google-genai` (Gemini Flash fallback & Vision).
 - **Tìm kiếm & GraphRAG:** `sentence-transformers` tự host model `intfloat/multilingual-e5-small` (384 chiều, chạy CPU, kèm tiền tố `query: ` / `passage: `) + PostgreSQL 16 với `pgvector` và bảng cạnh đồ thị `kb_edges`.
 - **Giám sát & Kiểm soát chất lượng:** Guardrails kiểm chứng logic/số tiền/mã đơn thuần Python, Langfuse Cloud (tùy chọn cấu hình qua `.env`).
 - **Dữ liệu & Mã nguồn:** Toàn bộ mã nguồn, prompt, quy tắc kiểm duyệt và bộ dữ liệu cửa hàng (`be/data/*.json`) đều do đội tự xây mới hoàn toàn dưới dạng dữ liệu giả lập (synthetic) phục vụ demo cuộc thi.
+- **Ảnh minh họa sản phẩm (`fe/public/products/`):** 50 ảnh riêng biệt tương ứng 50 SKU (`720x540` WebP), gồm 8 ảnh studio tổng hợp do đội tạo (`Synthetic Team Asset`) và 42 ảnh chụp sản phẩm giấy phép mở thương mại (`CC0`, `Public Domain`, `CC BY`, `CC BY-SA`) khai thác từ Wikimedia Commons & Openverse — kê khai chi tiết tác giả, giấy phép và liên kết gốc cho từng SKU tại [fe/public/products/CREDITS.md](./fe/public/products/CREDITS.md).
 - **Tài sản Agent Skills mã nguồn mở (phục vụ quy trình dev, không nằm trong mã nguồn/dữ liệu chạy runtime):** Bộ 10 skill dev-time lưu tại `.agents/skills/` (chi tiết phiên bản & nguồn tại [.agents/SOURCES.md](./.agents/SOURCES.md)) tham chiếu từ các kho mở: `DietrichGebert/ponytail` (MIT), `multica-ai/andrej-karpathy-skills` (kho công khai), `obra/superpowers` (MIT), `anthropics/skills` (`frontend-design`, Apache-2.0), `shadcn-ui/ui` (MIT), `vercel-labs/agent-skills` (MIT) và `supabase/agent-skills` (MIT).

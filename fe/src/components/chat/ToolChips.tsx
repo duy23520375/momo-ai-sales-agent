@@ -1,7 +1,20 @@
 import { Check, Loader2, ShieldAlert, ShieldCheck, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import type { GuardrailResult, ToolChipState } from "@/lib/types";
+
+const TOOL_LABELS: Record<string, string> = {
+  search_products: "Tra cứu sản phẩm",
+  search_faq: "Tra cứu chính sách & FAQ",
+  calculate_quote: "Tính báo giá & trả góp",
+  save_customer_profile: "Lưu hồ sơ khách hàng",
+  create_order_with_qr: "Tạo đơn hàng & VietQR",
+  verify_payment_receipt: "Đối soát bill thanh toán",
+  verify_and_lookup_order: "Xác thực & tra cứu đơn",
+  upsert_support_ticket: "Ghi nhận phiếu bảo hành",
+  request_owner_approval: "Trình chủ shop duyệt",
+};
 
 interface ToolChipsProps {
   tools?: ToolChipState[];
@@ -15,39 +28,50 @@ export function ToolChips({ tools, guardrail }: ToolChipsProps) {
   }
 
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-1.5">
-      {tools?.map((tool, idx) => (
-        <Badge
-          key={`${tool.name}-${idx}`}
-          variant={tool.status === "error" ? "destructive" : "secondary"}
-          className="h-auto gap-1 px-2 py-0.5 text-[11px] font-medium"
-        >
-          {tool.status === "running" && <Loader2 className="size-3 animate-spin" />}
-          {tool.status === "done" && <Check className="size-3 text-emerald-600" />}
-          {tool.status === "error" && <X className="size-3" />}
-          <span>{tool.name}</span>
-          {tool.summary ? <span className="opacity-75">· {tool.summary}</span> : null}
-        </Badge>
-      ))}
+    <div className="flex flex-wrap items-center gap-1.5">
+      {tools?.map((tool, idx) => {
+        const label = TOOL_LABELS[tool.name] ?? tool.name;
+        const isError = tool.status === "error";
+        const isRunning = tool.status === "running";
+        return (
+          <Badge
+            key={`${tool.name}-${idx}`}
+            variant={isError ? "destructive" : "outline"}
+            className={cn(
+              "h-auto gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium",
+              !isError && "border-[#E4E7EC] bg-white/90 text-[#475467] shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
+            )}
+          >
+            {isRunning ? <Loader2 className="size-3 animate-spin text-[#A50064]" /> : null}
+            {tool.status === "done" ? <Check className="size-3 text-emerald-600" /> : null}
+            {isError ? <X className="size-3" /> : null}
+            <span className={cn(!isError && "text-[#101828]")}>{label}</span>
+            {tool.summary ? (
+              <span className="font-normal text-[#667085]">· {tool.summary}</span>
+            ) : null}
+          </Badge>
+        );
+      })}
 
       {guardrail ? (
         <Badge
           variant={guardrail.passed ? "outline" : "destructive"}
-          className={`h-auto gap-1 px-2 py-0.5 text-[11px] font-medium ${
-            guardrail.passed ? "border-emerald-300 bg-emerald-50 text-emerald-700" : ""
-          }`}
+          className={cn(
+            "h-auto gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium",
+            guardrail.passed && "border-emerald-200 bg-emerald-50/90 text-emerald-800"
+          )}
         >
           {guardrail.passed ? (
-            <ShieldCheck className="size-3" />
+            <ShieldCheck className="size-3 text-emerald-600" />
           ) : (
             <ShieldAlert className="size-3" />
           )}
           <span>
             {guardrail.passed
               ? guardrail.retried
-                ? "Guardrail · Đã tự sửa & Đạt"
-                : "Guardrail · Đạt"
-              : `Guardrail · ${guardrail.violations.join(", ") || "Cảnh báo"}`}
+                ? "Guardrail · Đã tự hiệu chỉnh & đạt chuẩn"
+                : "Đã kiểm chứng báo giá & mã"
+              : `Cảnh báo · ${guardrail.violations.join(", ") || "Cần rà soát"}`}
           </span>
         </Badge>
       ) : null}
