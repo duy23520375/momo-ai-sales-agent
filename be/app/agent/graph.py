@@ -11,7 +11,7 @@ from app.agent.llm import _extract_text, get_llm
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
 from app.agent.tools import ALL_TOOLS, TOOLS_BY_NAME
-from app.guardrails.checks import ToolRecord, run_guardrails
+from app.guardrails.checks import CODE_RE, ToolRecord, run_guardrails
 
 MAX_TOOL_CALLS_PER_TURN = 6
 
@@ -96,8 +96,14 @@ def build_graph(
             for rec in state.get("tool_records", [])
             if rec.get("turn_id") == turn_id
         ]
+        user_codes: set[str] = set()
+        for msg in state["messages"]:
+            if isinstance(msg, HumanMessage):
+                msg_text = _extract_text(msg.content)
+                if not msg_text.startswith("[HỆ THỐNG"):
+                    user_codes.update(CODE_RE.findall(msg_text))
         reply_text = _extract_text(state["messages"][-1].content)
-        violations = run_guardrails(reply_text, records)
+        violations = run_guardrails(reply_text, records, user_codes=user_codes)
 
         if not violations:
             return {
