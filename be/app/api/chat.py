@@ -31,6 +31,9 @@ def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
     if name == "upsert_support_ticket" and output.get("code"):
         verb = "Gộp phiếu" if output.get("action") == "updated" else "Tạo phiếu"
         return f"{verb} {output['code']}"
+    if name == "request_owner_approval" and output.get("code"):
+        verb = "Cập nhật duyệt" if output.get("action") == "updated" else "Chờ duyệt"
+        return f"{verb} {output['code']}"
     if "items" in output and isinstance(output["items"], list):
         return f"Tìm thấy {len(output['items'])} kết quả"
     if "total" in output:
