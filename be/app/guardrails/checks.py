@@ -90,10 +90,14 @@ def check_sku_grounded(reply: str, records: list[ToolRecord]) -> Violation | Non
     return None
 
 
-def check_action_claims(reply: str, records: list[ToolRecord]) -> Violation | None:
+def check_action_claims(
+    reply: str,
+    records: list[ToolRecord],
+    user_codes: set[str] | None = None,
+) -> Violation | None:
     ok_records = [r for r in records if r.ok]
     _, joined_strings = _extract_ground_truth(records)
-    known_codes = set(CODE_RE.findall(joined_strings))
+    known_codes = set(CODE_RE.findall(joined_strings)) | (user_codes or set())
 
     if ORDER_CLAIM_RE.search(reply) and not any(
         r.name == "create_order_with_qr" for r in ok_records
@@ -149,16 +153,15 @@ def check_receipt_replay(reply: str, records: list[ToolRecord]) -> Violation | N
     return None
 
 
-def run_guardrails(reply: str, records: list[ToolRecord]) -> list[Violation]:
-    checks = (
-        check_amounts_grounded,
-        check_sku_grounded,
-        check_action_claims,
-        check_receipt_replay,
+def run_guardrails(
+    reply: str,
+    records: list[ToolRecord],
+    user_codes: set[str] | None = None,
+) -> list[Violation]:
+    results = (
+        check_amounts_grounded(reply, records),
+        check_sku_grounded(reply, records),
+        check_action_claims(reply, records, user_codes=user_codes),
+        check_receipt_replay(reply, records),
     )
-    violations: list[Violation] = []
-    for check in checks:
-        violation = check(reply, records)
-        if violation is not None:
-            violations.append(violation)
-    return violations
+    return [violation for violation in results if violation is not None]

@@ -96,3 +96,30 @@ def test_failed_tool_output_does_not_ground_sku_or_amount():
     violations = run_guardrails("Mẫu KB-001 giá 1.890.000đ ạ.", records)
     codes = {v.code for v in violations}
     assert codes == {"ungrounded_amount", "unknown_sku"}
+
+
+def test_user_referenced_order_code_allowed_without_action_claim():
+    violations = run_guardrails(
+        "Để kiểm tra đơn DH-0001, anh/chị cho em xin SĐT đặt hàng nhé.",
+        [],
+        user_codes={"DH-0001"},
+    )
+    assert violations == []
+
+
+def test_user_referenced_order_code_still_blocks_fabricated_action_claim():
+    violations = run_guardrails(
+        "Em đã tạo đơn DH-0001 cho anh/chị rồi ạ.",
+        [],
+        user_codes={"DH-0001"},
+    )
+    assert [v.code for v in violations] == ["fabricated_action"]
+
+
+def test_other_code_still_blocked_even_with_user_codes():
+    violations = run_guardrails(
+        "Đơn của anh/chị là DH-8888 nhé.",
+        [],
+        user_codes={"DH-0001"},
+    )
+    assert [v.code for v in violations] == ["fabricated_action"]
