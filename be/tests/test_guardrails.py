@@ -144,6 +144,17 @@ def test_session_records_ground_sku_and_amount_but_not_action_claims():
     # Substring inside vietqr_url (89000 inside 1890000) must NOT ground a fabricated amount.
     sub_violations = run_guardrails("Mẫu KB-001 giảm còn 89000đ ạ.", [], session_records=prior)
     assert [v.code for v in sub_violations] == ["ungrounded_amount"]
-    # Action claim WITHOUT order code is still blocked in a later turn.
-    claim_violations = run_guardrails("Dạ em đã chốt đơn cho anh/chị ạ.", [], session_records=prior)
+    # Referencing prior verified order_code WITHOUT an action claim is allowed in follow-up turns.
+    assert (
+        run_guardrails(
+            "Anh/chị vui lòng gửi ảnh biên lai chuyển khoản cho đơn DH-0002 ạ.",
+            [],
+            session_records=prior,
+        )
+        == []
+    )
+    # Action claim (with or without order code) is STILL blocked in a later turn.
+    claim_violations = run_guardrails(
+        "Dạ em đã chốt đơn DH-0002 cho anh/chị ạ.", [], session_records=prior
+    )
     assert [v.code for v in claim_violations] == ["fabricated_action"]

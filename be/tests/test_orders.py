@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 
@@ -9,9 +10,11 @@ from sqlalchemy.dialects import postgresql
 from app.agent.graph import build_graph
 from app.agent.tools import orders as orders_tool_module
 from app.agent.tools.orders import create_order_with_qr
-from app.api.chat import _summarize_tool_output
+from app.api import chat as chat_api_module
+from app.api.chat import _summarize_tool_output, stream_chat
 from app.guardrails.checks import ToolRecord, run_guardrails
 from app.models import Order
+from app.schemas import ChatRequest
 from app.services.customer_core import DEFAULT_CUSTOMER_NAME, normalize_vn_phone
 from app.services.order_core import (
     aggregate_order_items,
@@ -859,3 +862,568 @@ async def test_tool_catches_unexpected_db_error(monkeypatch: pytest.MonkeyPatch)
 
     assert result["ok"] is False
     assert result["error"] == "ORDER_CREATION_FAILED"
+
+
+async def test_multi_sku_out_of_stock_filters_related_per_source_category_without_shadowing():
+    session = _build_fake_session()
+    # Add cross-category edge KB-009 -> CHG-001 BEFORE CHG-002 -> CHG-001 to ensure
+    # rejecting KB-009's cross-category RELATED edge does NOT shadow CHG-002's valid edge.
+    session.edges.insert(0, FakeEdge("product", "KB-009", "RELATED", "product", "CHG-001"))
+
+    result = await create_order_in_session(
+        session,
+        name="Nguyễn Văn An",
+        phone="0901000111",
+        address="123 Nguyễn Văn Linh, Q7, TP.HCM",
+        items=[{"sku": "KB-009", "qty": 1}, {"sku": "CHG-002", "qty": 1}],
+        payment_method="vietqr",
+        installment_months=None,
+        confirmed_by_user=True,
+    )
+
+    assert result["ok"] is False
+    assert result["error"] == "OUT_OF_STOCK"
+    related_skus = [r["sku"] for r in result.get("related", [])]
+    assert "KB-002" in related_skus
+    assert "CHG-001" in related_skus
+    assert "MS-001" not in related_skus
+    assert "WR-001" not in related_skus
+
+
+async def test_graph_blocks_order_when_prior_quote_turn_ended_in_guardrail_fallback():
+    """Turn 1 greeting passes, Turn 2 runs calculate_quote but fails both guardrail retries
+    (user only sees fallback text, never the quote) -> Turn 3 create_order_with_qr MUST be blocked!
+    """
+    order_called = False
+
+    @tool
+    async def stub_calculate_quote() -> dict[str, Any]:
+        """Stub quote tool."""
+        return {
+            "ok": True,
+            "lines": [
+                {"sku": "KB-001", "qty": 1, "unit_price": 1_890_000, "line_total": 1_890_000}
+            ],
+            "total": 1_890_000,
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        items: list[dict[str, Any]],
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr tool."""
+        nonlocal order_called
+        order_called = True
+        return {"ok": True, "order_code": "DH-0002", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _FallbackQuoteLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(content="Dạ TechDesk xin chào anh/chị ạ!")
+            if self.step == 2:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate_quote", "args": {}, "id": "q-1"}],
+                )
+            if self.step in {3, 4}:
+                # Both drafts invent ungrounded price -> guardrail rejects twice -> fallback!
+                return AIMessage(content="Tổng đơn KB-001 giảm còn 999.000đ nhé anh/chị.")
+            if self.step == 5:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-1",
+                        }
+                    ],
+                )
+            return AIMessage(
+                content="Dạ em xin báo lại tổng KB-001 là 1.890.000đ để anh/chị xác nhận ạ."
+            )
+
+    graph = build_graph(
+        llm=_FallbackQuoteLLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-fallback-quote"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {"messages": [HumanMessage(content="Chào shop")], "turn_id": "t-1", "guard_retries": 0},
+        config=cfg,
+    )
+    t2 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Báo giá 1 KB-001")],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    assert t2["guard_result"]["passed"] is False
+
+    t3 = await graph.ainvoke(
+        {"messages": [HumanMessage(content="Ok chốt luôn")], "turn_id": "t-3", "guard_retries": 0},
+        config=cfg,
+    )
+    assert order_called is False
+    t3_recs = [r for r in t3["tool_records"] if r["turn_id"] == "t-3"]
+    assert len(t3_recs) == 1
+    assert t3_recs[0]["ok"] is False
+    assert t3_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+
+
+async def test_graph_blocks_unquoted_installment_switch_and_string_false_confirmed():
+    order_called = False
+
+    @tool
+    async def stub_calculate_quote() -> dict[str, Any]:
+        """Stub quote tool without installment."""
+        return {
+            "ok": True,
+            "lines": [
+                {"sku": "KB-001", "qty": 1, "unit_price": 1_890_000, "line_total": 1_890_000}
+            ],
+            "total": 1_890_000,
+            "installment": None,
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        items: list[dict[str, Any]],
+        payment_method: str = "vietqr",
+        installment_months: int | None = None,
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr tool."""
+        nonlocal order_called
+        order_called = True
+        return {"ok": True, "order_code": "DH-0002", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _InstallmentSwitchLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate_quote", "args": {}, "id": "q-1"}],
+                )
+            if self.step == 2:
+                return AIMessage(content="Tổng KB-001 là 1.890.000đ. Anh/chị xác nhận nhé?")
+            if self.step == 3:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "installment",
+                                "installment_months": 6,
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-inst",
+                        },
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "vietqr",
+                                "confirmed_by_user": "false",
+                            },
+                            "id": "o-str-false",
+                        },
+                    ],
+                )
+            return AIMessage(
+                content="Để đổi sang trả góp 6 tháng, em tính lại lịch trả góp trước nhé ạ."
+            )
+
+    graph = build_graph(
+        llm=_InstallmentSwitchLLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-inst-switch"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Báo giá 1 KB-001")],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t2 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Đổi sang trả góp 6 tháng và chốt luôn nhé")],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+
+    assert order_called is False
+    t2_recs = [r for r in t2["tool_records"] if r["turn_id"] == "t-2"]
+    assert len(t2_recs) == 2
+    assert all(
+        r["ok"] is False and r["output"]["error"] == "CONFIRMATION_REQUIRED" for r in t2_recs
+    )
+    assert _summarize_tool_output("calculate_quote", True, {"total": None}) == "Hoàn tất"
+
+
+async def test_graph_m2_middle_faq_turn_cannot_rescue_failed_quote_turn():
+    """M2 regression: Turn 1 quote fails guardrail -> Turn 2 FAQ succeeds -> Turn 3 confirm
+    MUST still be blocked because Turn 1's quote summary was never delivered!
+    """
+    order_called = False
+
+    @tool
+    async def stub_calculate_quote() -> dict[str, Any]:
+        """Stub quote tool."""
+        return {
+            "ok": True,
+            "lines": [
+                {"sku": "KB-001", "qty": 1, "unit_price": 1_890_000, "line_total": 1_890_000}
+            ],
+            "total": 1_890_000,
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        items: list[dict[str, Any]],
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr tool."""
+        nonlocal order_called
+        order_called = True
+        return {"ok": True, "order_code": "DH-0002", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _M2BypassLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate_quote", "args": {}, "id": "q-m2"}],
+                )
+            if self.step in {2, 3}:
+                # Both drafts invent bogus price -> Turn 1 ends in guardrail fallback!
+                return AIMessage(content="KB-001 giá khuyến mãi 777.000đ nhé.")
+            if self.step == 4:
+                # Turn 2: normal FAQ answer delivered cleanly
+                return AIMessage(content="Dạ sản phẩm bảo hành chính hãng 12 tháng ạ.")
+            if self.step == 5:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-m2",
+                        }
+                    ],
+                )
+            return AIMessage(content="Để em gửi lại bảng báo giá KB-001 1.890.000đ xác nhận ạ.")
+
+    graph = build_graph(
+        llm=_M2BypassLLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-m2-faq"}, "recursion_limit": 25}
+
+    t1 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Báo giá 1 KB-001")],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    assert t1["guard_result"]["passed"] is False
+
+    t2 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Bảo hành bao lâu shop?")],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    assert t2["guard_result"]["passed"] is True
+
+    t3 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="OK chốt luôn nhé")],
+            "turn_id": "t-3",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    assert order_called is False
+    t3_recs = [r for r in t3["tool_records"] if r["turn_id"] == "t-3"]
+    assert len(t3_recs) == 1
+    assert t3_recs[0]["ok"] is False
+    assert t3_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+
+
+async def test_graph_m3_blocks_unconfirmed_phone_then_allows_after_summary():
+    """M3 regression: Turn 1 only quoted price (no phone) -> Turn 2 user supplies phone/address
+    and LLM tries to order immediately -> BLOCKED. After Bot summarizes with phone on Turn 2,
+    Turn 3 confirm SUCCEEDS (including string-encoded qty from GLM).
+    """
+    call_count = 0
+
+    @tool
+    async def stub_calculate_quote() -> dict[str, Any]:
+        """Stub quote tool."""
+        return {
+            "ok": True,
+            "lines": [
+                {"sku": "KB-001", "qty": 1, "unit_price": 1_890_000, "line_total": 1_890_000}
+            ],
+            "total": 1_890_000,
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        name: str,
+        phone: str,
+        address: str,
+        items: list[dict[str, Any]],
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr tool."""
+        nonlocal call_count
+        call_count += 1
+        return {"ok": True, "order_code": "DH-0009", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _M3LLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate_quote", "args": {}, "id": "q-m3"}],
+                )
+            if self.step == 2:
+                return AIMessage(content="Dạ mẫu KB-001 có giá 1.890.000đ ạ.")
+            if self.step == 3:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "An",
+                                "phone": "0901000111",
+                                "address": "12 Lê Lợi, Q1",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-m3-early",
+                        }
+                    ],
+                )
+            if self.step == 4:
+                return AIMessage(
+                    content=(
+                        "Em tóm tắt đơn: 1x KB-001 (1.890.000đ), người nhận An - SĐT 0901.000.111, "
+                        "giao 12 Lê Lợi, Q1, thanh toán VietQR. Anh/chị xác nhận chốt đơn nhé?"
+                    )
+                )
+            if self.step == 5:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "An",
+                                "phone": "0901000111",
+                                "address": "12 Lê Lợi, Q1",
+                                "items": [{"sku": "KB-001", "qty": "1"}],
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-m3-ok",
+                        }
+                    ],
+                )
+            return AIMessage(content="Dạ em đã tạo đơn DH-0009 tổng 1.890.000đ ạ.")
+
+    graph = build_graph(
+        llm=_M3LLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-m3"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Giá KB-001 bao nhiêu?")],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t2 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Lấy luôn, giao 12 Lê Lợi, An 0901000111")],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    assert call_count == 0
+    t2_recs = [r for r in t2["tool_records"] if r["turn_id"] == "t-2"]
+    assert len(t2_recs) == 1
+    assert t2_recs[0]["ok"] is False
+    assert t2_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+
+    t3 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="OK xác nhận chốt đơn")],
+            "turn_id": "t-3",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    assert call_count == 1
+    assert t3["guard_result"]["passed"] is True
+
+
+async def test_stream_chat_m1_serializes_concurrent_confirm_requests_per_session(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """M1 regression: two simultaneous 'OK chốt' requests on the same session_id MUST be
+    serialized by the per-session lock so only ONE order is ever created.
+    """
+    orders_created = 0
+
+    @tool
+    async def stub_calculate_quote() -> dict[str, Any]:
+        """Stub quote tool."""
+        return {
+            "ok": True,
+            "lines": [
+                {"sku": "KB-001", "qty": 1, "unit_price": 1_890_000, "line_total": 1_890_000}
+            ],
+            "total": 1_890_000,
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        items: list[dict[str, Any]],
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr tool with artificial async delay."""
+        nonlocal orders_created
+        await asyncio.sleep(0.03)
+        orders_created += 1
+        return {"ok": True, "order_code": f"DH-000{orders_created}", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _ConcurrentConfirmLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate_quote", "args": {}, "id": "q-m1"}],
+                )
+            if self.step == 2:
+                return AIMessage(content="Tổng đơn KB-001 là 1.890.000đ. Anh/chị xác nhận nhé?")
+            if self.step in {3, 5}:
+                await asyncio.sleep(0.03)
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "confirmed_by_user": True,
+                            },
+                            "id": f"o-m1-{self.step}",
+                        }
+                    ],
+                )
+            if self.step == 4:
+                return AIMessage(content="Dạ em đã tạo đơn DH-0001 tổng 1.890.000đ ạ.")
+            return AIMessage(content="Dạ đơn hàng trước đó đã được ghi nhận rồi ạ.")
+
+    graph = build_graph(
+        llm=_ConcurrentConfirmLLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    monkeypatch.setattr(chat_api_module, "get_graph", lambda: graph)
+
+    async def _drain_stream(msg: str) -> list[dict[str, str]]:
+        resp = await stream_chat(ChatRequest(session_id="sess-m1-race", message=msg))
+        events: list[dict[str, str]] = []
+        async for ev in resp.body_iterator:
+            events.append(ev)
+        return events
+
+    # Turn 1: Quote
+    await _drain_stream("Đặt 1 KB-001")
+    # Turn 2: Two simultaneous confirm requests on the SAME session_id
+    await asyncio.gather(_drain_stream("OK chốt"), _drain_stream("OK chốt"))
+
+    assert orders_created == 1

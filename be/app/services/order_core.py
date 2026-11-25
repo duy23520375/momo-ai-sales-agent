@@ -25,8 +25,10 @@ CONFIRMATION_REQUIRED_RESULT: dict[str, Any] = {
     "error": "CONFIRMATION_REQUIRED",
     "message": (
         "Cần xác nhận từ khách hàng ở một lượt riêng trước khi chốt đơn. "
-        "Hãy tóm tắt đầy đủ sản phẩm, số lượng, tổng tiền, địa chỉ và phương thức "
-        "thanh toán để khách xác nhận rồi mới gọi lại với confirmed_by_user=True."
+        "Hãy gọi calculate_quote cho đúng sản phẩm, số lượng (và kỳ hạn trả góp nếu có), "
+        "sau đó tóm tắt đầy đủ sản phẩm, số lượng, tổng tiền, họ tên, số điện thoại, địa chỉ "
+        "và phương thức thanh toán để khách xác nhận ở lượt kế tiếp rồi mới gọi lại với "
+        "confirmed_by_user=True."
     ),
 }
 
@@ -92,6 +94,7 @@ async def _find_related_products(
     exclude_skus: set[str],
     allowed_rels: tuple[str, ...] | None = None,
     fallback_categories: list[str] | None = None,
+    source_categories_by_sku: dict[str, str] | None = None,
     require_same_category_for_related: bool = False,
     only_in_stock: bool = True,
     limit: int = 3,
@@ -99,6 +102,7 @@ async def _find_related_products(
     related: list[dict[str, Any]] = []
     seen: set[str] = set(exclude_skus)
     allowed_cat_set = set(fallback_categories or [])
+    src_cat_map = source_categories_by_sku or {}
 
     if source_skus:
         edge_stmt = select(KBEdge).where(
@@ -111,14 +115,9 @@ async def _find_related_products(
         edges = list((await session.execute(edge_stmt)).scalars().all())
         if allowed_rels:
             rel_rank = {rel: idx for idx, rel in enumerate(allowed_rels)}
-            edges.sort(key=lambda e: (rel_rank.get(e.rel, 99), e.dst_id))
-        ordered_edges: list[KBEdge] = []
-        seen_dst: set[str] = set()
-        for edge in edges:
-            if edge.dst_id not in seen and edge.dst_id not in seen_dst:
-                seen_dst.add(edge.dst_id)
-                ordered_edges.append(edge)
-        dst_skus = [e.dst_id for e in ordered_edges]
+            edges.sort(key=lambda e: (rel_rank.get(e.rel, 99), e.dst_id, e.src_id))
+        candidate_edges = [edge for edge in edges if edge.dst_id not in seen]
+        dst_skus = list(dict.fromkeys(e.dst_id for e in candidate_edges))
         if dst_skus:
             prod_stmt = select(Product).where(Product.sku.in_(dst_skus))
             if only_in_stock:
@@ -126,17 +125,17 @@ async def _find_related_products(
             prods_by_sku = {
                 prod.sku: prod for prod in (await session.execute(prod_stmt)).scalars().all()
             }
-            for edge in ordered_edges:
+            for edge in candidate_edges:
                 prod = prods_by_sku.get(edge.dst_id)
                 if prod is None or prod.sku in seen:
                     continue
-                if (
-                    require_same_category_for_related
-                    and edge.rel == "RELATED"
-                    and allowed_cat_set
-                    and prod.category not in allowed_cat_set
-                ):
-                    continue
+                if require_same_category_for_related and edge.rel == "RELATED":
+                    expected_cat = src_cat_map.get(edge.src_id)
+                    if expected_cat is not None:
+                        if prod.category != expected_cat:
+                            continue
+                    elif allowed_cat_set and prod.category not in allowed_cat_set:
+                        continue
                 seen.add(prod.sku)
                 related.append(
                     {
@@ -286,6 +285,7 @@ async def create_order_in_session(
     sorted_skus = sorted(item["sku"] for item in normalized_items)
     requested_sku_set = set(sorted_skus)
     fallback_categories: list[str] = []
+    source_categories_by_sku: dict[str, str] = {}
 
     try:
         async with session.begin():
@@ -321,13 +321,12 @@ async def create_order_in_session(
                 error_code, message, problem_skus = _build_quote_error(
                     quote["warnings"], products_by_sku
                 )
-                fallback_categories = sorted(
-                    {
-                        products_by_sku[sku].category
-                        for sku in problem_skus
-                        if sku in products_by_sku
-                    }
-                )
+                source_categories_by_sku = {
+                    sku: products_by_sku[sku].category
+                    for sku in problem_skus
+                    if sku in products_by_sku
+                }
+                fallback_categories = sorted(set(source_categories_by_sku.values()))
                 raise _OrderRollback(
                     payload={
                         "ok": False,
@@ -394,6 +393,7 @@ async def create_order_in_session(
             exclude_skus=requested_sku_set,
             allowed_rels=REPLACEMENT_EDGE_RELS,
             fallback_categories=fallback_categories,
+            source_categories_by_sku=source_categories_by_sku,
             require_same_category_for_related=True,
             only_in_stock=True,
             limit=3,

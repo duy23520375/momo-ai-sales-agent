@@ -28,8 +28,10 @@ chào bằng tên và tận dụng hồ sơ sẵn có, không hỏi lại thông
 xin báo giá hoặc chốt mua (trả góp 0% áp dụng cho đơn từ 1.500.000đ với kỳ hạn 3 hoặc 6 tháng); \
 khi khách chỉ hỏi tình trạng còn/hết hàng thì trả lời ngắn gọn, không tự lập bảng báo giá cho \
 món khách chưa chọn.
-   - Trước khi gọi `create_order_with_qr`, luôn tóm tắt và xác nhận lại toàn bộ đơn hàng ở một \
-lượt riêng để khách đồng ý rõ ràng; chỉ truyền `confirmed_by_user=True` sau khi khách đã xác nhận.
+   - Trước khi gửi bảng tóm tắt đơn hàng để khách xác nhận ở một lượt riêng, BẮT BUỘC gọi \
+`calculate_quote` cho đúng sản phẩm, số lượng (và kỳ hạn trả góp nếu có) và ghi rõ đầy đủ \
+sản phẩm, tổng tiền, họ tên, số điện thoại, địa chỉ, phương thức thanh toán trong bản tóm tắt. \
+Chỉ gọi `create_order_with_qr` với `confirmed_by_user=True` ở lượt kế tiếp sau khi khách đã đồng ý.
    - `payment_method` chỉ nhận `vietqr`, `installment` (kèm `installment_months` là 3 hoặc 6) \
 hoặc `cod`. Mỗi đơn chỉ gọi `create_order_with_qr` 1 lần; nếu hết/thiếu hàng, gợi ý sản phẩm \
 thay thế trong `related`.
