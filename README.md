@@ -94,7 +94,7 @@ pnpm build
 ## Công nghệ, thư viện và mô hình sử dụng (Khai báo theo Thể lệ)
 
 - **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, `react-markdown` + `remark-gfm`, Google Fonts (`Be Vietnam Pro`, `JetBrains Mono`), SSE (`fetch` ReadableStream).
-- **Backend:** Python 3.12, FastAPI, `python-multipart`, SQLAlchemy 2 (async), asyncpg, Alembic, Pydantic v2, `sse-starlette`, `httpx`, VietQR QuickLink, SePay Webhook (đối soát biến động số dư chuyển khoản), `ngrok` (tunnel khi test webhook cục bộ, không thuộc mã nguồn runtime).
+- **Backend:** Python 3.12, FastAPI, `python-multipart`, [Pillow](https://pillow.readthedocs.io/) (giải mã và kiểm tra ảnh tải lên), SQLAlchemy 2 (async), asyncpg, Alembic, Pydantic v2, `sse-starlette`, `httpx`, VietQR QuickLink, SePay Webhook (đối soát biến động số dư chuyển khoản), `ngrok` (tunnel khi test webhook cục bộ, không thuộc mã nguồn runtime).
 - **Điều phối AI & LLM:** `LangGraph`, `langgraph-checkpoint-postgres` (`psycopg` / `psycopg-pool` cho PostgreSQL checkpointer), `langchain-core`, `langchain-openai` (kết nối `glm-5.3-flash` đa phương thức text & Vision và dự phòng `glm-4.6v` theo chuẩn OpenAI-compatible), `langchain-google-genai` (Gemini Flash fallback & Vision).
 - **Tìm kiếm & GraphRAG:** `sentence-transformers` tự host model `intfloat/multilingual-e5-small` (384 chiều, chạy CPU, kèm tiền tố `query: ` / `passage: `) + PostgreSQL 16 với `pgvector` và bảng cạnh đồ thị `kb_edges`.
 - **Giám sát & Kiểm soát chất lượng:** Guardrails kiểm chứng logic/số tiền/mã đơn thuần Python, Langfuse Cloud (tùy chọn cấu hình qua `.env`).

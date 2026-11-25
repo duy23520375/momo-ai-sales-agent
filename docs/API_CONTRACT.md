@@ -64,7 +64,11 @@ Lấy danh sách sản phẩm trong DB (phục vụ kiểm tra dữ liệu và d
 
 ### `POST /api/uploads`
 
-Nhận `multipart/form-data` với trường `file`. File tối đa **5 MiB**, toàn bộ body multipart tối đa **5 MiB + 64 KiB**. Backend kiểm tra magic bytes và MIME thực tế (`image/png`, `image/jpeg`, `image/webp`). Ảnh hợp lệ được lưu bằng tên ngẫu nhiên `img_<24hex>`. Client có thể gửi `X-Chat-Session-Id` tối đa 128 ký tự để áp thêm giới hạn theo phiên. Backend luôn áp giới hạn theo IP.
+Nhận `multipart/form-data` với trường `file`. File tối đa **5 MiB**, toàn bộ body multipart tối đa **5 MiB + 64 KiB**. Backend kiểm tra magic bytes, MIME và khả năng giải mã ảnh (`image/png`, `image/jpeg`, `image/webp`). Tổng số pixel của tất cả khung hình tối đa **25 triệu**. Ảnh hợp lệ được lưu bằng tên ngẫu nhiên `img_<24hex>`.
+
+Nếu PNG chỉ thiếu 1–4 byte CRC ở cuối khối `IEND`, backend bổ sung các byte đó rồi kiểm tra lại giới hạn dung lượng, cấu trúc và khả năng giải mã trước khi lưu. `size_bytes` là dung lượng của file đã lưu.
+
+Backend luôn áp giới hạn theo IP. Client có thể gửi `X-Chat-Session-Id` tối đa 128 ký tự để áp thêm giới hạn theo phiên.
 
 **Response `200 OK`:**
 ```json
@@ -76,7 +80,7 @@ Nhận `multipart/form-data` với trường `file`. File tối đa **5 MiB**, t
   "url": "/api/uploads/img_4e9a1c8b7f024d6a9c3e12ab"
 }
 ```
-- **Mã lỗi kiểm duyệt:** `400` (file rỗng), `413` (file hoặc body vượt giới hạn), `415` (sai magic bytes hoặc MIME khai báo không khớp), `422` (mã phiên không hợp lệ). Áp dụng cùng quy tắc truy cập demo và `429` như chat bên dưới.
+- **Mã lỗi kiểm duyệt:** `400` (file rỗng), `413` (file, body hoặc tổng số pixel vượt giới hạn), `415` (sai định dạng, MIME khai báo không khớp hoặc ảnh hỏng không thể phục hồi), `422` (mã phiên không hợp lệ). Áp dụng cùng quy tắc truy cập demo và `429` như chat bên dưới.
 
 ### `GET /api/uploads/{image_ref}`
 

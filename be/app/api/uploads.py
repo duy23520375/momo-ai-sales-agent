@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.schemas import UploadImageResponse
 from app.services.upload_store import (
@@ -22,7 +23,9 @@ async def upload_image(file: Annotated[UploadFile, File(...)]) -> UploadImageRes
         await file.close()
 
     try:
-        stored = save_uploaded_image(raw, declared_content_type=file.content_type)
+        stored = await run_in_threadpool(
+            save_uploaded_image, raw, declared_content_type=file.content_type
+        )
     except UploadValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
