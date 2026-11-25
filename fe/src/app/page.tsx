@@ -6,11 +6,31 @@ import { RotateCcw, Sparkles } from "lucide-react";
 import { Composer, type PendingImageAttachment } from "@/components/chat/Composer";
 import { MessageList } from "@/components/chat/MessageList";
 import { Button } from "@/components/ui/button";
-import { fetchChatSession, resolveApiAssetUrl, streamChat, uploadChatImage } from "@/lib/sse";
-import type { ChatMessageItem, SseEvent } from "@/lib/types";
+import {
+  fetchChatSession,
+  formatFriendlyNetworkError,
+  resolveApiAssetUrl,
+  streamChat,
+  uploadChatImage,
+} from "@/lib/sse";
+import type { ChatMessageItem, SseEvent, ToolChipState } from "@/lib/types";
 
 const SESSION_KEY = "techdesk_session_id";
 const DEFAULT_IMAGE_PROMPT = "Nhờ shop xem giúp mình ảnh đính kèm này ạ.";
+
+function settleRunningTools(
+  tools: ToolChipState[] | undefined,
+  fallbackSummary: string
+): ToolChipState[] | undefined {
+  if (!tools?.some((t) => t.status === "running")) {
+    return tools;
+  }
+  return tools.map((t) =>
+    t.status === "running"
+      ? { ...t, status: "error" as const, summary: t.summary ?? fallbackSummary }
+      : t
+  );
+}
 
 export default function HomePage() {
   const sessionIdRef = useRef<string>("");
@@ -57,21 +77,38 @@ export default function HomePage() {
           data.exists &&
           data.messages.length > 0
         ) {
-          setMessages((prev) =>
-            prev.length === 0
-              ? data.messages.map((item) => ({
-                  id: item.id,
-                  role: item.role,
-                  text: item.text,
-                  imageRef: item.image_ref ?? null,
-                  imageUrl: item.image_url ? resolveApiAssetUrl(item.image_url) : null,
-                  tools: item.tools,
-                  guardrail: item.guardrail,
-                  artifacts: item.artifacts,
-                  error: null,
-                }))
-              : prev
-          );
+          setMessages((prev) => {
+            const hydrated: ChatMessageItem[] = data.messages.map((item) => ({
+              id: item.id,
+              role: item.role,
+              text: item.text,
+              imageRef: item.image_ref ?? null,
+              imageUrl: item.image_url ? resolveApiAssetUrl(item.image_url) : null,
+              tools: item.tools,
+              guardrail: item.guardrail,
+              artifacts: item.artifacts,
+              error: null,
+            }));
+            if (prev.length === 0) {
+              return hydrated;
+            }
+            const existingIds = new Set(prev.map((m) => m.id));
+            let prefix = hydrated.filter((m) => !existingIds.has(m.id));
+            // Guard against slow hydration returning after the first local turn was persisted
+            // with server-generated IDs ("msg-N" vs client UUID).
+            if (
+              prefix.length >= 2 &&
+              prev.length >= 2 &&
+              prefix[prefix.length - 2]?.role === "user" &&
+              prefix[prefix.length - 1]?.role === "assistant" &&
+              prefix[prefix.length - 2]?.text === prev[0]?.text &&
+              Boolean(prev[1]?.text) &&
+              prefix[prefix.length - 1]?.text === prev[1]?.text
+            ) {
+              prefix = prefix.slice(0, -2);
+            }
+            return prefix.length > 0 ? [...prefix, ...prev] : prev;
+          });
         }
       } catch {
         // Ignore abort or network errors when backend is unavailable
@@ -94,8 +131,14 @@ export default function HomePage() {
     return sessionIdRef.current;
   }
 
-  function handleResetSession() {
+  function handleStopStream() {
     abortRef.current?.abort();
+  }
+
+  function handleResetSession() {
+    const activeController = abortRef.current;
+    abortRef.current = null;
+    activeController?.abort();
     revokeTrackedBlobUrl();
     const freshId = crypto.randomUUID();
     window.localStorage.setItem(SESSION_KEY, freshId);
@@ -260,18 +303,46 @@ export default function HomePage() {
               artifacts: evt.data.artifacts,
             }));
           } else if (evt.event === "error") {
-            updateAssistant((m) => ({ ...m, error: evt.data.message }));
+            const rawErr = (evt.data.message ?? "").trim();
+            const safeErr =
+              rawErr &&
+              !/traceback|sqlalchemy|psycopg|postgresql:\/\/|error:/i.test(rawErr)
+                ? rawErr
+                : "Hệ thống đang tạm gián đoạn khi xử lý yêu cầu. Vui lòng bấm Thử lại.";
+            updateAssistant((m) => ({
+              ...m,
+              tools: settleRunningTools(m.tools, "Gián đoạn"),
+              error: safeErr,
+            }));
           }
         },
       });
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        const message =
-          err instanceof Error ? err.message : "Đã có lỗi xảy ra khi kết nối máy chủ.";
-        updateAssistant((m) => ({ ...m, error: message }));
+      if (abortRef.current !== controller) {
+        return;
+      }
+      if ((err as Error).name === "AbortError") {
+        updateAssistant((m) =>
+          m.text
+            ? { ...m, tools: settleRunningTools(m.tools, "Đã dừng") }
+            : {
+                ...m,
+                tools: settleRunningTools(m.tools, "Đã dừng"),
+                error: "Đã dừng nhận phản hồi. Bạn có thể bấm Thử lại nếu cần.",
+              }
+        );
+      } else {
+        updateAssistant((m) => ({
+          ...m,
+          tools: settleRunningTools(m.tools, "Gián đoạn"),
+          error: formatFriendlyNetworkError(err),
+        }));
       }
     } finally {
-      setIsStreaming(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setIsStreaming(false);
+      }
     }
   }
 
@@ -280,7 +351,6 @@ export default function HomePage() {
     if (!text || isStreaming) {
       return;
     }
-    setInput("");
     void runTurn({ text });
   }
 
@@ -349,7 +419,8 @@ export default function HomePage() {
             className="shrink-0 gap-1.5 rounded-xl border-[#D0D5DD] bg-white text-xs font-medium text-[#344054] hover:bg-[#F9FAFB]"
           >
             <RotateCcw className="size-3.5" />
-            <span>Phiên mới</span>
+            <span className="sm:hidden">Phiên mới</span>
+            <span className="hidden sm:inline">Cuộc trò chuyện mới</span>
           </Button>
         </div>
       </header>
@@ -365,6 +436,7 @@ export default function HomePage() {
         value={input}
         onChange={setInput}
         onSubmit={handleSubmitComposer}
+        onStop={handleStopStream}
         onQuickSend={handleSendPrompt}
         showQuickChips={messages.length > 0}
         disabled={isStreaming}

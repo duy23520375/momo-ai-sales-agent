@@ -164,10 +164,71 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
   "type": "qr",
   "order_code": "DH-0002",
   "amount": 1780000,
-  "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=1780000&addInfo=DH-0002&accountName=TECHDESK%20DEMO"
+  "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=1780000&addInfo=DH-0002&accountName=TECHDESK%20DEMO",
+  "bank_id": "970422",
+  "account_no": "0000000000",
+  "account_name": "TECHDESK DEMO",
+  "add_info": "DH-0002"
 }
 ```
 *(Nếu `create_order_with_qr` thất bại, tool trả `ok: false` với các mã lỗi `CONFIRMATION_REQUIRED`, `MISSING_CUSTOMER_INFO`, `INVALID_PHONE`, `INVALID_PAYMENT_METHOD`, `INVALID_ITEMS`, `UNKNOWN_SKU`, `OUT_OF_STOCK`, `INSUFFICIENT_STOCK`, `INSTALLMENT_NOT_ELIGIBLE`, `ORDER_CREATION_FAILED`; các ca hết/thiếu hàng kèm danh sách `related` sản phẩm thay thế còn kho.)*
+
+4. **`order`** — Thẻ trạng thái đơn hàng `DH-xxxx` (phát khi tạo đơn `create_order_with_qr` — với đơn VietQR/trả góp sẽ phát kèm cả `order` và `qr` — hoặc khi tra cứu xác thực đơn `verify_and_lookup_order` kèm bảo hành từng SKU):
+```json
+{
+  "type": "order",
+  "order_code": "DH-0001",
+  "order_status": "delivered",
+  "payment_status": "paid",
+  "payment_method": "vietqr",
+  "installment_months": null,
+  "subtotal": 1890000,
+  "discount": 0,
+  "total": 1890000,
+  "created_at": "2026-11-01T03:00:00+00:00",
+  "items_warranty": [
+    {
+      "sku": "KB-001",
+      "name": "Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)",
+      "qty": 1,
+      "warranty_months": 12,
+      "in_warranty": true,
+      "warranty_remaining_days": 340,
+      "exchange_1to1_eligible": false
+    }
+  ]
+}
+```
+
+5. **`ticket`** — Thẻ phiếu bảo hành / hỗ trợ `BH-xxxx` (phát khi `upsert_support_ticket` tạo mới hoặc gộp bình luận):
+```json
+{
+  "type": "ticket",
+  "action": "created",
+  "code": "BH-0001",
+  "order_code": "DH-0001",
+  "status": "open",
+  "priority": "normal",
+  "summary": "Bàn phím KB-001 bị chập chờn Bluetooth sau khi đã reset theo FAQ",
+  "comment_count": 1,
+  "latest_comment": null
+}
+```
+
+6. **`approval`** — Thẻ yêu cầu trình chủ shop duyệt `AP-xxxx` (phát khi `request_owner_approval` tạo/cập nhật yêu cầu vượt thẩm quyền; không phát lịch sử `comments` nội bộ ra SSE):
+```json
+{
+  "type": "approval",
+  "action": "created",
+  "code": "AP-0001",
+  "approval_kind": "b2b_discount",
+  "order_code": null,
+  "status": "pending",
+  "priority": "normal",
+  "summary": "Công ty ABC mua 15 bàn phím KB-001 xin giảm 15%",
+  "requested_discount_pct": 15
+}
+```
 
 ### `GET /api/chat/sessions/{session_id}`
 

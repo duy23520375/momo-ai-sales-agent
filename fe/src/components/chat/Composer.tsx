@@ -2,7 +2,7 @@
 
 import type { ClipboardEvent, DragEvent, FormEvent, KeyboardEvent } from "react";
 import { useRef, useState } from "react";
-import { ImagePlus, Loader2, Paperclip, SendHorizontal, X } from "lucide-react";
+import { ImagePlus, Loader2, Paperclip, SendHorizontal, Square, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -56,6 +56,7 @@ interface ComposerProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
+  onStop?: () => void;
   onQuickSend?: (prompt: string) => void;
   showQuickChips?: boolean;
   disabled: boolean;
@@ -69,6 +70,7 @@ export function Composer({
   value,
   onChange,
   onSubmit,
+  onStop,
   onQuickSend,
   showQuickChips = false,
   disabled,
@@ -300,15 +302,29 @@ export function Composer({
               className="max-h-36 min-h-[24px] min-w-0 flex-1 resize-none bg-transparent py-1 text-[14.5px] leading-relaxed text-[#101828] placeholder:text-[#98A2B3] focus:outline-none disabled:opacity-60"
             />
 
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!canSend}
-              className="h-9 shrink-0 gap-1.5 rounded-xl bg-[#A50064] px-3.5 text-white hover:bg-[#880052]"
-            >
-              <SendHorizontal className="size-4" />
-              <span className="hidden sm:inline">Gửi</span>
-            </Button>
+            {disabled && onStop ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onStop}
+                className="h-9 shrink-0 gap-1.5 rounded-xl border-[#D0D5DD] bg-white px-3 text-[#344054] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+                aria-label="Dừng phản hồi"
+              >
+                <Square className="size-3.5 fill-current" />
+                <span className="hidden sm:inline">Dừng</span>
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!canSend}
+                className="h-9 shrink-0 gap-1.5 rounded-xl bg-[#A50064] px-3.5 text-white hover:bg-[#880052]"
+              >
+                <SendHorizontal className="size-4" />
+                <span className="hidden sm:inline">Gửi</span>
+              </Button>
+            )}
           </div>
         </form>
 

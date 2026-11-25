@@ -37,6 +37,25 @@ def _sse(event: str, payload: dict[str, Any]) -> dict[str, str]:
     return {"event": event, "data": json.dumps(payload, ensure_ascii=False)}
 
 
+def _opt_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return None
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    parsed = _opt_int(value)
+    return parsed if parsed is not None else default
+
+
+def _safe_list(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, list) else []
+
+
 def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
     if not ok:
         return str(output.get("error") or output.get("message") or "Thất bại")
@@ -52,8 +71,9 @@ def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
         return f"{verb} {output['code']}"
     if name == "create_order_with_qr" and output.get("order_code"):
         code = str(output["order_code"])
-        if output.get("total") is not None:
-            total_fmt = f"{int(output['total']):,}₫".replace(",", ".")
+        total_val = _opt_int(output.get("total"))
+        if total_val is not None:
+            total_fmt = f"{total_val:,}₫".replace(",", ".")
             return f"Đơn {code} · {total_fmt}"
         return f"Đơn {code}"
     if name == "verify_payment_receipt" and output.get("order_code"):
@@ -63,9 +83,121 @@ def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
         return f"{verb} {output['code']}"
     if "items" in output and isinstance(output["items"], list):
         return f"Tìm thấy {len(output['items'])} kết quả"
-    if output.get("total") is not None:
-        return f"Tổng {int(output['total']):,}₫".replace(",", ".")
+    total_val = _opt_int(output.get("total"))
+    if total_val is not None:
+        return f"Tổng {total_val:,}₫".replace(",", ".")
     return "Hoàn tất"
+
+
+def _extract_tool_artifacts(
+    name: str,
+    ok: bool,
+    output: dict[str, Any],
+) -> list[dict[str, Any]]:
+    if not ok or output.get("already_created"):
+        return []
+
+    if name == "create_order_with_qr":
+        out: list[dict[str, Any]] = []
+        if output.get("order_code"):
+            raw_installment = output.get("installment")
+            installment_months = (
+                _opt_int(raw_installment.get("months"))
+                if isinstance(raw_installment, dict)
+                else None
+            )
+            out.append(
+                {
+                    "type": "order",
+                    "order_code": str(output["order_code"]),
+                    "order_status": str(output.get("order_status") or "created"),
+                    "payment_status": str(output.get("payment_status") or "pending"),
+                    "payment_method": str(output.get("payment_method") or "vietqr"),
+                    "installment_months": installment_months,
+                    "subtotal": _opt_int(output.get("subtotal")),
+                    "discount": _opt_int(output.get("discount")),
+                    "total": _safe_int(output.get("total"), 0),
+                    "items": _safe_list(output.get("items")),
+                }
+            )
+        existing_qr = output.get("artifact")
+        if isinstance(existing_qr, dict):
+            out.append(existing_qr)
+        return out
+
+    existing = output.get("artifact")
+    if isinstance(existing, dict):
+        return [existing]
+
+    if name == "verify_and_lookup_order" and isinstance(output.get("order"), dict):
+        order = output["order"]
+        return [
+            {
+                "type": "order",
+                "order_code": str(order.get("order_code") or output.get("order_code") or ""),
+                "order_status": str(order.get("order_status") or "created"),
+                "payment_status": str(order.get("payment_status") or "pending"),
+                "payment_method": str(order.get("payment_method") or "vietqr"),
+                "installment_months": _opt_int(order.get("installment_months")),
+                "subtotal": _opt_int(order.get("subtotal")),
+                "discount": _opt_int(order.get("discount")),
+                "total": _safe_int(order.get("total"), 0),
+                "created_at": order.get("created_at"),
+                "items_warranty": _safe_list(output.get("items_warranty")),
+            }
+        ]
+
+    if name == "upsert_support_ticket" and isinstance(output.get("ticket"), dict):
+        ticket = output["ticket"]
+        comments = _safe_list(ticket.get("comments"))
+        latest_comment: str | None = None
+        if len(comments) > 1 and isinstance(comments[-1], dict):
+            raw_latest = str(comments[-1].get("text") or "").strip()
+            latest_comment = raw_latest or None
+        parsed_cc = _opt_int(ticket.get("comment_count"))
+        comment_count = parsed_cc if parsed_cc is not None else (len(comments) if comments else 1)
+        return [
+            {
+                "type": "ticket",
+                "action": str(output.get("action") or "created"),
+                "code": str(ticket.get("code") or output.get("code") or ""),
+                "order_code": ticket.get("order_code"),
+                "status": str(ticket.get("status") or "open"),
+                "priority": str(ticket.get("priority") or "normal"),
+                "summary": str(ticket.get("summary") or ""),
+                "comment_count": comment_count,
+                "latest_comment": latest_comment,
+            }
+        ]
+
+    if name == "request_owner_approval" and isinstance(output.get("approval"), dict):
+        approval = output["approval"]
+        return [
+            {
+                "type": "approval",
+                "action": str(output.get("action") or "created"),
+                "code": str(approval.get("code") or output.get("code") or ""),
+                "approval_kind": str(approval.get("approval_kind") or "b2b_discount"),
+                "order_code": approval.get("order_code"),
+                "status": str(approval.get("status") or "pending"),
+                "priority": str(approval.get("priority") or "normal"),
+                "summary": str(approval.get("summary") or ""),
+                "requested_discount_pct": _opt_int(approval.get("requested_discount_pct")),
+            }
+        ]
+
+    return []
+
+
+def _artifact_dedup_key(artifact: dict[str, Any]) -> tuple[str, str] | None:
+    art_type = str(artifact.get("type") or "")
+    if art_type == "order" and artifact.get("order_code"):
+        return ("order", str(artifact["order_code"]))
+    if art_type in {"qr", "vietqr"} and artifact.get("order_code"):
+        return ("qr", str(artifact["order_code"]))
+    if art_type in {"ticket", "approval"} and artifact.get("code"):
+        return (art_type, str(artifact["code"]))
+    return None
 
 
 @router.post("/stream")
@@ -176,12 +308,14 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                                 raw_cid = output["customer"].get("id")
                                 if isinstance(raw_cid, int) and not isinstance(raw_cid, bool):
                                     customer_id = raw_cid
-                            artifact = output.get("artifact")
-                            if (
-                                ok
-                                and isinstance(artifact, dict)
-                                and not output.get("already_created")
-                            ):
+                            for artifact in _extract_tool_artifacts(name, ok, output):
+                                dedup_key = _artifact_dedup_key(artifact)
+                                if dedup_key is not None:
+                                    turn_artifacts = [
+                                        a
+                                        for a in turn_artifacts
+                                        if _artifact_dedup_key(a) != dedup_key
+                                    ]
                                 turn_artifacts.append(artifact)
 
                     if "guardrail" in chunk:
@@ -226,8 +360,20 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                             exc_info=True,
                         )
                 yield _sse("done", {})
-            except Exception as exc:
-                yield _sse("error", {"message": str(exc)})
+            except Exception:
+                logger.exception(
+                    "Unhandled error during chat stream for session %s",
+                    req.session_id,
+                )
+                yield _sse(
+                    "error",
+                    {
+                        "message": (
+                            "Hệ thống đang tạm gián đoạn khi xử lý yêu cầu. "
+                            "Anh/chị vui lòng bấm Thử lại sau giây lát ạ."
+                        )
+                    },
+                )
                 yield _sse("done", {})
 
     return EventSourceResponse(event_generator())

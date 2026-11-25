@@ -40,13 +40,72 @@ export interface QuoteArtifact {
 }
 
 export interface QrArtifact {
-  type: "qr";
+  type: "qr" | "vietqr";
   order_code: string;
   amount: number;
   url: string;
+  bank_id?: string | null;
+  account_no?: string | null;
+  account_name?: string | null;
+  add_info?: string | null;
 }
 
-export type ChatArtifact = ProductsArtifact | QuoteArtifact | QrArtifact;
+export interface OrderWarrantyItem {
+  sku: string;
+  name: string;
+  qty: number;
+  warranty_months?: number;
+  in_warranty: boolean;
+  warranty_remaining_days?: number;
+  exchange_1to1_eligible?: boolean;
+}
+
+export interface OrderArtifact {
+  type: "order";
+  order_code: string;
+  order_status: string;
+  payment_status: string;
+  payment_method: string;
+  installment_months?: number | null;
+  subtotal?: number | null;
+  discount?: number | null;
+  total: number;
+  created_at?: string | null;
+  items?: QuoteLine[];
+  items_warranty?: OrderWarrantyItem[];
+}
+
+export interface TicketArtifact {
+  type: "ticket";
+  action?: string;
+  code: string;
+  order_code?: string | null;
+  status: string;
+  priority: string;
+  summary: string;
+  comment_count?: number;
+  latest_comment?: string | null;
+}
+
+export interface ApprovalArtifact {
+  type: "approval";
+  action?: string;
+  code: string;
+  approval_kind: ApprovalKind | string;
+  order_code?: string | null;
+  status: ApprovalStatus | string;
+  priority: string;
+  summary: string;
+  requested_discount_pct?: number | null;
+}
+
+export type ChatArtifact =
+  | ProductsArtifact
+  | QuoteArtifact
+  | QrArtifact
+  | OrderArtifact
+  | TicketArtifact
+  | ApprovalArtifact;
 
 export interface ToolChipState {
   name: string;

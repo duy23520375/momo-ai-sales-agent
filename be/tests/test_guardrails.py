@@ -158,3 +158,28 @@ def test_session_records_ground_sku_and_amount_but_not_action_claims():
         "Dạ em đã chốt đơn DH-0002 cho anh/chị ạ.", [], session_records=prior
     )
     assert [v.code for v in claim_violations] == ["fabricated_action"]
+
+
+def test_qr_bank_id_and_account_no_do_not_ground_fabricated_amounts():
+    records = [
+        ToolRecord(
+            name="create_order_with_qr",
+            ok=True,
+            output={
+                "ok": True,
+                "order_code": "DH-0002",
+                "total": 1_890_000,
+                "artifact": {
+                    "type": "qr",
+                    "order_code": "DH-0002",
+                    "amount": 1_890_000,
+                    "url": "https://img.vietqr.io/image/970422-1234567890-compact2.png",
+                    "bank_id": "970422",
+                    "account_no": "1234567890",
+                    "account_name": "TECHDESK DEMO",
+                },
+            },
+        )
+    ]
+    violations = run_guardrails("Tổng đơn giảm còn 970.422đ ạ.", records)
+    assert [v.code for v in violations] == ["ungrounded_amount"]

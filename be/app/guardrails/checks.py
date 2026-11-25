@@ -30,7 +30,9 @@ class ToolRecord:
     output: dict[str, Any]
 
 
-_IGNORED_GROUND_TRUTH_KEYS = frozenset({"url", "vietqr_url", "image_url"})
+_IGNORED_GROUND_TRUTH_KEYS = frozenset(
+    {"url", "vietqr_url", "image_url", "bank_id", "account_no", "account_name"}
+)
 
 
 def _collect_ints_and_strings(value: Any, ints_out: set[int], strings_out: list[str]) -> None:
