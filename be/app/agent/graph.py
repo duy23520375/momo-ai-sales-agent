@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from app.agent.llm import MockLLM, _extract_text, get_llm, get_vision_llm, has_image_content
+from app.agent.llm import _extract_text, get_llm, get_vision_llm, has_image_content
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
 from app.agent.tools import ALL_TOOLS, TOOLS_BY_NAME
@@ -249,7 +249,7 @@ def build_graph(
     tools_by_name: dict[str, Any] | None = None,
     checkpointer: Any | None = None,
     vision_llm: Any | None = None,
-    fallback_vision_to_mock: bool = False,
+    graceful_live_error: bool = False,
 ) -> Any:
     active_tools = tools_by_name if tools_by_name is not None else TOOLS_BY_NAME
     active_llm = llm if llm is not None else get_llm(list(active_tools.values()))
@@ -280,14 +280,23 @@ def build_graph(
         try:
             response = await selected_llm.ainvoke(prompt_messages)
         except Exception:
-            if use_vision and fallback_vision_to_mock:
+            if graceful_live_error:
                 logger.warning(
-                    "Vision model invocation failed; falling back to MockLLM.",
+                    "LLM invocation failed in live mode; returning graceful error message.",
                     exc_info=True,
                 )
-                response = await MockLLM().ainvoke(prompt_messages)
-            else:
-                raise
+                return {
+                    "messages": [
+                        AIMessage(
+                            content=(
+                                "Dạ hiện kết nối phân tích dữ liệu đang quá tải tạm thời, "
+                                "anh/chị vui lòng thử gửi lại sau ít giây hoặc mô tả ngắn "
+                                "nội dung ảnh để em hỗ trợ ngay ạ."
+                            )
+                        )
+                    ]
+                }
+            raise
         if turn_tool_count >= MAX_TOOL_CALLS_PER_TURN and getattr(response, "tool_calls", None):
             response = AIMessage(content=_extract_text(response.content) or "Dạ em đã ghi nhận.")
         return {"messages": [response]}
@@ -473,5 +482,5 @@ def get_graph() -> Any:
         tools_by_name=TOOLS_BY_NAME,
         checkpointer=get_checkpointer(),
         vision_llm=get_vision_llm(ALL_TOOLS),
-        fallback_vision_to_mock=True,
+        graceful_live_error=True,
     )
