@@ -379,14 +379,52 @@ def test_get_vision_llm_priority_and_fallback(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "llm_mode", "auto")
     monkeypatch.setattr(settings, "google_api_key", "AIza-fake")
     monkeypatch.setattr(settings, "glm_api_key", "glm-fake")
+    monkeypatch.setattr(settings, "glm_vision_model", "")
 
     vision_chain = get_vision_llm([dummy_tool])
-    assert vision_chain.kind == "gemini"
-    assert len(vision_chain.fallbacks) == 1
-    assert vision_chain.fallbacks[0].kind == "glm"
-    assert created[0][0] == "gemini"
-    assert created[1] == ("glm", settings.glm_vision_model)
+    assert vision_chain.kind == "glm"
+    assert vision_chain.model == settings.glm_model
+    assert [fb.model for fb in vision_chain.fallbacks] == [settings.gemini_model, "glm-4.6v"]
+    assert created[0] == ("glm", settings.glm_model)
+    assert created[1] == ("gemini", settings.gemini_model)
+    assert created[2] == ("glm", "glm-4.6v")
 
-    monkeypatch.setattr(settings, "google_api_key", "")
-    glm_only = get_vision_llm([dummy_tool])
-    assert glm_only.kind == "glm"
+    monkeypatch.setattr(settings, "glm_vision_model", "glm-4.6v")
+    override_chain = get_vision_llm([dummy_tool])
+    assert override_chain.model == "glm-4.6v"
+    assert [fb.model for fb in override_chain.fallbacks] == [settings.gemini_model]
+
+    monkeypatch.setattr(settings, "glm_api_key", "")
+    gemini_only = get_vision_llm([dummy_tool])
+    assert gemini_only.kind == "gemini"
+
+
+async def test_graph_graceful_live_error_never_returns_mock_prefix():
+    class _OverloadedVisionLLM:
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            raise RuntimeError("Error code: 429 - overloaded")
+
+    graph = build_graph(
+        llm=_OverloadedVisionLLM(),
+        vision_llm=_OverloadedVisionLLM(),
+        tools_by_name={},
+        graceful_live_error=True,
+    )
+    out = await graph.ainvoke(
+        {
+            "messages": [
+                HumanMessage(
+                    content=(
+                        "Xem ảnh này\n[ĐÍNH KÈM ẢNH: image_ref=sample:b2b_shopping_list.png]"
+                    ),
+                    additional_kwargs={"image_ref": "sample:b2b_shopping_list.png"},
+                )
+            ],
+            "turn_id": "t-live-429",
+            "guard_retries": 0,
+        },
+        config={"configurable": {"thread_id": "thread-live-429"}, "recursion_limit": 25},
+    )
+    reply = out["messages"][-1].content
+    assert "[MOCK]" not in reply
+    assert "quá tải" in reply

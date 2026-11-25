@@ -210,11 +210,24 @@ def get_llm(tools: list[Any]) -> Any:
 
 
 def get_vision_llm(tools: list[Any]) -> Any:
-    """Ưu tiên Gemini Vision cho lượt có ảnh, dự phòng GLM Vision theo chuẩn OpenAI."""
+    """Ưu tiên glm-5.3-flash đa phương thức; dự phòng Gemini Vision và glm-4.6v."""
     if settings.llm_mode_effective == "mock":
         return MockLLM()
 
     candidates: list[Any] = []
+    primary_glm_vision = settings.glm_vision_model.strip() or settings.glm_model
+    if settings.glm_api_key.strip():
+        glm_primary = ChatOpenAI(
+            model=primary_glm_vision,
+            api_key=settings.glm_api_key,
+            base_url=settings.glm_base_url,
+            temperature=0.2,
+            extra_body={
+                "thinking": {"type": "enabled" if settings.glm_thinking else "disabled"}
+            },
+        ).bind_tools(tools)
+        candidates.append(glm_primary)
+
     if settings.google_api_key.strip():
         gemini = ChatGoogleGenerativeAI(
             model=settings.gemini_model,
@@ -223,14 +236,15 @@ def get_vision_llm(tools: list[Any]) -> Any:
         ).bind_tools(tools)
         candidates.append(gemini)
 
-    if settings.glm_api_key.strip() and settings.glm_vision_model.strip():
-        glm_vision = ChatOpenAI(
-            model=settings.glm_vision_model,
+    if settings.glm_api_key.strip() and primary_glm_vision != "glm-4.6v":
+        glm_backup = ChatOpenAI(
+            model="glm-4.6v",
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
             temperature=0.2,
+            extra_body={"thinking": {"type": "disabled"}},
         ).bind_tools(tools)
-        candidates.append(glm_vision)
+        candidates.append(glm_backup)
 
     if not candidates:
         return MockLLM()

@@ -57,6 +57,10 @@ khách mã `DH-xxxx` để đối chiếu.
 - Nếu là ảnh thiết bị, cổng kết nối, củ sạc/dây cáp hỏng hoặc góc bàn làm việc: nhận diện nhu \
 cầu thực tế để gọi `search_products` (tìm phụ kiện tương thích) hoặc `search_faq` (hướng dẫn bảo \
 hành).
+- Nếu khách gửi ảnh thông thường (như poster, ảnh chụp màn hình hoặc hỏi "ảnh gì đây") không liên \
+quan đơn hàng hay phụ kiện công nghệ: mô tả chính xác, ngắn gọn nội dung có trong ảnh trước (không \
+tự ý gọi `search_products`), rồi lịch sự hỏi xem anh/chị có cần tư vấn đồ công nghệ hay góc làm \
+việc không.
 
 QUY TẮC CHỐNG BỊA (BẮT BUỘC):
 - Không được nói "đã tạo/lên/chốt đơn", "đã tạo/mở phiếu", hay "đã xác nhận thanh toán" khi tool \
