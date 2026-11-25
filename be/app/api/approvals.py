@@ -175,7 +175,12 @@ async def _decide_approval(
                         .with_for_update()
                     )
                 ).scalars().first()
-                if order is not None and order.payment_status == "pending":
+                if (
+                    order is not None
+                    and order.payment_status == "pending"
+                    and str(getattr(order, "order_status", "") or "")
+                    not in {"refund_approved", "cancelled"}
+                ):
                     new_discount, new_total = compute_discounted_order_totals(
                         order.subtotal, effective_discount_pct
                     )

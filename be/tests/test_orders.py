@@ -2102,3 +2102,327 @@ async def test_graph_f5_blocks_single_item_fallback_when_summary_lists_multiple_
     assert len(t2_recs) == 1
     assert t2_recs[0]["ok"] is False
     assert t2_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+
+
+def test_summary_matches_address_preserves_dotted_building_and_house_numbers():
+    """Review #1 regression: dotted building/house codes (e.g. 'S1.020', '1.000') MUST NOT be
+    stripped as VND prices when no currency suffix is present, while explicit prices ('1.890.000đ')
+    still cannot spoof house numbers.
+    """
+    from app.agent.graph import _summary_matches_address
+
+    vinhomes_summary = (
+        "Em tóm tắt đơn: 1x KB-001 (1.890.000đ), người nhận An (0901000111), "
+        "giao Tòa S1.020 Vinhomes Q9, thanh toán VietQR. Anh/chị xác nhận chốt đơn nhé?"
+    )
+    assert _summary_matches_address(vinhomes_summary, "Tòa S1.020 Vinhomes Q9") is True
+
+    nvl_summary = (
+        "Em tóm tắt đơn: 1x KB-001 (1.890.000đ, phụ phí 199.000 đồng), "
+        "giao 1.000 đường Nguyễn Văn Linh Q7, VietQR."
+    )
+    assert _summary_matches_address(nvl_summary, "1.000 đường Nguyễn Văn Linh Q7") is True
+    assert _summary_matches_address(nvl_summary, "1.000 Nguyễn Văn Linh Q7") is True
+    # Price digits with explicit currency unit ('đ', 'đồng') must still be stripped (anti-spoof).
+    assert _summary_matches_address(nvl_summary, "890 Nguyễn Văn Linh Q7") is False
+    assert _summary_matches_address(nvl_summary, "199 Nguyễn Văn Linh Q7") is False
+
+    # Street abbreviation 'Đ.' and capitalized street 'Đồng Khởi' must NOT be stripped as currency.
+    abbrev_summary = "Đơn 1.890.000đ, giao 1.000 Đ. Nguyễn Văn Linh Q7, VietQR."
+    assert _summary_matches_address(abbrev_summary, "1.000 Đ. Nguyễn Văn Linh Q7") is True
+    dong_khoi_summary = "Đơn 1.890.000đ, giao 1000 Đồng Khởi Q1, VietQR."
+    assert _summary_matches_address(dong_khoi_summary, "1000 Đồng Khởi Q1") is True
+
+
+async def test_graph_blocks_stale_superseded_quote_even_when_unit_price_in_summary():
+    """Review #2a regression: Turn 1 quotes 1x KB-001 (1.890.000đ); Turn 2 updates to 2x KB-001
+    (unit 1.890.000đ, total 3.780.000đ); Turn 3 user says 'OK chốt' and LLM erroneously sends
+    qty=1 -> MUST be blocked (never dig up Turn 1's obsolete quote), while qty=2 succeeds.
+    """
+    created_orders: list[list[dict[str, Any]]] = []
+    quote_calls = 0
+
+    @tool
+    async def stub_calculate_quote(items: list[dict[str, Any]]) -> dict[str, Any]:
+        """Stub quote tool."""
+        nonlocal quote_calls
+        quote_calls += 1
+        qty = int(items[0]["qty"])
+        return {
+            "ok": True,
+            "lines": [
+                {
+                    "sku": "KB-001",
+                    "qty": qty,
+                    "unit_price": 1_890_000,
+                    "line_total": 1_890_000 * qty,
+                }
+            ],
+            "total": 1_890_000 * qty,
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        name: str,
+        phone: str,
+        address: str,
+        items: list[dict[str, Any]],
+        payment_method: str = "vietqr",
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr."""
+        created_orders.append(items)
+        qty = int(items[0]["qty"])
+        return {"ok": True, "order_code": "DH-0020", "total": 1_890_000 * qty}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _SupersededQuoteLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "calculate_quote",
+                            "args": {"items": [{"sku": "KB-001", "qty": 1}]},
+                            "id": "q-old-1",
+                        }
+                    ],
+                )
+            if self.step == 2:
+                return AIMessage(content="Báo giá 1x KB-001 là 1.890.000đ ạ.")
+            if self.step == 3:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "calculate_quote",
+                            "args": {"items": [{"sku": "KB-001", "qty": 2}]},
+                            "id": "q-new-2",
+                        }
+                    ],
+                )
+            if self.step == 4:
+                return AIMessage(
+                    content=(
+                        "Em tóm tắt lại: 2x KB-001 (đơn giá 1.890.000đ/cái, tổng 3.780.000đ), "
+                        "người nhận An (0901000111), giao Tòa S1.020 Vinhomes Q9, thanh toán "
+                        "VietQR. Anh/chị xác nhận chốt đơn nhé?"
+                    )
+                )
+            if self.step == 5:
+                # LLM hallucinates stale qty=1 on first attempt -> must be blocked!
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "An",
+                                "phone": "0901000111",
+                                "address": "Tòa S1.020 Vinhomes Q9",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "vietqr",
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-stale-qty1",
+                        }
+                    ],
+                )
+            if self.step == 6:
+                # LLM corrects itself to qty=2 -> must succeed!
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "An",
+                                "phone": "0901000111",
+                                "address": "Tòa S1.020 Vinhomes Q9",
+                                "items": [{"sku": "KB-001", "qty": 2}],
+                                "payment_method": "vietqr",
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-valid-qty2",
+                        }
+                    ],
+                )
+            return AIMessage(content="Dạ em đã tạo đơn DH-0020 cho 2x KB-001 tổng 3.780.000đ ạ.")
+
+    graph = build_graph(
+        llm=_SupersededQuoteLLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-superseded-quote"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Báo giá 1 KB-001")],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    await graph.ainvoke(
+        {
+            "messages": [
+                HumanMessage(content="Đổi sang 2 KB-001, An 0901000111, Tòa S1.020 Vinhomes Q9")
+            ],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t3 = await graph.ainvoke(
+        {"messages": [HumanMessage(content="OK chốt")], "turn_id": "t-3", "guard_retries": 0},
+        config=cfg,
+    )
+
+    assert quote_calls == 2
+    t3_recs = [r for r in t3["tool_records"] if r["turn_id"] == "t-3"]
+    assert len(t3_recs) == 2
+    assert t3_recs[0]["ok"] is False
+    assert t3_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+    assert t3_recs[1]["ok"] is True
+    assert created_orders == [[{"sku": "KB-001", "qty": 2}]]
+
+
+async def test_graph_blocks_omitted_payment_method_on_installment_summary():
+    """Review #2b regression: when customer confirms an installment summary (0% 6 months) and
+    LLM omits payment_method (which would silently default to 'vietqr'), tools_node MUST block it.
+    Passing explicit payment_method='installment' + installment_months=6 succeeds.
+    """
+    created_methods: list[tuple[str, int | None]] = []
+
+    @tool
+    async def stub_calculate_quote() -> dict[str, Any]:
+        """Stub installment quote."""
+        return {
+            "ok": True,
+            "lines": [
+                {"sku": "KB-001", "qty": 1, "unit_price": 1_890_000, "line_total": 1_890_000}
+            ],
+            "total": 1_890_000,
+            "installment": {"months": 6, "monthly": 315_000},
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        name: str,
+        phone: str,
+        address: str,
+        items: list[dict[str, Any]],
+        payment_method: str = "vietqr",
+        installment_months: int | None = None,
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr."""
+        created_methods.append((payment_method, installment_months))
+        return {"ok": True, "order_code": "DH-0021", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _OmittedPaymentMethodLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate_quote", "args": {}, "id": "q-inst-6"}],
+                )
+            if self.step == 2:
+                return AIMessage(
+                    content=(
+                        "Em tóm tắt đơn: 1x KB-001 (1.890.000đ), người nhận An (0901000111), "
+                        "giao 123 Nguyễn Văn Linh Q7, thanh toán trả góp 0% kỳ hạn 6 tháng "
+                        "(315.000đ/tháng). Anh/chị xác nhận chốt đơn nhé?"
+                    )
+                )
+            if self.step == 3:
+                # LLM forgets payment_method -> defaults to vietqr -> MUST be blocked!
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "An",
+                                "phone": "0901000111",
+                                "address": "123 Nguyễn Văn Linh Q7",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-omitted-pm",
+                        }
+                    ],
+                )
+            if self.step == 4:
+                # LLM retries with explicit installment + 6 months -> MUST succeed!
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "An",
+                                "phone": "0901000111",
+                                "address": "123 Nguyễn Văn Linh Q7",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "installment",
+                                "installment_months": 6,
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-valid-inst",
+                        }
+                    ],
+                )
+            return AIMessage(content="Dạ em đã tạo đơn trả góp DH-0021 tổng 1.890.000đ ạ.")
+
+    graph = build_graph(
+        llm=_OmittedPaymentMethodLLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-omitted-pm-inst"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {
+            "messages": [
+                HumanMessage(
+                    content="Mua 1 KB-001 trả góp 6 tháng, An 0901000111, 123 Nguyễn Văn Linh Q7"
+                )
+            ],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t2 = await graph.ainvoke(
+        {"messages": [HumanMessage(content="OK chốt")], "turn_id": "t-2", "guard_retries": 0},
+        config=cfg,
+    )
+
+    t2_recs = [r for r in t2["tool_records"] if r["turn_id"] == "t-2"]
+    assert len(t2_recs) == 2
+    assert t2_recs[0]["ok"] is False
+    assert t2_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+    assert t2_recs[1]["ok"] is True
+    assert created_methods == [("installment", 6)]

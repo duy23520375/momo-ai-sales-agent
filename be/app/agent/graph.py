@@ -14,7 +14,7 @@ from app.agent.llm import MockLLM, _extract_text, get_llm, get_vision_llm, has_i
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
 from app.agent.tools import ALL_TOOLS, TOOLS_BY_NAME
-from app.guardrails.checks import CODE_RE, SKU_RE, ToolRecord, run_guardrails
+from app.guardrails.checks import AMOUNT_RE, CODE_RE, SKU_RE, ToolRecord, run_guardrails
 from app.services.customer_core import normalize_vn_phone
 from app.services.order_core import (
     CONFIRMATION_REQUIRED_RESULT,
@@ -86,10 +86,6 @@ _ADDRESS_STOPWORDS = frozenset(
         "hem",
     }
 )
-_CURRENCY_IN_SUMMARY_RE = re.compile(
-    r"(?<!\d)\d{1,3}(?:[.,]\d{3})+\s*(?:đ|₫|d|vnd|vnđ)?",
-    re.IGNORECASE,
-)
 
 
 def _normalize_city_aliases(folded: str) -> str:
@@ -112,9 +108,35 @@ def _summary_matches_name(summary_folded: str, raw_name: str) -> bool:
     return bool(re.search(rf"\b{re.escape(phrase)}\b", summary_words))
 
 
+_LOWERCASE_DONG_RE = re.compile(
+    r"(?<!\d)(?:\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*đồng(?![A-Za-z0-9_])"
+)
+_STREET_ABBREV_D_RE = re.compile(r"\s+Đ$")
+
+
+def _strip_currency_amounts(summary_text: str) -> str:
+    """Remove explicit VND prices from summary_text so price digits cannot spoof house numbers,
+    while preserving dotted building/house codes ('S1.020', '1.000'), street abbreviations
+    ('1.000 Đ. Nguyễn Văn Linh'), and capitalized street names ('1000 Đồng Khởi').
+    """
+
+    def _replace_amount(match: re.Match[str]) -> str:
+        text = match.group(0)
+        end = match.end()
+        if (
+            _STREET_ABBREV_D_RE.search(text)
+            and end < len(summary_text)
+            and summary_text[end] == "."
+        ):
+            return text
+        return " "
+
+    cleaned = AMOUNT_RE.sub(_replace_amount, summary_text)
+    return _LOWERCASE_DONG_RE.sub(" ", cleaned)
+
+
 def _summary_matches_address(summary_text: str, raw_address: str) -> bool:
-    # Strip formatted VND currency amounts (e.g. 99.000đ) so price digits cannot satisfy house #.
-    stripped_prices = _CURRENCY_IN_SUMMARY_RE.sub(" ", summary_text)
+    stripped_prices = _strip_currency_amounts(summary_text)
     summary_norm = _normalize_city_aliases(_fold_text(stripped_prices))
     addr_norm = _normalize_city_aliases(_fold_text(raw_address))
 
@@ -228,22 +250,23 @@ def _has_confirmed_prior_quote(
             # Stop at the most recent completed order so earlier quotes/searches cannot be reused.
             break
         if (
-            prior_quote_output is None
-            and rec.get("name") == "calculate_quote"
+            rec.get("name") == "calculate_quote"
             and rec.get("ok") is True
             and isinstance(rec.get("output"), dict)
             and rec["output"].get("lines")
         ):
             try:
                 quote_normalized = aggregate_order_items(rec["output"]["lines"])
-            except (TypeError, ValueError):
-                quote_normalized = []
+            except (AttributeError, TypeError, ValueError):
+                return False
             quote_map = {it["sku"]: it["qty"] for it in quote_normalized}
-            if quote_map == req_map:
-                prior_quote_output = rec["output"]
-                raw_call_id = rec.get("tool_call_id")
-                prior_quote_call_id = str(raw_call_id) if raw_call_id else None
-                break
+            if quote_map != req_map:
+                # Latest quote supersedes older quotes/searches; never fall back to stale ones.
+                return False
+            prior_quote_output = rec["output"]
+            raw_call_id = rec.get("tool_call_id")
+            prior_quote_call_id = str(raw_call_id) if raw_call_id else None
+            break
         if (
             rec.get("name") == "search_products"
             and rec.get("ok") is True
@@ -368,15 +391,26 @@ def _has_confirmed_prior_quote(
         if not _summary_matches_address(summary_text, raw_address):
             return False
 
+    quote_has_installment = (
+        prior_quote_output is not None and prior_quote_output.get("installment") is not None
+    )
+    summary_mentions_installment = _summary_matches_payment_method(summary_folded, "installment")
     if isinstance(raw_method, str) and raw_method.strip():
         if not _summary_matches_payment_method(summary_folded, normalized_method):
             return False
-    elif (
-        _summary_matches_payment_method(summary_folded, "cod")
-        and not _summary_matches_payment_method(summary_folded, "vietqr")
-    ):
-        # Tool defaults omitted payment_method to vietqr, so block if summary actually said COD.
-        return False
+        if (
+            normalized_method != "installment"
+            and quote_has_installment
+            and summary_mentions_installment
+        ):
+            return False
+    else:
+        # Tool defaults omitted payment_method to vietqr: block whenever the quote or
+        # summary actually specifies a non-vietqr method (installment or COD).
+        if quote_has_installment or summary_mentions_installment:
+            return False
+        if _summary_matches_payment_method(summary_folded, "cod"):
+            return False
 
     return True
 

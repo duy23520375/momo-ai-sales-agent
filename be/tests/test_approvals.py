@@ -787,3 +787,58 @@ async def test_approvals_api_refund_exception_restores_stock_once_and_skips_on_r
         assert rej_resp.status_code == 200
         assert o6.order_status == "delivered"
         assert p_kb.stock == 16
+
+
+@pytest.mark.asyncio
+async def test_b2b_discount_approval_does_not_mutate_refunded_or_cancelled_unpaid_order(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Review #3 regression: approving an old b2b_discount ticket on an unpaid order whose
+    order_status is already 'refund_approved' or 'cancelled' must NOT alter discount/total.
+    """
+    t_b2b = _make_approval_ticket(30, "AP-0030", "b2b_discount", "DH-0007", status="pending")
+    t_b2b.payload["requested_discount_pct"] = 15
+    t_b2b_cancel = _make_approval_ticket(31, "AP-0031", "b2b_discount", "DH-0008", status="pending")
+    t_b2b_cancel.payload["requested_discount_pct"] = 10
+    o7 = SimpleNamespace(
+        id=7,
+        order_code="DH-0007",
+        payment_status="pending",
+        order_status="refund_approved",
+        subtotal=10_000_000,
+        discount=0,
+        total=10_000_000,
+        items=[{"sku": "KB-001", "qty": 5}],
+    )
+    o8 = SimpleNamespace(
+        id=8,
+        order_code="DH-0008",
+        payment_status="pending",
+        order_status="cancelled",
+        subtotal=5_000_000,
+        discount=0,
+        total=5_000_000,
+        items=[{"sku": "KB-001", "qty": 2}],
+    )
+    session = _FakeApprovalSession(tickets=[t_b2b, t_b2b_cancel], orders=[o7, o8], products=[])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.post(
+            "/api/approvals/AP-0030/approve",
+            json={"reviewer_note": "Duyệt chiết khấu 15%", "approved_discount_pct": 15},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["order_updated"] is False
+        assert o7.discount == 0
+        assert o7.total == 10_000_000
+
+        resp2 = await client.post(
+            "/api/approvals/AP-0031/approve",
+            json={"reviewer_note": "Duyệt chiết khấu 10%", "approved_discount_pct": 10},
+        )
+        assert resp2.status_code == 200
+        assert resp2.json()["order_updated"] is False
+        assert o8.discount == 0
+        assert o8.total == 5_000_000
