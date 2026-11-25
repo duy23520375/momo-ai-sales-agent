@@ -71,3 +71,34 @@ class ApprovalDecisionResponse(BaseModel):
     approval: ApprovalItemOut
     order_updated: bool
     message: str
+
+
+class ToolChipOut(BaseModel):
+    name: str
+    status: str
+    summary: str | None = None
+
+
+class GuardrailOut(BaseModel):
+    passed: bool
+    violations: list[str] = Field(default_factory=list)
+    retried: bool = False
+
+
+class ChatHistoryMessageOut(BaseModel):
+    id: str
+    role: str
+    text: str
+    tools: list[ToolChipOut] = Field(default_factory=list)
+    guardrail: GuardrailOut | None = None
+    artifacts: list[dict[str, Any]] = Field(default_factory=list)
+    latency_ms: int | None = None
+    created_at: str
+
+
+class ChatSessionHistoryResponse(BaseModel):
+    session_id: str
+    exists: bool
+    stage: str
+    slots: dict[str, Any] = Field(default_factory=dict)
+    messages: list[ChatHistoryMessageOut] = Field(default_factory=list)
