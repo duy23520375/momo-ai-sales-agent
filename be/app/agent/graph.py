@@ -12,8 +12,84 @@ from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
 from app.agent.tools import ALL_TOOLS, TOOLS_BY_NAME
 from app.guardrails.checks import CODE_RE, ToolRecord, run_guardrails
+from app.services.order_core import CONFIRMATION_REQUIRED_RESULT, aggregate_order_items
 
 MAX_TOOL_CALLS_PER_TURN = 6
+_GUARDRAIL_FALLBACK_TEXT = (
+    "Dạ em xin phép kiểm tra lại thông tin chính xác rồi phản hồi anh/chị ngay ạ."
+)
+
+
+def _has_confirmed_prior_quote(
+    state: AgentState,
+    turn_id: str,
+    order_args: dict[str, Any],
+) -> bool:
+    """Enforce strict two-step confirmation at the Graph level:
+    1. A prior assistant text reply (non-fallback) must exist before the current user turn.
+    2. An unconsumed `calculate_quote` (ok=True) from an earlier turn_id must exist with NO
+       successful `create_order_with_qr` after it (prevents Turn-2 quote+order chaining AND
+       cross-turn duplicate orders).
+    3. The requested items (SKU & aggregated qty) must match that prior quote's lines.
+    """
+    messages = state.get("messages", [])
+    last_user_idx = -1
+    for idx in range(len(messages) - 1, -1, -1):
+        msg = messages[idx]
+        if isinstance(msg, HumanMessage) and not _extract_text(msg.content).startswith("[HỆ THỐNG"):
+            last_user_idx = idx
+            break
+    if last_user_idx <= 0:
+        return False
+
+    has_prior_reply = any(
+        isinstance(msg, AIMessage)
+        and not getattr(msg, "tool_calls", None)
+        and bool(_extract_text(msg.content).strip())
+        and _extract_text(msg.content).strip() != _GUARDRAIL_FALLBACK_TEXT
+        for msg in messages[:last_user_idx]
+    )
+    if not has_prior_reply:
+        return False
+
+    # Find the latest unconsumed successful calculate_quote from an earlier turn.
+    prior_quote_output: dict[str, Any] | None = None
+    for rec in reversed(state.get("tool_records", [])):
+        rec_turn = rec.get("turn_id")
+        if rec_turn == turn_id:
+            continue
+        if rec.get("name") == "create_order_with_qr" and rec.get("ok") is True:
+            # All earlier quotes have already been consumed by a created order.
+            return False
+        if (
+            rec.get("name") == "calculate_quote"
+            and rec.get("ok") is True
+            and isinstance(rec.get("output"), dict)
+            and rec["output"].get("lines")
+        ):
+            prior_quote_output = rec["output"]
+            break
+
+    if prior_quote_output is None:
+        return False
+
+    raw_items = order_args.get("items")
+    if not isinstance(raw_items, list) or not raw_items:
+        return False
+    try:
+        req_normalized = aggregate_order_items(
+            [
+                item.model_dump() if hasattr(item, "model_dump") else dict(item)
+                for item in raw_items
+            ]
+        )
+        quote_normalized = aggregate_order_items(prior_quote_output["lines"])
+    except (TypeError, ValueError):
+        return False
+
+    req_map = {it["sku"]: it["qty"] for it in req_normalized}
+    quote_map = {it["sku"]: it["qty"] for it in quote_normalized}
+    return req_map == quote_map
 
 
 def build_graph(
@@ -72,6 +148,11 @@ def build_graph(
             tool_fn = active_tools.get(name)
             if name == "create_order_with_qr" and existing_turn_order is not None:
                 out = {**existing_turn_order, "already_created": True}
+            elif name == "create_order_with_qr" and (
+                not bool(args.get("confirmed_by_user"))
+                or not _has_confirmed_prior_quote(state, turn_id, args)
+            ):
+                out = dict(CONFIRMATION_REQUIRED_RESULT)
             elif tool_fn is None:
                 out = {"ok": False, "error": f"Unknown tool: {name}"}
             else:
@@ -162,9 +243,7 @@ def build_graph(
                 },
             }
 
-        fallback = AIMessage(
-            content="Dạ em xin phép kiểm tra lại thông tin chính xác rồi phản hồi anh/chị ngay ạ."
-        )
+        fallback = AIMessage(content=_GUARDRAIL_FALLBACK_TEXT)
         return {
             "messages": [fallback],
             "guard_result": {

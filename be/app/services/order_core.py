@@ -1,13 +1,14 @@
-import re
 from collections.abc import Iterable
 from typing import Any
+from uuid import uuid4
 
-from sqlalchemy import select, text
+from sqlalchemy import case, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import Customer, KBEdge, Order, Product
-from app.services.customer_core import normalize_vn_phone
+from app.services.customer_core import DEFAULT_CUSTOMER_NAME, normalize_vn_phone
 from app.services.pricing_core import (
     INSTALLMENT_MIN_TOTAL,
     VALID_INSTALLMENT_MONTHS,
@@ -16,8 +17,8 @@ from app.services.pricing_core import (
 )
 from app.services.vietqr import build_vietqr_url
 
-ORDER_CODE_RE = re.compile(r"^DH-(\d+)$", re.IGNORECASE)
-ORDER_CODE_ADVISORY_LOCK_KEY = 30001
+REPLACEMENT_EDGE_RELS: tuple[str, ...] = ("REPLACES", "RELATED")
+CROSS_SELL_EDGE_RELS: tuple[str, ...] = ("ACCESSORY_OF", "COMPATIBLE_WITH")
 
 CONFIRMATION_REQUIRED_RESULT: dict[str, Any] = {
     "ok": False,
@@ -81,25 +82,23 @@ def aggregate_order_items(items: Iterable[dict[str, Any]]) -> list[dict[str, Any
     return [{"sku": sku, "qty": totals[sku]} for sku in order]
 
 
-def next_order_code(existing_codes: Iterable[str]) -> str:
-    max_num = 0
-    for code in existing_codes:
-        m = ORDER_CODE_RE.match(str(code).strip())
-        if m:
-            max_num = max(max_num, int(m.group(1)))
-    return f"DH-{max_num + 1:04d}"
+def format_order_code(order_id: int) -> str:
+    return f"DH-{int(order_id):04d}"
 
 
 async def _find_related_products(
     session: AsyncSession,
     source_skus: list[str],
     exclude_skus: set[str],
+    allowed_rels: tuple[str, ...] | None = None,
     fallback_categories: list[str] | None = None,
+    require_same_category_for_related: bool = False,
     only_in_stock: bool = True,
     limit: int = 3,
 ) -> list[dict[str, Any]]:
     related: list[dict[str, Any]] = []
     seen: set[str] = set(exclude_skus)
+    allowed_cat_set = set(fallback_categories or [])
 
     if source_skus:
         edge_stmt = select(KBEdge).where(
@@ -107,24 +106,48 @@ async def _find_related_products(
             KBEdge.src_id.in_(source_skus),
             KBEdge.dst_type == "product",
         )
+        if allowed_rels:
+            edge_stmt = edge_stmt.where(KBEdge.rel.in_(allowed_rels))
         edges = list((await session.execute(edge_stmt)).scalars().all())
-        dst_skus = [e.dst_id for e in edges if e.dst_id not in seen]
+        if allowed_rels:
+            rel_rank = {rel: idx for idx, rel in enumerate(allowed_rels)}
+            edges.sort(key=lambda e: (rel_rank.get(e.rel, 99), e.dst_id))
+        ordered_edges: list[KBEdge] = []
+        seen_dst: set[str] = set()
+        for edge in edges:
+            if edge.dst_id not in seen and edge.dst_id not in seen_dst:
+                seen_dst.add(edge.dst_id)
+                ordered_edges.append(edge)
+        dst_skus = [e.dst_id for e in ordered_edges]
         if dst_skus:
             prod_stmt = select(Product).where(Product.sku.in_(dst_skus))
             if only_in_stock:
                 prod_stmt = prod_stmt.where(Product.stock > 0)
-            prod_stmt = prod_stmt.order_by(Product.sku).limit(limit)
-            for prod in (await session.execute(prod_stmt)).scalars().all():
-                if prod.sku not in seen:
-                    seen.add(prod.sku)
-                    related.append(
-                        {
-                            "sku": prod.sku,
-                            "name": prod.name,
-                            "price": prod.price,
-                            "stock": prod.stock,
-                        }
-                    )
+            prods_by_sku = {
+                prod.sku: prod for prod in (await session.execute(prod_stmt)).scalars().all()
+            }
+            for edge in ordered_edges:
+                prod = prods_by_sku.get(edge.dst_id)
+                if prod is None or prod.sku in seen:
+                    continue
+                if (
+                    require_same_category_for_related
+                    and edge.rel == "RELATED"
+                    and allowed_cat_set
+                    and prod.category not in allowed_cat_set
+                ):
+                    continue
+                seen.add(prod.sku)
+                related.append(
+                    {
+                        "sku": prod.sku,
+                        "name": prod.name,
+                        "price": prod.price,
+                        "stock": prod.stock,
+                    }
+                )
+                if len(related) >= limit:
+                    break
 
     if len(related) < limit and fallback_categories:
         cat_stmt = select(Product).where(
@@ -319,35 +342,35 @@ async def create_order_in_session(
             for line in quote["lines"]:
                 products_by_sku[line["sku"]].stock -= int(line["qty"])
 
-            # Find or create Customer by phone so contact info is persisted for delivery/care.
-            cust_stmt = select(Customer).where(Customer.phone == clean_phone).limit(1)
-            customer = (await session.execute(cust_stmt)).scalars().first()
-            if customer is None:
-                customer = Customer(
-                    name=clean_name,
-                    phone=clean_phone,
-                    customer_type="retail",
-                    profile={},
+            # Atomic PostgreSQL upsert for Customer (prevents UniqueViolationError under race).
+            # Sets customer_type="b2b" on wholesale orders and replaces default "Khách hàng" name.
+            target_customer_type = "b2b" if quote["discount"] > 0 else "retail"
+            insert_stmt = pg_insert(Customer).values(
+                name=clean_name,
+                phone=clean_phone,
+                customer_type=target_customer_type,
+                profile={},
+            )
+            update_set: dict[str, Any] = {
+                "name": case(
+                    (Customer.name == DEFAULT_CUSTOMER_NAME, insert_stmt.excluded.name),
+                    else_=Customer.name,
                 )
-                session.add(customer)
-                await session.flush()
+            }
+            if target_customer_type == "b2b":
+                update_set["customer_type"] = "b2b"
+            cust_upsert_stmt = insert_stmt.on_conflict_do_update(
+                index_elements=[Customer.phone],
+                set_=update_set,
+            ).returning(Customer.id, Customer.name)
+            cust_row = (await session.execute(cust_upsert_stmt)).one()
+            customer_id = int(cust_row[0])
+            stored_customer_name = str(cust_row[1])
 
-            # Serialize sequential DH-xxxx code generation on PostgreSQL.
-            bind = getattr(session, "bind", None)
-            dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
-            if dialect_name == "postgresql":
-                await session.execute(
-                    text("SELECT pg_advisory_xact_lock(:key)"),
-                    {"key": ORDER_CODE_ADVISORY_LOCK_KEY},
-                )
-
-            recent_codes_stmt = select(Order.order_code).order_by(Order.id.desc()).limit(50)
-            existing_codes = list((await session.execute(recent_codes_stmt)).scalars().all())
-            order_code = next_order_code(existing_codes)
-
+            # Atomic DH-xxxx generation from Postgres Order.id sequence (same pattern as BH/AP).
             order = Order(
-                order_code=order_code,
-                customer_id=customer.id,
+                order_code=f"PENDING-{uuid4().hex[:16]}",
+                customer_id=customer_id,
                 items=quote["lines"],
                 subtotal=quote["subtotal"],
                 discount=quote["discount"],
@@ -360,13 +383,18 @@ async def create_order_in_session(
             )
             session.add(order)
             await session.flush()
+            order.order_code = format_order_code(order.id)
+            await session.flush()
+            order_code = order.order_code
 
     except _OrderRollback as abort:
         related_alternatives = await _find_related_products(
             session,
             source_skus=abort.problem_skus,
             exclude_skus=requested_sku_set,
+            allowed_rels=REPLACEMENT_EDGE_RELS,
             fallback_categories=fallback_categories,
+            require_same_category_for_related=True,
             only_in_stock=True,
             limit=3,
         )
@@ -380,6 +408,7 @@ async def create_order_in_session(
         session,
         source_skus=sorted_skus,
         exclude_skus=requested_sku_set,
+        allowed_rels=CROSS_SELL_EDGE_RELS,
         only_in_stock=True,
         limit=2,
     )
@@ -404,7 +433,7 @@ async def create_order_in_session(
     result: dict[str, Any] = {
         "ok": True,
         "order_code": order_code,
-        "customer_name": clean_name,
+        "customer_name": stored_customer_name,
         "phone": clean_phone,
         "shipping_address": clean_address,
         "items": quote["lines"],
