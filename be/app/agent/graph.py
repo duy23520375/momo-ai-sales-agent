@@ -508,14 +508,20 @@ def _format_live_order_context(live_orders: dict[str, dict[str, Any]]) -> str:
         if p_status == "paid":
             note = (
                 f"ĐÃ NHẬN ĐỦ {total_fmt} chuyển khoản thành công; "
-                f"trạng thái đơn={o_status} (đã xác nhận để đóng gói & sắp xếp gửi hàng)."
+                f"trạng thái đơn={o_status} (đã xác nhận để đóng gói & sắp xếp gửi hàng). "
+                "Khi khách hỏi: xác nhận ngay shop đã nhận đủ tiền, "
+                "KHÔNG yêu cầu khách gửi biên lai."
             )
         elif p_status == "review_required":
             note = "Đang chờ chủ shop rà soát giao dịch chuyển khoản lệch/nghi vấn."
         elif o_status in {"refund_approved", "cancelled"}:
             note = f"Đơn đã chuyển sang trạng thái {o_status}."
         else:
-            note = f"Chưa ghi nhận tiền về tài khoản (payment_status={p_status}, đơn={o_status})."
+            note = (
+                f"Chưa ghi nhận tiền về tài khoản (payment_status={p_status}, đơn={o_status}). "
+                "Nếu khách báo đã chuyển: nói thật hệ thống chưa thấy tiền về, nhờ khách chờ "
+                "ít phút hoặc gửi ảnh biên lai để đối chiếu."
+            )
         lines.append(f"- {code}: {note}")
     return "\n".join(lines)
 

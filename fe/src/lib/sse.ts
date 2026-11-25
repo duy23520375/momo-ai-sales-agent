@@ -17,6 +17,14 @@ function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
 }
 
+// ngrok free tunnels answer browser requests with an HTML warning page unless this header is
+// present; other hosts ignore it, so it is always sent when calling the Backend API.
+function apiFetch(path: string, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("ngrok-skip-browser-warning", "1");
+  return fetch(`${getApiBaseUrl()}${path}`, { ...init, headers });
+}
+
 const DEFAULT_UPLOAD_TIMEOUT_MS = 30_000;
 
 export function resolveApiAssetUrl(urlOrPath: string): string {
@@ -140,7 +148,7 @@ export async function uploadChatImage(
 
   const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
   try {
-    const response = await fetch(`${getApiBaseUrl()}/api/uploads`, {
+    const response = await apiFetch(`/api/uploads`, {
       method: "POST",
       body: formData,
       signal: controller.signal,
@@ -173,8 +181,8 @@ export async function fetchChatSession(
 ): Promise<ChatSessionHistoryResponse> {
   const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
   try {
-    const response = await fetch(
-      `${getApiBaseUrl()}/api/chat/sessions/${encodeURIComponent(sessionId)}`,
+    const response = await apiFetch(
+      `/api/chat/sessions/${encodeURIComponent(sessionId)}`,
       {
         method: "GET",
         signal: controller.signal,
@@ -203,8 +211,8 @@ export async function fetchOrderPaymentStatus(
   const { controller, cleanup } = createLinkedAbortController(signal, timeoutMs);
   try {
     const query = `session_id=${encodeURIComponent(sessionId)}`;
-    const response = await fetch(
-      `${getApiBaseUrl()}/api/orders/${encodeURIComponent(orderCode)}/payment-status?${query}`,
+    const response = await apiFetch(
+      `/api/orders/${encodeURIComponent(orderCode)}/payment-status?${query}`,
       {
         method: "GET",
         signal: controller.signal,
@@ -227,8 +235,8 @@ export async function simulateOrderPayment(
 ): Promise<SimulatePaymentResponse> {
   const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
   try {
-    const response = await fetch(
-      `${getApiBaseUrl()}/api/orders/${encodeURIComponent(orderCode)}/simulate-payment`,
+    const response = await apiFetch(
+      `/api/orders/${encodeURIComponent(orderCode)}/simulate-payment`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -336,7 +344,7 @@ export async function streamChat({
   };
 
   try {
-    const response = await fetch(`${getApiBaseUrl()}/api/chat/stream`, {
+    const response = await apiFetch(`/api/chat/stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

@@ -183,3 +183,50 @@ def test_qr_bank_id_and_account_no_do_not_ground_fabricated_amounts():
     ]
     violations = run_guardrails("Tổng đơn giảm còn 970.422đ ạ.", records)
     assert [v.code for v in violations] == ["ungrounded_amount"]
+
+
+_UNPAID_SESSION = [ToolRecord("create_order_with_qr", True, {"order_code": "DH-0013"})]
+
+
+def test_paraphrased_payment_claims_blocked_for_unpaid_order():
+    """'đã nhận được tiền' / 'đã nhận đủ tiền' / 'tiền đã về' must be treated as payment claims."""
+    for reply in (
+        "Shop đã nhận được tiền cho đơn DH-0013 rồi ạ, đang đóng gói.",
+        "Dạ shop đã nhận đủ tiền rồi ạ, đơn đang chuẩn bị giao.",
+        "Tiền đã về tài khoản shop rồi anh nhé.",
+        "Shop đã nhận được chuyển khoản của anh rồi ạ.",
+    ):
+        violations = run_guardrails(
+            reply,
+            [],
+            session_records=_UNPAID_SESSION,
+            verified_paid_orders=set(),
+            verified_unpaid_orders={"DH-0013"},
+        )
+        assert any(v.code == "fabricated_action" for v in violations), reply
+
+
+def test_paraphrased_payment_claim_allowed_for_live_paid_order():
+    violations = run_guardrails(
+        "Dạ shop đã nhận đủ tiền cho đơn DH-0013 rồi ạ.",
+        [],
+        session_records=_UNPAID_SESSION,
+        verified_paid_orders={"DH-0013"},
+    )
+    assert violations == []
+
+
+def test_pending_payment_wording_is_not_a_claim():
+    for reply in (
+        "Dạ em chưa thấy tiền về tài khoản shop, anh chờ thêm ít phút giúp em nhé.",
+        "Shop chưa nhận được tiền cho đơn DH-0013 ạ.",
+        "Ngay khi nhận được tiền, đơn sẽ được đóng gói ạ.",
+        "Em đã nhận được yêu cầu của anh rồi ạ.",
+    ):
+        violations = run_guardrails(
+            reply,
+            [],
+            session_records=_UNPAID_SESSION,
+            verified_unpaid_orders={"DH-0013"},
+        )
+        assert violations == [], reply

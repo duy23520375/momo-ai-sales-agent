@@ -541,3 +541,28 @@ async def test_agent_and_guardrail_recognize_webhook_paid_order_in_session():
     )
     assert t3["guard_result"]["passed"] is True
     assert "ĐÃ NHẬN ĐỦ 1.890.000₫" in seen_system_prompts[-1]
+
+
+def test_live_paid_context_tells_agent_not_to_request_receipt():
+    """Regression: live GLM saw 'ĐÃ NHẬN ĐỦ' but still asked for a receipt because the prompt's
+    anti-fabrication rule forbade confirming payment without a current-turn tool call.
+    """
+    from app.agent.graph import _format_live_order_context
+    from app.agent.prompts import build_system_prompt
+
+    paid_ctx = _format_live_order_context(
+        {"DH-0010": {"payment_status": "paid", "order_status": "confirmed", "total": 1_890_000}}
+    )
+    assert "ĐÃ NHẬN ĐỦ 1.890.000₫" in paid_ctx
+    assert "KHÔNG yêu cầu khách gửi biên lai" in paid_ctx
+
+    pending_ctx = _format_live_order_context(
+        {"DH-0011": {"payment_status": "pending", "order_status": "created", "total": 500_000}}
+    )
+    assert "Chưa ghi nhận tiền" in pending_ctx
+    assert "biên lai" in pending_ctx
+
+    prompt = build_system_prompt()
+    # The live status block must be an explicit exception to the anti-fabrication rule.
+    assert "TRẠNG THÁI ĐƠN HÀNG THỜI GIAN THỰC" in prompt
+    assert "ngoại lệ" in prompt.lower()

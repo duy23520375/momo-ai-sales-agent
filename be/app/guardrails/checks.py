@@ -12,7 +12,10 @@ CODE_RE = re.compile(r"\b(?:DH|BH|AP)-\d{4,}\b")
 ORDER_CLAIM_RE = re.compile(r"đã\s+(?:tạo|lên|chốt)\s+đơn", re.IGNORECASE)
 TICKET_CLAIM_RE = re.compile(r"đã\s+(?:tạo|mở|ghi\s+nhận)\s+phiếu", re.IGNORECASE)
 PAYMENT_CLAIM_RE = re.compile(
-    r"(?:đã\s+nhận\s+được|đã\s+xác\s+nhận)\s+thanh\s+toán|thanh\s+toán\s+thành\s+công",
+    r"(?:đã\s+nhận\s+được|đã\s+xác\s+nhận)\s+thanh\s+toán|thanh\s+toán\s+thành\s+công"
+    # Paraphrases such as "đã nhận được tiền", "đã nhận đủ 2.000đ", "tiền đã về".
+    r"|đã\s+nhận\s+(?:được\s+|đủ\s+)+(?:tiền|chuyển\s+khoản|khoản|thanh\s+toán|\d)"
+    r"|tiền\s+đã\s+về",
     re.IGNORECASE,
 )
 
