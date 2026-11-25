@@ -457,8 +457,14 @@ export default function HomePage() {
           const pStatus = art.type === "order" || art.type === "qr" || art.type === "vietqr"
             ? (art.payment_status ?? "pending")
             : "";
+          // Only bank-transfer orders can flip to paid via webhook: COD/installment orders
+          // stay "pending" until delivery, so polling them would never stop.
+          const awaitsBankTransfer =
+            art.type === "qr" ||
+            art.type === "vietqr" ||
+            (art.type === "order" && art.payment_method === "vietqr");
           if (
-            (art.type === "order" || art.type === "qr" || art.type === "vietqr") &&
+            awaitsBankTransfer &&
             art.order_code &&
             (pStatus === "pending" || pStatus === "review_required") &&
             art.order_status !== "refund_approved" &&

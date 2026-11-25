@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -117,6 +117,18 @@ async def reconcile_incoming_transfer_in_session(
         locked_tickets: list[Ticket] = []
         order: Order | None = None
         if parsed_order_code is not None:
+            # Serialize concurrent transfers for the SAME order before reading its tickets:
+            # under READ COMMITTED, `SELECT ... FOR UPDATE` on zero rows locks nothing, so two
+            # parallel webhooks would both see no approval ticket and create duplicates.
+            # Only webhooks take this lock (approvals.py does not), so the Ticket -> Order
+            # row-lock order is unchanged and no AB-BA deadlock is introduced.
+            await session.execute(
+                select(
+                    func.pg_advisory_xact_lock(
+                        func.hashtext(f"order_payment:{parsed_order_code}")
+                    )
+                )
+            )
             # Lock awaiting approval tickets FIRST (by Ticket.id asc) before locking Order
             # so lock acquisition order matches approvals.py (Ticket -> Order -> Product).
             locked_tickets = list(

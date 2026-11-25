@@ -31,6 +31,24 @@ def _extract_webhook_secret(authorization: str | None) -> str:
     return ""
 
 
+_DEMO_ACCOUNT_NO = "0000000000"
+
+
+def _digits(value: str | None) -> str:
+    return "".join(ch for ch in (value or "") if ch.isdigit())
+
+
+def _is_shop_account(account_number: str | None, sub_account: str | None) -> bool:
+    """A SePay account can link several bank accounts: only transfers into the shop's
+    configured account may settle orders. Skipped while the demo placeholder is configured
+    or when SePay omits the account fields (nothing to compare against)."""
+    shop_no = _digits(settings.shop_account_no)
+    if not shop_no or shop_no == _DEMO_ACCOUNT_NO:
+        return True
+    candidates = {_digits(account_number), _digits(sub_account)} - {""}
+    return not candidates or shop_no in candidates
+
+
 @router.post("/webhooks/sepay", response_model=PaymentWebhookResponse)
 async def handle_sepay_webhook(
     payload: SepayWebhookRequest,
@@ -69,6 +87,18 @@ async def handle_sepay_webhook(
             order_updated=False,
             risk_status="ignored",
             message="Bỏ qua giao dịch có số tiền không dương.",
+        )
+
+    if not _is_shop_account(payload.accountNumber, payload.subAccount):
+        return PaymentWebhookResponse(
+            ok=True,
+            ignored=True,
+            duplicate=False,
+            tx_ref=str(payload.id or payload.referenceCode or ""),
+            order_code=None,
+            order_updated=False,
+            risk_status="ignored",
+            message="Bỏ qua giao dịch vào tài khoản ngân hàng khác tài khoản nhận tiền của shop.",
         )
 
     if payload.id is not None and str(payload.id).strip():

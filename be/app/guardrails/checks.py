@@ -13,11 +13,26 @@ ORDER_CLAIM_RE = re.compile(r"đã\s+(?:tạo|lên|chốt)\s+đơn", re.IGNORECA
 TICKET_CLAIM_RE = re.compile(r"đã\s+(?:tạo|mở|ghi\s+nhận)\s+phiếu", re.IGNORECASE)
 PAYMENT_CLAIM_RE = re.compile(
     r"(?:đã\s+nhận\s+được|đã\s+xác\s+nhận)\s+thanh\s+toán|thanh\s+toán\s+thành\s+công"
-    # Paraphrases such as "đã nhận được tiền", "đã nhận đủ 2.000đ", "tiền đã về".
-    r"|đã\s+nhận\s+(?:được\s+|đủ\s+)+(?:tiền|chuyển\s+khoản|khoản|thanh\s+toán|\d)"
+    # Paraphrases: "đã nhận được tiền", "đã nhận đủ 2.000đ", "tiền đã về". A bare number only
+    # counts with a currency unit ("đã nhận được 2 yêu cầu/đơn" is not a payment claim).
+    r"|đã\s+nhận\s+(?:được\s+|đủ\s+)+(?:tiền|chuyển\s+khoản|khoản|thanh\s+toán"
+    r"|\d[\d.,]*\s*(?:đ|₫|vnđ|vnd|k|nghìn|ngàn|triệu)(?![A-Za-zÀ-ỹ0-9_]))"
     r"|tiền\s+đã\s+về",
     re.IGNORECASE,
 )
+# Negated / conditional wording right before a claim ("chưa thấy tiền đã về",
+# "Khi tiền đã về", "Nếu shop đã nhận được tiền") describes a state, not a confirmation.
+_CLAIM_QUALIFIER_RE = re.compile(r"\b(?:chưa|khi|nếu|lúc|hễ)\b", re.IGNORECASE)
+_CLAIM_QUALIFIER_WINDOW_WORDS = 3
+
+
+def _has_payment_claim(reply: str) -> bool:
+    for m in PAYMENT_CLAIM_RE.finditer(reply):
+        clause = re.split(r"[.,;:!?\n]", reply[: m.start()])[-1]
+        preceding = " ".join(clause.split()[-_CLAIM_QUALIFIER_WINDOW_WORDS:])
+        if not _CLAIM_QUALIFIER_RE.search(preceding):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -144,7 +159,7 @@ def check_action_claims(
             ),
         )
 
-    if PAYMENT_CLAIM_RE.search(reply):
+    if _has_payment_claim(reply):
         paid_codes: set[str] = set(verified_paid_orders or set())
         current_receipt_valid = False
         for r in ok_records:

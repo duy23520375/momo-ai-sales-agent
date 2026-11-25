@@ -195,6 +195,9 @@ def test_paraphrased_payment_claims_blocked_for_unpaid_order():
         "Dạ shop đã nhận đủ tiền rồi ạ, đơn đang chuẩn bị giao.",
         "Tiền đã về tài khoản shop rồi anh nhé.",
         "Shop đã nhận được chuyển khoản của anh rồi ạ.",
+        "Dạ shop đã nhận đủ 2.000đ cho đơn DH-0013 rồi ạ.",
+        "Shop đã nhận được 2.000₫ rồi anh nhé.",
+        "Dạ khi em kiểm tra thì shop đã nhận được tiền rồi ạ.",
     ):
         violations = run_guardrails(
             reply,
@@ -222,6 +225,14 @@ def test_pending_payment_wording_is_not_a_claim():
         "Shop chưa nhận được tiền cho đơn DH-0013 ạ.",
         "Ngay khi nhận được tiền, đơn sẽ được đóng gói ạ.",
         "Em đã nhận được yêu cầu của anh rồi ạ.",
+        # PR #32 review #1: false positives on everyday replies.
+        "Em đã nhận được 1 ảnh biên lai của anh, em đang kiểm tra giúp anh ngay ạ.",
+        "Em đã nhận được 2 yêu cầu của anh ạ.",
+        "Em đã nhận được 2 đơn của anh ạ.",
+        "Khi tiền đã về tài khoản shop, hệ thống sẽ tự động xác nhận đơn DH-0013 ạ.",
+        "Hiện tại hệ thống chưa thấy tiền đã về cho đơn DH-0013 anh nhé.",
+        "Nếu shop đã nhận được tiền, em sẽ báo anh ngay ạ.",
+        "Sau khi shop đã nhận đủ tiền, đơn sẽ được đóng gói ạ.",
     ):
         violations = run_guardrails(
             reply,

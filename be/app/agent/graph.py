@@ -28,6 +28,7 @@ from app.services.upload_store import load_image_data_url
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS_PER_TURN = 6
+_LIVE_ORDER_CACHE_MAX = 64
 _GUARDRAIL_FALLBACK_TEXT = (
     "Dạ em xin phép kiểm tra lại thông tin chính xác rồi phản hồi anh/chị ngay ạ."
 )
@@ -586,7 +587,10 @@ def build_graph(
             return {}
         cache_key = (state["turn_id"], tuple(sorted(codes)))
         if cache_key not in cached_live_orders:
-            cached_live_orders.clear()
+            # The compiled graph is a process-wide singleton shared by all chat sessions:
+            # evict only the oldest entry so parallel sessions do not wipe each other's cache.
+            if len(cached_live_orders) >= _LIVE_ORDER_CACHE_MAX:
+                cached_live_orders.pop(next(iter(cached_live_orders)))
             cached_live_orders[cache_key] = await order_status_fetcher(codes)
         return cached_live_orders[cache_key]
 

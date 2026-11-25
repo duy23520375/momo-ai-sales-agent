@@ -566,3 +566,93 @@ def test_live_paid_context_tells_agent_not_to_request_receipt():
     # The live status block must be an explicit exception to the anti-fabrication rule.
     assert "TRẠNG THÁI ĐƠN HÀNG THỜI GIAN THỰC" in prompt
     assert "ngoại lệ" in prompt.lower()
+
+
+@pytest.mark.asyncio
+async def test_reconcile_serializes_per_order_with_advisory_lock_before_ticket_lock():
+    """PR #32 review #2: two concurrent webhooks for an order with no approval ticket yet both
+    read an empty ticket list under READ COMMITTED. A per-order transaction advisory lock taken
+    BEFORE `SELECT tickets FOR UPDATE` makes the second webhook read tickets after the first
+    commits, while keeping the Ticket -> Order lock order shared with approvals.py.
+    """
+    order = SimpleNamespace(
+        order_code="DH-0031",
+        payment_status="pending",
+        order_status="created",
+        payment_method="vietqr",
+        total=500_000,
+    )
+    session = _FakeWebhookSession(orders=[order])
+    await reconcile_incoming_transfer_in_session(
+        session, tx_ref="SEPAY-3101", transfer_amount=100_000, content="DH0031"
+    )
+    sqls = session.compiled_sql
+    lock_idx = next(i for i, s in enumerate(sqls) if "pg_advisory_xact_lock" in s)
+    ticket_idx = next(i for i, s in enumerate(sqls) if "FROM tickets" in s)
+    order_idx = next(i for i, s in enumerate(sqls) if "FROM orders" in s)
+    assert lock_idx < ticket_idx < order_idx
+    assert "order_payment:DH-0031" in sqls[lock_idx]
+
+
+@pytest.mark.asyncio
+async def test_reconcile_unmatched_transfer_takes_no_advisory_lock():
+    session = _FakeWebhookSession()
+    res = await reconcile_incoming_transfer_in_session(
+        session, tx_ref="SEPAY-3102", transfer_amount=100_000, content="chuyen tien an trua"
+    )
+    assert res["risk_status"] == "unmatched"
+    assert not any("pg_advisory_xact_lock" in s for s in session.compiled_sql)
+
+
+@pytest.mark.asyncio
+async def test_sepay_webhook_ignores_transfer_into_other_bank_account(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """PR #32 review #3: a SePay account may link several bank accounts; a transfer into a
+    different account carrying 'DHxxxx' must not mark the TechDesk order paid.
+    """
+    from app.config import settings
+
+    order_row = SimpleNamespace(
+        order_code="DH-0026",
+        order_status="created",
+        payment_status="pending",
+        payment_method="vietqr",
+        total=2_000,
+    )
+    fake_session = _FakeWebhookSession(orders=[order_row])
+    monkeypatch.setattr("app.services.payment_webhook_core.SessionLocal", lambda: fake_session)
+    monkeypatch.setattr(settings, "payment_webhook_api_key", "k")
+    monkeypatch.setattr(settings, "shop_account_no", "0123456789")
+    headers = {"Authorization": "Apikey k"}
+    base = {"transferType": "in", "transferAmount": 2_000, "content": "DH0026"}
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_other = await client.post(
+            "/api/webhooks/sepay",
+            headers=headers,
+            json={**base, "id": 7001, "accountNumber": "9999999999"},
+        )
+        assert r_other.status_code == 200
+        assert r_other.json()["ignored"] is True
+        assert order_row.payment_status == "pending"
+        assert fake_session.receipts_by_tx == {}
+
+        r_shop = await client.post(
+            "/api/webhooks/sepay",
+            headers=headers,
+            json={**base, "id": 7002, "accountNumber": " 0123 456 789 "},
+        )
+        assert r_shop.json()["payment_status"] == "paid"
+
+    # Unconfigured demo account number (default 0000000000) keeps accepting any account.
+    order_row.payment_status = "pending"
+    monkeypatch.setattr(settings, "shop_account_no", "0000000000")
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_demo = await client.post(
+            "/api/webhooks/sepay",
+            headers=headers,
+            json={**base, "id": 7003, "accountNumber": "9999999999"},
+        )
+        assert r_demo.json()["payment_status"] == "paid"

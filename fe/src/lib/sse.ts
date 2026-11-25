@@ -18,11 +18,16 @@ function getApiBaseUrl(): string {
 }
 
 // ngrok free tunnels answer browser requests with an HTML warning page unless this header is
-// present; other hosts ignore it, so it is always sent when calling the Backend API.
+// present. Only send it to ngrok hosts: on localhost/production the extra custom header would
+// force a CORS preflight on every polling GET.
 function apiFetch(path: string, init: RequestInit): Promise<Response> {
+  const base = getApiBaseUrl();
+  if (!/^https:\/\/[^/]*\.ngrok(?:-free)?\.(?:app|dev|io)(?:[:/]|$)/.test(base)) {
+    return fetch(`${base}${path}`, init);
+  }
   const headers = new Headers(init.headers);
   headers.set("ngrok-skip-browser-warning", "1");
-  return fetch(`${getApiBaseUrl()}${path}`, { ...init, headers });
+  return fetch(`${base}${path}`, { ...init, headers });
 }
 
 const DEFAULT_UPLOAD_TIMEOUT_MS = 30_000;
