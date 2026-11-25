@@ -56,6 +56,28 @@ def _serialize_approval(ticket: Ticket) -> ApprovalItemOut:
     )
 
 
+async def _open_candidate_transfer_codes(session: Any, payload: dict[str, Any]) -> list[str]:
+    codes = {
+        str(c["approval_code"])
+        for c in payload.get("candidate_transfers") or []
+        if isinstance(c, dict) and c.get("approval_code")
+    }
+    if not codes:
+        return []
+    rows = (
+        await session.execute(
+            select(Ticket).where(
+                Ticket.kind == "approval",
+                Ticket.code.in_(sorted(codes)),
+                Ticket.status.in_(AWAITING_APPROVAL_STATUSES),
+            )
+        )
+    ).scalars().all()
+    return sorted(
+        str(t.code) for t in rows if t.code in codes and t.status in AWAITING_APPROVAL_STATUSES
+    )
+
+
 async def _drop_stale_candidates(session: Any, items: list[ApprovalItemOut]) -> None:
     """Candidate lists are snapshots taken when a ticket was written. At read time keep only
     transfers whose unmatched ticket is still awaiting a decision and orders still waiting for
@@ -364,6 +386,35 @@ async def _decide_approval(
             # An unmatched bank transfer is settled against the order the owner picks; every
             # guard runs before anything is mutated, so a refused assignment changes nothing.
             is_unmatched_transfer = bool(payload.get(UNMATCHED_TRANSFER_KEY))
+            if not is_unmatched_transfer and req is not None and req.assign_order_code:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "assign_order_code chỉ dùng khi duyệt phiếu giao dịch chưa khớp "
+                        f"(có trường transfer); {norm_code} không phải loại này."
+                    ),
+                )
+            if (
+                decision == "approved"
+                and approval_kind == "receipt_review"
+                and ticket.order_code
+                and is_open_customer_claim(ticket)
+            ):
+                # Approving a customer's "I already paid" claim directly would mark the order
+                # paid while a matching bank transfer stays unlinked (and may get refunded).
+                open_transfers = await _open_candidate_transfer_codes(session, payload)
+                if open_transfers:
+                    codes_text = ", ".join(open_transfers)
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Đơn {ticket.order_code} còn khoản tiền chưa khớp đang chờ "
+                            f"({codes_text}). Hãy duyệt phiếu đó kèm "
+                            f'{{"assign_order_code": "{ticket.order_code}"}} để gắn tiền vào đơn; '
+                            "nếu khoản đó không phải của đơn này, xử lý (từ chối/hoàn tiền) "
+                            "phiếu đó trước."
+                        ),
+                    )
             order_updated = False
             if is_unmatched_transfer and decision == "approved":
                 await _settle_unmatched_transfer(

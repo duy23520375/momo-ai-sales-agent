@@ -349,6 +349,8 @@ Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `F
 - `409` nếu đơn đã `paid` (tiền chuyển dư → hãy từ chối và hoàn tiền), đơn `cancelled`/`refund_approved`, hoặc **số tiền giao dịch lệch tổng đơn** (chống gán nhầm đơn).
 - Thành công: đơn → `payment_status = "paid"` (`created` → `confirmed`), `payment_receipts` của giao dịch chuyển sang `order_code` mới với `risk_status = "valid"`, phiếu nhận `order_code`. Các phiếu `receipt_review` đang chờ của đơn đó (khách báo đã chuyển) được tự động đóng; riêng đơn đang `review_required` do khoản chuyển lệch trước đó thì giữ phiếu cũ mở để hoàn khoản đó.
 - **Từ chối** phiếu giao dịch chưa khớp (đã hoàn tiền cho khách) chỉ đóng phiếu, không đụng đơn nào (`assign_order_code` bị bỏ qua).
+- Gửi `assign_order_code` khi duyệt một phiếu **không phải** giao dịch chưa khớp → `400` (không âm thầm bỏ qua).
+- **Duyệt phiếu "khách báo đã chuyển"** (`receipt_review` gắn đơn) trong khi `candidate_transfers` của nó còn giao dịch chưa khớp **đang chờ** → `409`, chỉ dẫn duyệt phiếu giao dịch đó kèm `assign_order_code` để tiền luôn được gắn vào đơn. Nếu giao dịch đó không phải của đơn này, chủ shop xử lý (từ chối/hoàn tiền) phiếu giao dịch trước rồi mới duyệt phiếu khách.
 
 Phiếu `receipt_review` do Agent tạo khi khách báo đã chuyển mà đơn chưa ghi nhận sẽ kèm `candidate_transfers` = các giao dịch chưa khớp **cùng số tiền** để chủ shop đối chiếu (chỉ trả qua API này, không đưa vào lời thoại hay artifact của khách).
 

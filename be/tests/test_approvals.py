@@ -1115,3 +1115,55 @@ async def test_approvals_list_drops_stale_candidates(monkeypatch: pytest.MonkeyP
     assert [c["order_code"] for c in items["AP-0200"]["candidate_orders"]] == ["DH-0201"]
     # Claim filed after the snapshot is reflected live.
     assert items["AP-0200"]["candidate_orders"][0]["claim_code"] == "AP-0210"
+
+
+@pytest.mark.asyncio
+async def test_approving_claim_with_open_candidate_transfer_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Real test 2026-11-25: owner approved the customer's claim (AP-0111) instead of the
+    unmatched transfer (AP-0110). The order became paid while the money stayed unlinked.
+    While a candidate transfer is still open, the claim must be settled through it."""
+    unmatched = _make_unmatched_ticket(300, "AP-0300", 2_000, "SEPAY-300")
+    claim = _make_approval_ticket(301, "AP-0301", "receipt_review", "DH-0135")
+    claim.payload["candidate_transfers"] = [
+        {"approval_code": "AP-0300", "tx_ref": "SEPAY-300", "amount": 2_000, "received_at": None}
+    ]
+    order = _pending_order("DH-0135", 2_000, id=135)
+    session = _FakeApprovalSession(tickets=[unmatched, claim], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post("/api/approvals/AP-0301/approve", json={})
+        assert r.status_code == 409
+        assert "AP-0300" in r.json()["detail"]
+        assert claim.status == "pending"
+        assert order.payment_status == "pending"
+
+        # Owner decides the transfer is someone else's and refunds it -> claim can be approved.
+        r_rej = await client.post("/api/approvals/AP-0300/reject", json={})
+        assert r_rej.status_code == 200
+        r_ok = await client.post("/api/approvals/AP-0301/approve", json={})
+        assert r_ok.status_code == 200
+        assert order.payment_status == "paid"
+
+
+@pytest.mark.asyncio
+async def test_assign_order_code_only_for_unmatched_transfer_tickets(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    claim = _make_approval_ticket(310, "AP-0310", "receipt_review", "DH-0135")
+    order = _pending_order("DH-0135", 2_000, id=135)
+    session = _FakeApprovalSession(tickets=[claim], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/approvals/AP-0310/approve", json={"assign_order_code": "DH-0135"}
+        )
+    assert r.status_code == 400
+    assert "assign_order_code" in r.json()["detail"]
+    assert claim.status == "pending"
+    assert order.payment_status == "pending"
