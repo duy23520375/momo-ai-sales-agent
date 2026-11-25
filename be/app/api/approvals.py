@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, or_, select
 
 from app.db import SessionLocal
-from app.models import Order, Ticket
+from app.models import Order, Product, Ticket
 from app.schemas import (
     ApprovalDecisionRequest,
     ApprovalDecisionResponse,
@@ -175,7 +175,12 @@ async def _decide_approval(
                         .with_for_update()
                     )
                 ).scalars().first()
-                if order is not None and order.payment_status == "pending":
+                if (
+                    order is not None
+                    and order.payment_status == "pending"
+                    and str(getattr(order, "order_status", "") or "")
+                    not in {"refund_approved", "cancelled"}
+                ):
                     new_discount, new_total = compute_discounted_order_totals(
                         order.subtotal, effective_discount_pct
                     )
@@ -193,9 +198,68 @@ async def _decide_approval(
                         )
                     ).scalars().first()
                     if order is not None:
-                        for field, value in order_updates.items():
-                            setattr(order, field, value)
-                        order_updated = True
+                        previous_order_status = str(getattr(order, "order_status", "") or "")
+                        is_terminal_refunded = previous_order_status in {
+                            "refund_approved",
+                            "cancelled",
+                        }
+                        if approval_kind == "receipt_review" and is_terminal_refunded:
+                            order_updated = False
+                        else:
+                            if (
+                                approval_kind == "refund_exception"
+                                and decision == "approved"
+                                and not is_terminal_refunded
+                            ):
+                                prior_approved_refund = (
+                                    await session.execute(
+                                        select(Ticket.id)
+                                        .where(
+                                            Ticket.kind == "approval",
+                                            Ticket.order_code == ticket.order_code,
+                                            Ticket.status == "approved",
+                                            Ticket.id != ticket.id,
+                                            Ticket.payload["approval_kind"].astext
+                                            == "refund_exception",
+                                        )
+                                        .limit(1)
+                                    )
+                                ).scalars().first()
+                                if prior_approved_refund is None:
+                                    restore_qty_by_sku: dict[str, int] = {}
+                                    for raw_item in list(getattr(order, "items", None) or []):
+                                        if not isinstance(raw_item, dict):
+                                            continue
+                                        sku = str(raw_item.get("sku", "")).strip().upper()
+                                        raw_qty = raw_item.get("qty", 0)
+                                        if (
+                                            sku
+                                            and not isinstance(raw_qty, bool)
+                                            and isinstance(raw_qty, int)
+                                            and raw_qty > 0
+                                        ):
+                                            restore_qty_by_sku[sku] = (
+                                                restore_qty_by_sku.get(sku, 0) + raw_qty
+                                            )
+                                    if restore_qty_by_sku:
+                                        sorted_skus = sorted(restore_qty_by_sku)
+                                        locked_products = list(
+                                            (
+                                                await session.execute(
+                                                    select(Product)
+                                                    .where(Product.sku.in_(sorted_skus))
+                                                    .order_by(Product.sku)
+                                                    .with_for_update()
+                                                )
+                                            )
+                                            .scalars()
+                                            .all()
+                                        )
+                                        for prod in locked_products:
+                                            prod.stock += restore_qty_by_sku.get(prod.sku, 0)
+                            for field, value in order_updates.items():
+                                setattr(order, field, value)
+                            order_updated = True
 
             await session.flush()
             approval_out = _serialize_approval(ticket)

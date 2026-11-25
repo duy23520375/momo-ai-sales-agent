@@ -1,3 +1,5 @@
+import re
+import unicodedata
 from collections.abc import Iterable
 from typing import Any
 from uuid import uuid4
@@ -86,6 +88,172 @@ def aggregate_order_items(items: Iterable[dict[str, Any]]) -> list[dict[str, Any
 
 def format_order_code(order_id: int) -> str:
     return f"DH-{int(order_id):04d}"
+
+
+_CONFIRM_EMOJIS = ("👍", "👌", "✅")
+_DISALLOWED_CHAR_RE = re.compile(r"[^\w\s,.\n!;:/'’\-]", re.UNICODE)
+
+# Accented Vietnamese grammar (used whenever message contains any Vietnamese diacritic).
+# Preserves exact tone marks so 'dừng' != 'đúng', 'à'/'á' != 'ạ', 'đã' != 'dạ',
+# 'ủa' != 'ừa', 'bàn' != 'bạn', 'đỏ' != 'đó', 'vàng' != 'vâng'.
+_VN_PREFIX = (
+    r"(?:(?:dạ|vâng|à\s+vâng|ừ|ừa|ờ|ok|oke|okê|okay|oki|okie|okela|okk|sure|"
+    r"mình|anh|chị|em|tôi|bên\s+mình)\s+){0,2}"
+)
+_VN_SUFFIX = (
+    r"(?:\s+(?:đơn(?:\s+hàng)?|hàng|luôn|ngay|đi|nhé|nha|ạ|ơi|em|e|anh|chị|shop|bạn|"
+    r"giúp|hộ|cho|mình|tôi|rồi|r|đó|này|nhanh|please|now)){0,5}"
+)
+_VN_STRONG_CLAUSE_RE = re.compile(
+    r"^(?:thôi\s+)?"
+    + _VN_PREFIX
+    + r"(?:"
+    r"chốt(?:\s+đơn(?:\s+hàng)?)?"
+    r"|xác\s+nhận(?:\s+(?:đặt\s+đơn|chốt\s+đơn|đặt\s+hàng|đơn(?:\s+hàng)?))?"
+    r"|đồng\s+ý(?:\s+(?:đặt\s+đơn|chốt\s+đơn|đặt\s+hàng|mua))?"
+    r"|đặt(?:\s+(?:đơn(?:\s+hàng)?|hàng|luôn|đi|ngay|giúp|hộ|cho))"
+    r"|lên\s+đơn(?:\s+hàng)?"
+    r"|tạo\s+đơn(?:\s+hàng)?"
+    r"|làm\s+đơn(?:\s+hàng)?"
+    r"|mua(?:\s+(?:luôn|ngay|đi))?"
+    r"|lấy(?:\s+(?:luôn|ngay|đi))"
+    r"|(?:gửi|xuất)\s+(?:mã\s+)?(?:qr|vietqr)"
+    r"|tiến\s+hành"
+    r"|triển"
+    r"|confirm(?:ed)?"
+    r"|go\s+ahead"
+    r"|proceed"
+    r")"
+    + _VN_SUFFIX
+    + r"$"
+)
+_VN_AFFIRMATIVE_CLAUSE_RE = re.compile(
+    r"^(?:"
+    r"(?:(?:dạ|vâng|ừ|ừa|ok|oke|okê|okay|oki|okie|okela|okk)\s+)?"
+    r"(?:dạ|vâng|ừ|ừa|uk|uh|uhm|ok(?:\s+(?:ok|rồi|r))?|oke|okê|okay|oki|okie|okela|okk|sure|"
+    r"yes|yep|yeah|đúng(?:\s+(?:rồi|r))?|chuẩn(?:\s+(?:rồi|r))?|"
+    r"được(?:\s+(?:rồi|r))?|đc(?:\s+(?:rồi|r))?|duyệt(?:\s+luôn)?)"
+    r"(?:\s+(?:em|e|anh|chị|shop|bạn|nhé|nha|ạ|ơi|đi|luôn|nhanh|rồi|r|đó|please)){0,3}"
+    r")$"
+)
+_VN_SECONDARY_CLAUSE_RE = re.compile(
+    r"^(?:(?:mình|anh|chị|em|tôi)\s+)?"
+    r"(?:chuyển\s+khoản|quét\s+(?:mã\s+)?qr|vietqr|"
+    r"cảm\s+ơn(?:\s+(?:em|shop|anh|chị|bạn|nhiều|ạ|nhé|nha)){0,2}|"
+    r"thanks?(?:\s+you)?|tks)"
+    r"(?:\s+(?:nhé|nha|ạ|em|shop)){0,2}$"
+)
+
+# Unaccented ASCII-only grammar (used ONLY when entire message has zero diacritics).
+# Intentionally excludes ambiguous folded tokens: dung, ua, da, do, ban, vang, a, thoi.
+_ASCII_PREFIX = (
+    r"(?:(?:ok|oke|okay|oki|okie|okela|okk|sure|minh|anh|chi|em|toi|ben\s+minh)\s+){0,2}"
+)
+_ASCII_SUFFIX = (
+    r"(?:\s+(?:don(?:\s+hang)?|hang|luon|ngay|di|nhe|nha|oi|em|e|anh|chi|shop|"
+    r"giup|ho|cho|minh|toi|roi|nay|nhanh|please|now)){0,5}"
+)
+_ASCII_STRONG_CLAUSE_RE = re.compile(
+    r"^"
+    + _ASCII_PREFIX
+    + r"(?:"
+    r"chot(?:\s+don(?:\s+hang)?)?"
+    r"|xac\s+nhan(?:\s+(?:dat\s+don|chot\s+don|dat\s+hang|don(?:\s+hang)?))?"
+    r"|dong\s+y(?:\s+(?:dat\s+don|chot\s+don|dat\s+hang|mua))?"
+    r"|dat(?:\s+(?:don(?:\s+hang)?|hang|luon|di|ngay|giup|ho|cho))"
+    r"|len\s+don(?:\s+hang)?"
+    r"|tao\s+don(?:\s+hang)?"
+    r"|lam\s+don(?:\s+hang)?"
+    r"|mua(?:\s+(?:luon|ngay|di))?"
+    r"|lay(?:\s+(?:luon|ngay|di))"
+    r"|(?:gui|xuat)\s+(?:ma\s+)?(?:qr|vietqr)"
+    r"|tien\s+hanh"
+    r"|trien"
+    r"|confirm(?:ed)?"
+    r"|go\s+ahead"
+    r"|proceed"
+    r")"
+    + _ASCII_SUFFIX
+    + r"$"
+)
+_ASCII_AFFIRMATIVE_CLAUSE_RE = re.compile(
+    r"^(?:"
+    r"(?:(?:ok|oke|okay|oki|okie|okela|okk)\s+)?"
+    r"(?:uk|uh|uhm|ok(?:\s+(?:ok|roi|r))?|oke|okay|oki|okie|okela|okk|sure|"
+    r"yes|yep|yeah|dung\s+(?:roi|r)|chuan(?:\s+(?:roi|r))?|"
+    r"duoc(?:\s+(?:roi|r))?|dc(?:\s+(?:roi|r))?|duyet(?:\s+luon)?)"
+    r"(?:\s+(?:em|e|anh|chi|shop|nhe|nha|oi|di|luon|nhanh|roi|r|please)){0,3}"
+    r")$"
+)
+_ASCII_SECONDARY_CLAUSE_RE = re.compile(
+    r"^(?:(?:minh|anh|chi|em|toi)\s+)?"
+    r"(?:chuyen\s+khoan|quet\s+(?:ma\s+)?qr|vietqr|"
+    r"cam\s+on(?:\s+(?:em|shop|anh|chi|nhieu|nhe|nha)){0,2}|"
+    r"thanks?(?:\s+you)?|tks)"
+    r"(?:\s+(?:nhe|nha|em|shop)){0,2}$"
+)
+
+
+def is_explicit_user_confirmation(text: str) -> bool:
+    """Strict whole-message whitelist verifying the customer unambiguously confirmed the order.
+
+    Normalizes NFKC (handles NFD Vietnamese & full-width ASCII) and matches accented
+    Vietnamese directly without stripping diacritics so tone collisions ('dừng' vs 'đúng',
+    'à'/'á' vs 'ạ', 'đã' vs 'dạ', 'ủa' vs 'ừa', 'bàn' vs 'bạn', 'đỏ' vs 'đó', 'vàng' vs 'vâng')
+    cannot slip through. Rejects non-confirmation emojis (e.g. '😡👍', '❌👍').
+    """
+    raw = unicodedata.normalize("NFKC", (text or "").strip())
+    if not raw or "?" in raw or "？" in raw:
+        return False
+
+    has_confirm_emoji = any(emoji in raw for emoji in _CONFIRM_EMOJIS)
+    stripped_emoji = raw
+    for emoji in _CONFIRM_EMOJIS:
+        stripped_emoji = stripped_emoji.replace(emoji, " ")
+
+    # Reject any non-confirm emoji or unexpected symbol (e.g. 😡, 🤔, ❌, 👎).
+    if _DISALLOWED_CHAR_RE.search(stripped_emoji):
+        return False
+
+    lowered = stripped_emoji.lower()
+    # Collapse 3+ repeated consecutive letters (e.g. 'chốtttt' -> 'chốt', 'okkkk' -> 'ok').
+    normalized = re.sub(r"([a-zà-ỹđ])\1{2,}", r"\1", lowered)
+    has_diacritics = any(ord(ch) > 127 for ch in normalized)
+
+    raw_clauses = re.split(r"[,.\n!;:/\-]+", normalized)
+    clauses = [" ".join(re.sub(r"['’]", " ", c).split()) for c in raw_clauses]
+    clauses = [c for c in clauses if c]
+
+    if not clauses:
+        return has_confirm_emoji
+    if len(clauses) > 3:
+        return False
+
+    strong_re = _VN_STRONG_CLAUSE_RE if has_diacritics else _ASCII_STRONG_CLAUSE_RE
+    affirm_re = _VN_AFFIRMATIVE_CLAUSE_RE if has_diacritics else _ASCII_AFFIRMATIVE_CLAUSE_RE
+    secondary_re = _VN_SECONDARY_CLAUSE_RE if has_diacritics else _ASCII_SECONDARY_CLAUSE_RE
+
+    has_strong = False
+    has_affirmative = False
+    has_secondary = False
+    for clause in clauses:
+        if strong_re.match(clause):
+            has_strong = True
+            continue
+        if affirm_re.match(clause):
+            has_affirmative = True
+            continue
+        if secondary_re.match(clause):
+            has_secondary = True
+            continue
+        return False
+
+    # Secondary clauses (e.g. "cảm ơn shop", "mình chuyển khoản") require a strong
+    # confirmation verb (so "Ok cảm ơn shop" stays False while "Chốt, mình chuyển khoản" passes).
+    if has_secondary and not has_strong:
+        return False
+
+    return has_strong or has_affirmative or has_confirm_emoji
 
 
 async def _find_related_products(
@@ -338,8 +506,11 @@ async def create_order_in_session(
                 )
 
             # Atomic stock deduction on locked rows.
+            remaining_stock: dict[str, int] = {}
             for line in quote["lines"]:
-                products_by_sku[line["sku"]].stock -= int(line["qty"])
+                sku = line["sku"]
+                products_by_sku[sku].stock -= int(line["qty"])
+                remaining_stock[sku] = int(products_by_sku[sku].stock)
 
             # Atomic PostgreSQL upsert for Customer (prevents UniqueViolationError under race).
             # Sets customer_type="b2b" on wholesale orders and replaces default "Khách hàng" name.
@@ -445,6 +616,7 @@ async def create_order_in_session(
         "installment": quote["installment"],
         "payment_status": "pending",
         "order_status": "created",
+        "remaining_stock": remaining_stock,
         "vietqr_url": vietqr_url,
         "related": related_accessories,
     }

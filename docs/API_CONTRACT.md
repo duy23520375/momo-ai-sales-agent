@@ -268,7 +268,7 @@ Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `
 
 Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `FOR UPDATE`; trả `404` nếu không tồn tại, `409` nếu đã xử lý trước đó):
 - Khi duyệt `b2b_discount` gắn với đơn hàng đang ở trạng thái `payment_status = "pending"`, hệ thống tự tính lại `orders.discount` và `orders.total` theo % được duyệt (`Decimal` + `ROUND_HALF_UP`, `order_updated = true`); không sửa đơn đã `paid` (`order_updated = false`).
-- Khi duyệt/từ chối `receipt_review` hoặc duyệt `refund_exception` có `order_code`, hệ thống cập nhật trạng thái đơn tương ứng (`order_updated = true`).
+- Khi duyệt/từ chối `receipt_review` hoặc duyệt `refund_exception` có `order_code`, hệ thống cập nhật trạng thái đơn tương ứng (`order_updated = true`); riêng duyệt `refund_exception` lần đầu trên đơn chưa hủy/hoàn sẽ khóa dòng `Product` (`FOR UPDATE` theo thứ tự SKU) và cộng hoàn tồn kho nguyên tử trong cùng transaction.
 
 **Request body (optional):**
 ```json
