@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from functools import lru_cache
 from typing import Any
@@ -8,7 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from app.agent.llm import _extract_text, get_llm
+from app.agent.llm import MockLLM, _extract_text, get_llm, get_vision_llm, has_image_content
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
 from app.agent.tools import ALL_TOOLS, TOOLS_BY_NAME
@@ -19,6 +20,9 @@ from app.services.order_core import (
     aggregate_order_items,
     normalize_payment_method,
 )
+from app.services.upload_store import load_image_data_url
+
+logger = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS_PER_TURN = 6
 _GUARDRAIL_FALLBACK_TEXT = (
@@ -181,13 +185,79 @@ def _has_confirmed_prior_quote(
     return True
 
 
+def _has_inline_image_block(content: Any) -> bool:
+    if not isinstance(content, list):
+        return False
+    return any(
+        isinstance(item, dict) and item.get("type") in {"image_url", "image", "media"}
+        for item in content
+    )
+
+
+def _prepare_prompt_messages(messages: list[Any]) -> tuple[list[Any], bool]:
+    """Hydrate ảnh base64 cho lượt hiện tại và bỏ base64 ở các lượt cũ."""
+    last_real_human_idx = -1
+    for idx in range(len(messages) - 1, -1, -1):
+        if _is_real_human_message(messages[idx]):
+            last_real_human_idx = idx
+            break
+
+    prepared: list[Any] = []
+    use_vision = False
+
+    for idx, msg in enumerate(messages):
+        if isinstance(msg, HumanMessage) and idx != last_real_human_idx:
+            if _has_inline_image_block(msg.content):
+                prepared.append(HumanMessage(content=_extract_text(msg.content)))
+            else:
+                prepared.append(msg)
+            continue
+
+        if idx == last_real_human_idx and isinstance(msg, HumanMessage):
+            if _has_inline_image_block(msg.content):
+                use_vision = True
+                prepared.append(msg)
+                continue
+
+            extra = getattr(msg, "additional_kwargs", None) or {}
+            raw_ref = str(extra.get("image_ref") or "").strip()
+            if raw_ref:
+                loaded = load_image_data_url(raw_ref)
+                if loaded is not None:
+                    _, data_url = loaded
+                    use_vision = True
+                    prepared.append(
+                        HumanMessage(
+                            content=[
+                                {"type": "text", "text": _extract_text(msg.content)},
+                                {"type": "image_url", "image_url": {"url": data_url}},
+                            ],
+                            additional_kwargs=dict(extra),
+                        )
+                    )
+                    continue
+            if has_image_content(msg):
+                use_vision = True
+
+        prepared.append(msg)
+
+    return prepared, use_vision
+
+
 def build_graph(
     llm: Any | None = None,
     tools_by_name: dict[str, Any] | None = None,
     checkpointer: Any | None = None,
+    vision_llm: Any | None = None,
+    fallback_vision_to_mock: bool = False,
 ) -> Any:
     active_tools = tools_by_name if tools_by_name is not None else TOOLS_BY_NAME
     active_llm = llm if llm is not None else get_llm(list(active_tools.values()))
+    active_vision_llm = (
+        vision_llm
+        if vision_llm is not None
+        else (llm if llm is not None else get_vision_llm(list(active_tools.values())))
+    )
     active_checkpointer = checkpointer if checkpointer is not None else MemorySaver()
 
     async def agent_node(state: AgentState) -> dict[str, Any]:
@@ -195,7 +265,8 @@ def build_graph(
         turn_tool_count = sum(
             1 for rec in state.get("tool_records", []) if rec.get("turn_id") == turn_id
         )
-        prompt_messages = [SystemMessage(content=build_system_prompt()), *state["messages"]]
+        prepared_history, use_vision = _prepare_prompt_messages(state["messages"])
+        prompt_messages = [SystemMessage(content=build_system_prompt()), *prepared_history]
         if turn_tool_count >= MAX_TOOL_CALLS_PER_TURN:
             prompt_messages.append(
                 HumanMessage(
@@ -205,7 +276,18 @@ def build_graph(
                     )
                 )
             )
-        response = await active_llm.ainvoke(prompt_messages)
+        selected_llm = active_vision_llm if use_vision else active_llm
+        try:
+            response = await selected_llm.ainvoke(prompt_messages)
+        except Exception:
+            if use_vision and fallback_vision_to_mock:
+                logger.warning(
+                    "Vision model invocation failed; falling back to MockLLM.",
+                    exc_info=True,
+                )
+                response = await MockLLM().ainvoke(prompt_messages)
+            else:
+                raise
         if turn_tool_count >= MAX_TOOL_CALLS_PER_TURN and getattr(response, "tool_calls", None):
             response = AIMessage(content=_extract_text(response.content) or "Dạ em đã ghi nhận.")
         return {"messages": [response]}
@@ -299,6 +381,7 @@ def build_graph(
                 "search_products",
                 "calculate_quote",
                 "create_order_with_qr",
+                "verify_payment_receipt",
                 "verify_and_lookup_order",
                 "upsert_support_ticket",
                 "request_owner_approval",
@@ -389,4 +472,6 @@ def get_graph() -> Any:
         llm=get_llm(ALL_TOOLS),
         tools_by_name=TOOLS_BY_NAME,
         checkpointer=get_checkpointer(),
+        vision_llm=get_vision_llm(ALL_TOOLS),
+        fallback_vision_to_mock=True,
     )

@@ -60,10 +60,20 @@ export interface GuardrailResult {
   retried: boolean;
 }
 
+export interface UploadImageResponse {
+  ok: boolean;
+  image_ref: string;
+  mime_type: string;
+  size_bytes: number;
+  url: string;
+}
+
 export interface ChatMessageItem {
   id: string;
   role: "user" | "assistant";
   text: string;
+  imageRef?: string | null;
+  imageUrl?: string | null;
   tools?: ToolChipState[];
   guardrail?: GuardrailResult | null;
   artifacts?: ChatArtifact[];
@@ -125,6 +135,8 @@ export interface ChatHistoryMessageOut {
   id: string;
   role: "user" | "assistant";
   text: string;
+  image_ref?: string | null;
+  image_url?: string | null;
   tools: ToolChipState[];
   guardrail: GuardrailResult | null;
   artifacts: ChatArtifact[];

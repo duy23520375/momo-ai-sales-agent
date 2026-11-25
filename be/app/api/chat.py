@@ -17,6 +17,7 @@ from app.agent.llm import _extract_text
 from app.db import get_session
 from app.schemas import ChatRequest, ChatSessionHistoryResponse
 from app.services.session_store import load_session_history, save_chat_turn
+from app.services.upload_store import resolve_image_ref
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,8 @@ def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
             total_fmt = f"{int(output['total']):,}₫".replace(",", ".")
             return f"Đơn {code} · {total_fmt}"
         return f"Đơn {code}"
+    if name == "verify_payment_receipt" and output.get("order_code"):
+        return f"Đối soát {output['order_code']}"
     if name == "request_owner_approval" and output.get("code"):
         verb = "Cập nhật duyệt" if output.get("action") == "updated" else "Chờ duyệt"
         return f"{verb} {output['code']}"
@@ -68,6 +71,21 @@ def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
 @router.post("/stream")
 async def stream_chat(req: ChatRequest) -> EventSourceResponse:
     turn_id = uuid4().hex
+    clean_image_ref = (req.image_ref or "").strip() or None
+    if clean_image_ref is not None and resolve_image_ref(clean_image_ref) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Ảnh đính kèm không tồn tại hoặc đã hết hạn.",
+        )
+
+    user_display_text = req.message.strip() or "Nhờ shop xem giúp mình ảnh đính kèm này ạ."
+    if clean_image_ref is not None:
+        human_msg = HumanMessage(
+            content=f"{user_display_text}\n[ĐÍNH KÈM ẢNH: image_ref={clean_image_ref}]",
+            additional_kwargs={"image_ref": clean_image_ref},
+        )
+    else:
+        human_msg = HumanMessage(content=req.message)
 
     async def event_generator() -> AsyncIterator[dict[str, str]]:
         # Serialize concurrent requests for the same session_id to prevent race conditions
@@ -78,7 +96,7 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
 
             graph = get_graph()
             turn_input = {
-                "messages": [HumanMessage(content=req.message)],
+                "messages": [human_msg],
                 "turn_id": turn_id,
                 "guard_retries": 0,
             }
@@ -192,12 +210,13 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                         await save_chat_turn(
                             session_id=req.session_id,
                             turn_id=turn_id,
-                            user_text=req.message,
+                            user_text=user_display_text,
                             assistant_text=final_text,
                             latency_ms=latency_ms,
                             tool_calls=completed_tools,
                             guardrail=guardrail_payload,
                             artifacts=turn_artifacts,
+                            user_image_ref=clean_image_ref,
                             customer_id=customer_id,
                         )
                     except Exception:

@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Any
 from uuid import uuid4
 
@@ -7,6 +8,10 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 
 from app.config import settings
+
+IMAGE_TAG_RE = re.compile(r"\n?\[ĐÍNH KÈM ẢNH:\s*image_ref=([^\]]+)\]")
+_IMAGE_DH_RE = re.compile(r"DH[-_]?(\d+)", re.IGNORECASE)
+_RECEIPT_KEYWORDS = ("bill", "biên lai", "chuyển khoản", "thanh toán", "receipt")
 
 
 def _extract_text(content: Any) -> str:
@@ -23,6 +28,38 @@ def _extract_text(content: Any) -> str:
     return str(content)
 
 
+def has_image_content(msg: BaseMessage) -> bool:
+    """Kiểm tra message có chứa block ảnh multimodal hoặc metadata image_ref hay không."""
+    content = getattr(msg, "content", None)
+    if isinstance(content, list):
+        for item in content:
+            if isinstance(item, dict) and item.get("type") in {"image_url", "image", "media"}:
+                return True
+    extra = getattr(msg, "additional_kwargs", None)
+    if isinstance(extra, dict) and str(extra.get("image_ref") or "").strip():
+        return True
+    return bool(IMAGE_TAG_RE.search(_extract_text(content)))
+
+
+def _active_turn_has_image(messages: list[BaseMessage]) -> bool:
+    for msg in reversed(messages):
+        if isinstance(msg, HumanMessage):
+            if _extract_text(msg.content).startswith("[HỆ THỐNG"):
+                continue
+            return has_image_content(msg)
+    return False
+
+
+def _extract_order_code(text: str, image_ref: str) -> str | None:
+    match = _IMAGE_DH_RE.search(text) or _IMAGE_DH_RE.search(image_ref)
+    if not match:
+        return None
+    digits = match.group(1)
+    if len(digits) <= 4:
+        return f"DH-{int(digits):04d}"
+    return f"DH-{digits}"
+
+
 class MockLLM:
     """Deterministic mock LLM for E2E verification without external API keys."""
 
@@ -37,6 +74,53 @@ class MockLLM:
                 return AIMessage(
                     content="[MOCK] Dạ em đang kiểm tra lại thông tin chính xác từ kho ạ."
                 )
+
+            if has_image_content(last):
+                ref_match = IMAGE_TAG_RE.search(text)
+                extra = getattr(last, "additional_kwargs", None) or {}
+                img_ref = str(
+                    extra.get("image_ref")
+                    or (ref_match.group(1).strip() if ref_match else "uploaded")
+                )
+                clean_text = IMAGE_TAG_RE.sub("", text).strip()
+                lower_hint = f"{clean_text} {img_ref}".lower()
+                if any(kw in lower_hint for kw in _RECEIPT_KEYWORDS):
+                    order_code = _extract_order_code(clean_text, img_ref)
+                    if order_code:
+                        return AIMessage(
+                            content="",
+                            tool_calls=[
+                                {
+                                    "name": "verify_payment_receipt",
+                                    "args": {"order_code": order_code, "image_ref": img_ref},
+                                    "id": f"mock-{uuid4().hex[:8]}",
+                                }
+                            ],
+                        )
+                    return AIMessage(
+                        content=(
+                            "[MOCK][VISION] Dạ em đã nhận được ảnh biên lai chuyển khoản. "
+                            "Anh/chị cho em xin mã đơn hàng (ví dụ DH-0005) để em đối chiếu ạ."
+                        )
+                    )
+
+                default_prompt = "Nhờ shop xem giúp mình ảnh đính kèm này ạ."
+                query = (
+                    clean_text
+                    if clean_text and clean_text != default_prompt
+                    else "bàn phím cơ chuột hub USB-C giá đỡ"
+                )
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "search_products",
+                            "args": {"query": query},
+                            "id": f"mock-{uuid4().hex[:8]}",
+                        }
+                    ],
+                )
+
             return AIMessage(
                 content="",
                 tool_calls=[
@@ -53,6 +137,24 @@ class MockLLM:
                 payload = json.loads(_extract_text(last.content))
             except Exception:
                 payload = {}
+
+            is_vision = _active_turn_has_image(messages)
+            tool_name = str(getattr(last, "name", "") or "")
+            if tool_name == "verify_payment_receipt":
+                if not payload.get("ok"):
+                    msg_detail = str(
+                        payload.get("message")
+                        or payload.get("error")
+                        or "Tính năng đối soát biên lai đang được hoàn thiện."
+                    )
+                    return AIMessage(content=f"[MOCK][VISION] {msg_detail}")
+                return AIMessage(
+                    content=(
+                        f"[MOCK][VISION] Đã kiểm tra biên lai cho đơn "
+                        f"{payload.get('order_code', '')}."
+                    )
+                )
+
             items = payload.get("items") or []
             if items:
                 formatted = ", ".join(
@@ -61,9 +163,15 @@ class MockLLM:
                     if item.get("name") and item.get("sku")
                 )
                 if formatted:
-                    return AIMessage(content=f"[MOCK] Em tìm thấy: {formatted}")
+                    prefix = (
+                        "[MOCK][VISION] Qua ảnh đính kèm, em tìm thấy: "
+                        if is_vision
+                        else "[MOCK] Em tìm thấy: "
+                    )
+                    return AIMessage(content=f"{prefix}{formatted}")
+            prefix = "[MOCK][VISION] " if is_vision else "[MOCK] "
             return AIMessage(
-                content="[MOCK] Em chưa tìm thấy sản phẩm phù hợp trong kho hiện tại ạ."
+                content=f"{prefix}Em chưa tìm thấy sản phẩm phù hợp trong kho hiện tại ạ."
             )
 
         return AIMessage(content="[MOCK] Em sẵn sàng hỗ trợ anh/chị tư vấn và đặt hàng ạ.")
@@ -93,6 +201,36 @@ def get_llm(tools: list[Any]) -> Any:
             temperature=0.2,
         ).bind_tools(tools)
         candidates.append(gemini)
+
+    if not candidates:
+        return MockLLM()
+    if len(candidates) == 1:
+        return candidates[0]
+    return candidates[0].with_fallbacks(candidates[1:])
+
+
+def get_vision_llm(tools: list[Any]) -> Any:
+    """Ưu tiên Gemini Vision cho lượt có ảnh, dự phòng GLM Vision theo chuẩn OpenAI."""
+    if settings.llm_mode_effective == "mock":
+        return MockLLM()
+
+    candidates: list[Any] = []
+    if settings.google_api_key.strip():
+        gemini = ChatGoogleGenerativeAI(
+            model=settings.gemini_model,
+            google_api_key=settings.google_api_key,
+            temperature=0.2,
+        ).bind_tools(tools)
+        candidates.append(gemini)
+
+    if settings.glm_api_key.strip() and settings.glm_vision_model.strip():
+        glm_vision = ChatOpenAI(
+            model=settings.glm_vision_model,
+            api_key=settings.glm_api_key,
+            base_url=settings.glm_base_url,
+            temperature=0.2,
+        ).bind_tools(tools)
+        candidates.append(glm_vision)
 
     if not candidates:
         return MockLLM()

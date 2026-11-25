@@ -60,17 +60,43 @@ Lấy danh sách sản phẩm trong DB (phục vụ kiểm tra dữ liệu và d
 
 ---
 
-## 3. `POST /api/chat/stream`
+## 3. Tải ảnh đầu vào (`POST /api/uploads` & `GET /api/uploads/{image_ref}`)
 
-Gửi một lượt hội thoại và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`). Khi lượt kết thúc, Backend tự động upsert `chat_sessions` (`thread_id = session_id` với LangGraph Postgres Checkpointer) và lưu cặp tin nhắn `user` / `assistant` vào `chat_messages` kèm `trace` (`turn_id`, `latency_ms`, `tool_calls`, `tools`, `guardrail`, `artifacts`).
+### `POST /api/uploads`
+
+Nhận `multipart/form-data` với trường `file` để kiểm tra dung lượng (tối đa **5 MB**) và **magic bytes** thực tế của ảnh (`image/png`, `image/jpeg`, `image/webp`). Không tin vào phần mở rộng tên file do client gửi; ảnh hợp lệ được lưu bằng tên ngẫu nhiên an toàn `img_<24hex>`.
+
+**Response `200 OK`:**
+```json
+{
+  "ok": true,
+  "image_ref": "img_4e9a1c8b7f024d6a9c3e12ab",
+  "mime_type": "image/png",
+  "size_bytes": 184320,
+  "url": "/api/uploads/img_4e9a1c8b7f024d6a9c3e12ab"
+}
+```
+- **Mã lỗi kiểm duyệt:** `400` (file rỗng), `413` (vượt quá 5 MB), `415` (sai magic bytes hoặc MIME khai báo không khớp thực tế).
+
+### `GET /api/uploads/{image_ref}`
+
+Trả ảnh đã upload (`img_<24hex>`) hoặc ảnh mẫu kiểm thử trong kho dữ liệu synthetic (`sample:<tên_file>`, ví dụ `sample:b2b_shopping_list.png`, `sample:bill_valid_DH0005.png`, `sample:desk_setup_sample.png`) kèm header `X-Content-Type-Options: nosniff`. Trả `404` nếu `image_ref` không tồn tại hoặc không hợp lệ.
+
+---
+
+## 4. `POST /api/chat/stream`
+
+Gửi một lượt hội thoại (văn bản và/hoặc `image_ref`) và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`). Khi lượt mang theo `image_ref`, Backend nạp dữ liệu ảnh thành `HumanMessage` đa phương thức và định tuyến riêng sang Vision model (ưu tiên Gemini Vision khi có `GOOGLE_API_KEY`, dự phòng GLM Vision khi có `GLM_API_KEY`). Khi lượt kết thúc, Backend tự động upsert `chat_sessions` (`thread_id = session_id` với LangGraph Postgres Checkpointer) và lưu cặp tin nhắn `user` / `assistant` vào `chat_messages` kèm `trace` (`turn_id`, `image_ref`, `latency_ms`, `tool_calls`, `tools`, `guardrail`, `artifacts`).
 
 **Request body:**
 ```json
 {
   "session_id": "550e8400-e29b-41d4-a716-446655440000",
-  "message": "tư vấn bàn phím cơ cho macbook"
+  "message": "tư vấn bàn phím cơ cho macbook",
+  "image_ref": "img_4e9a1c8b7f024d6a9c3e12ab"
 }
 ```
+*(Trường `image_ref` tùy chọn; `message` có thể để trống khi đã đính kèm `image_ref`, khi đó Backend dùng lời nhắc mặc định tiếng Việt.)*
 
 ### Thứ tự các SSE Events
 
@@ -170,6 +196,8 @@ Tải lại lịch sử hội thoại, tool trace, trạng thái Guardrail và `
       "id": "msg-1",
       "role": "user",
       "text": "tư vấn bàn phím cơ cho macbook",
+      "image_ref": null,
+      "image_url": null,
       "tools": [],
       "guardrail": null,
       "artifacts": [],
@@ -196,7 +224,7 @@ Tải lại lịch sử hội thoại, tool trace, trạng thái Guardrail và `
 
 ---
 
-## 4. Quản trị Hàng đợi Chủ shop duyệt (HITL — `AP-xxxx`)
+## 5. Quản trị Hàng đợi Chủ shop duyệt (HITL — `AP-xxxx`)
 
 ### `GET /api/approvals`
 

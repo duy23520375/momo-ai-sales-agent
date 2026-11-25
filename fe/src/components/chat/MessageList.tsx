@@ -26,6 +26,7 @@ import { ToolChips } from "@/components/chat/ToolChips";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { resolveApiAssetUrl } from "@/lib/sse";
 import type { ChatArtifact, ChatMessageItem, QrArtifact } from "@/lib/types";
 
 const WELCOME_SCENARIOS = [
@@ -272,6 +273,78 @@ function QrBlock({ artifact }: { artifact: QrArtifact }) {
   );
 }
 
+function UserAttachmentImage({ url }: { url: string }) {
+  const [zoomed, setZoomed] = useState(false);
+
+  useEffect(() => {
+    if (!zoomed) {
+      return;
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setZoomed(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [zoomed]);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setZoomed(true)}
+        className="mb-2 block overflow-hidden rounded-xl border border-white/25 bg-black/10 focus:outline-none focus:ring-2 focus:ring-white/60"
+        title="Bấm để phóng to ảnh"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={url}
+          alt="Ảnh đính kèm của khách hàng"
+          className="max-h-56 w-auto max-w-full rounded-xl object-contain"
+        />
+      </button>
+
+      {zoomed ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ảnh đính kèm của khách hàng"
+          onClick={() => setZoomed(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/75 p-4 backdrop-blur-[1px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-2xl rounded-2xl border border-[#E4E7EC] bg-white p-3 shadow-xl"
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setZoomed(false)}
+              aria-label="Đóng ảnh"
+              className="absolute top-3 right-3 size-8 bg-white/90 p-0 text-[#475467] shadow-xs hover:bg-white"
+            >
+              <X className="size-4" />
+            </Button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={url}
+              alt="Ảnh đính kèm của khách hàng"
+              className="max-h-[80vh] w-full rounded-xl object-contain"
+            />
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 interface ArtifactRendererProps {
   artifact: ChatArtifact;
   onQuickQuote: (sku: string, name: string, outOfStock: boolean) => void;
@@ -372,10 +445,12 @@ export function MessageList({
           const isLastMessage = msgIndex === messages.length - 1;
 
           if (isUser) {
+            const safeImageUrl = msg.imageUrl ? resolveApiAssetUrl(msg.imageUrl) : "";
             return (
               <div key={msg.id} className="flex items-start justify-end gap-2.5">
                 <div className="max-w-[84%] rounded-2xl rounded-tr-sm bg-[#A50064] px-4 py-2.5 text-[14.5px] leading-[1.6] text-white shadow-xs sm:max-w-[75%]">
-                  <p className="whitespace-pre-wrap">{msg.text}</p>
+                  {safeImageUrl ? <UserAttachmentImage url={safeImageUrl} /> : null}
+                  {msg.text ? <p className="whitespace-pre-wrap">{msg.text}</p> : null}
                 </div>
                 <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl border border-[#E4E7EC] bg-white text-[#475467]">
                   <User className="size-4" />

@@ -74,11 +74,20 @@ def serialize_chat_message(msg: Any) -> dict[str, Any]:
     )
 
     if role == "user":
+        raw_image_ref = trace.get("image_ref")
+        image_ref = (
+            str(raw_image_ref).strip()
+            if isinstance(raw_image_ref, str) and raw_image_ref.strip()
+            else None
+        )
+        image_url = f"/api/uploads/{image_ref}" if image_ref else None
         tools: list[dict[str, Any]] = []
         guardrail: dict[str, Any] | None = None
         artifacts: list[dict[str, Any]] = []
         latency_ms: int | None = None
     else:
+        image_ref = None
+        image_url = None
         tools = _normalize_tool_chips(trace.get("tools"), trace.get("tool_calls"))
         raw_guard = trace.get("guardrail")
         guardrail = dict(raw_guard) if isinstance(raw_guard, dict) else None
@@ -95,6 +104,8 @@ def serialize_chat_message(msg: Any) -> dict[str, Any]:
         "id": f"msg-{getattr(msg, 'id', 0)}",
         "role": role,
         "text": str(getattr(msg, "content", "")),
+        "image_ref": image_ref,
+        "image_url": image_url,
         "tools": tools,
         "guardrail": guardrail,
         "artifacts": artifacts,
@@ -114,6 +125,7 @@ async def persist_chat_turn_in_session(
     tool_calls: list[dict[str, Any]],
     guardrail: dict[str, Any] | None,
     artifacts: list[dict[str, Any]],
+    user_image_ref: str | None = None,
     stage: str | None = None,
     slots: dict[str, Any] | None = None,
     customer_id: int | None = None,
@@ -162,11 +174,16 @@ async def persist_chat_turn_in_session(
                 chat_session.customer_id = valid_customer_id
             chat_session.updated_at = datetime.now(UTC)
 
+        clean_image_ref = (user_image_ref or "").strip() or None
+        user_trace: dict[str, Any] = {"turn_id": turn_id}
+        if clean_image_ref is not None:
+            user_trace["image_ref"] = clean_image_ref
+
         user_msg = ChatMessage(
             session_id=clean_session_id,
             role="user",
             content=user_text,
-            trace={"turn_id": turn_id},
+            trace=user_trace,
         )
         assistant_msg = ChatMessage(
             session_id=clean_session_id,
@@ -189,6 +206,7 @@ async def save_chat_turn(
     tool_calls: list[dict[str, Any]],
     guardrail: dict[str, Any] | None,
     artifacts: list[dict[str, Any]],
+    user_image_ref: str | None = None,
     stage: str | None = None,
     slots: dict[str, Any] | None = None,
     customer_id: int | None = None,
@@ -205,6 +223,7 @@ async def save_chat_turn(
             tool_calls=tool_calls,
             guardrail=guardrail,
             artifacts=artifacts,
+            user_image_ref=user_image_ref,
             stage=stage,
             slots=slots,
             customer_id=customer_id,
