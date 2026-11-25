@@ -8,7 +8,7 @@ from app.agent.tools.approvals import request_owner_approval
 from app.api.chat import _summarize_tool_output
 from app.guardrails.checks import ToolRecord, run_guardrails
 from app.main import app
-from app.models import Order, Ticket
+from app.models import Order, Product, Ticket
 from app.services.approval_core import (
     ApprovalRequestInput,
     compute_discounted_order_totals,
@@ -207,6 +207,11 @@ def _match_ticket_clause(ticket: Ticket, crit: object) -> bool:
     right = getattr(crit, "right", None)
     right_val = getattr(right, "value", None)
     left_name = getattr(left, "name", None)
+    if left_name == "id" and right_val is not None:
+        op_name = getattr(getattr(crit, "operator", None), "__name__", "")
+        if op_name == "ne":
+            return ticket.id != right_val
+        return ticket.id == right_val
     if left_name == "code" and right_val is not None:
         return ticket.code == right_val
     if left_name == "status" and isinstance(right_val, str):
@@ -228,14 +233,17 @@ class _FakeApprovalSession:
         self,
         tickets: list[Ticket] | None = None,
         orders: list[SimpleNamespace] | None = None,
+        products: list[SimpleNamespace] | None = None,
         next_ticket_id: int = 1,
         exc: Exception | None = None,
     ):
         self.tickets = tickets if tickets is not None else []
         self.orders = orders if orders is not None else []
+        self.products = products if products is not None else []
         self.next_ticket_id = next_ticket_id
         self.exc = exc
         self.added: list[object] = []
+        self.executed_stmts: list[object] = []
 
     async def __aenter__(self):
         return self
@@ -263,6 +271,7 @@ class _FakeApprovalSession:
     async def execute(self, stmt):
         if self.exc is not None:
             raise self.exc
+        self.executed_stmts.append(stmt)
         col_desc = getattr(stmt, "column_descriptions", None) or []
         first_col = col_desc[0] if col_desc else {}
         entity = first_col.get("entity")
@@ -279,6 +288,8 @@ class _FakeApprovalSession:
             limit_val = getattr(getattr(stmt, "_limit_clause", None), "value", None)
             if isinstance(limit_val, int):
                 ordered = ordered[:limit_val]
+            if first_col.get("name") == "id":
+                return _FakeResult([t.id for t in ordered])
             return _FakeResult(ordered)
         if entity is Order:
             rows = list(self.orders)
@@ -289,6 +300,15 @@ class _FakeApprovalSession:
                     rows = [o for o in rows if o.order_code == right_val]
             if first_col.get("name") == "id":
                 return _FakeResult([getattr(o, "id", idx + 1) for idx, o in enumerate(rows)])
+            return _FakeResult(rows)
+        if entity is Product:
+            rows = list(self.products)
+            for crit in getattr(stmt, "_where_criteria", ()):
+                left_name = getattr(getattr(crit, "left", None), "name", None)
+                right_val = getattr(getattr(crit, "right", None), "value", None)
+                if left_name == "sku" and isinstance(right_val, (list, tuple, set)):
+                    rows = [p for p in rows if p.sku in right_val]
+            rows.sort(key=lambda p: p.sku)
             return _FakeResult(rows)
         return _FakeResult([])
 
@@ -689,3 +709,81 @@ async def test_approvals_api_b2b_updates_pending_order_skips_paid_and_counts_tot
                 json={"approved_discount_pct": bad},
             )
             assert bad_resp.status_code == 422
+
+
+async def test_approvals_api_refund_exception_restores_stock_once_and_skips_on_reject(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    t_approve = _make_approval_ticket(
+        20, "AP-0020", "refund_exception", "DH-0005", status="pending"
+    )
+    t_receipt = _make_approval_ticket(
+        23, "AP-0023", "receipt_review", "DH-0005", status="pending"
+    )
+    t_dup = _make_approval_ticket(21, "AP-0021", "refund_exception", "DH-0005", status="pending")
+    t_reject = _make_approval_ticket(
+        22, "AP-0022", "refund_exception", "DH-0006", status="pending"
+    )
+    o5 = SimpleNamespace(
+        id=5,
+        order_code="DH-0005",
+        payment_status="pending",
+        order_status="created",
+        items=[{"sku": "KB-001", "qty": 2}, {"sku": "WR-001", "qty": 1}],
+    )
+    o6 = SimpleNamespace(
+        id=6,
+        order_code="DH-0006",
+        payment_status="paid",
+        order_status="delivered",
+        items=[{"sku": "KB-001", "qty": 1}],
+    )
+    p_kb = SimpleNamespace(sku="KB-001", stock=14)
+    p_wr = SimpleNamespace(sku="WR-001", stock=28)
+    session = _FakeApprovalSession(
+        tickets=[t_approve, t_receipt, t_dup, t_reject],
+        orders=[o5, o6],
+        products=[p_kb, p_wr],
+    )
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # Approving refund_exception restores KB-001 (+2) & WR-001 (+1) with FOR UPDATE.
+        ok_resp = await client.post(
+            "/api/approvals/AP-0020/approve",
+            json={"reviewer_note": "Chấp nhận hủy đơn DH-0005"},
+        )
+        assert ok_resp.status_code == 200
+        assert ok_resp.json()["order_updated"] is True
+        assert o5.order_status == "refund_approved"
+        assert p_kb.stock == 16
+        assert p_wr.stock == 29
+        assert any(
+            getattr(s, "_for_update_arg", None) is not None
+            and any(
+                d.get("entity") is Product
+                for d in (getattr(s, "column_descriptions", None) or [])
+            )
+            for s in session.executed_stmts
+        )
+
+        # Approving receipt_review AFTER refund_approved must NOT overwrite order_status back!
+        rec_resp = await client.post("/api/approvals/AP-0023/approve", json={})
+        assert rec_resp.status_code == 200
+        assert rec_resp.json()["order_updated"] is False
+        assert o5.order_status == "refund_approved"
+
+        # Even if order_status were manually reset, a second refund_exception approval
+        # must NEVER double-restock because an approved refund_exception already exists!
+        o5.order_status = "confirmed"
+        dup_resp = await client.post("/api/approvals/AP-0021/approve", json={})
+        assert dup_resp.status_code == 200
+        assert p_kb.stock == 16
+        assert p_wr.stock == 29
+
+        # Rejecting refund_exception must NEVER restore stock.
+        rej_resp = await client.post("/api/approvals/AP-0022/reject", json={})
+        assert rej_resp.status_code == 200
+        assert o6.order_status == "delivered"
+        assert p_kb.stock == 16

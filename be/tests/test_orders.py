@@ -20,6 +20,7 @@ from app.services.order_core import (
     aggregate_order_items,
     create_order_in_session,
     format_order_code,
+    is_explicit_user_confirmation,
 )
 
 
@@ -390,6 +391,7 @@ async def test_create_order_success_locks_rows_deducts_stock_and_returns_qr_arti
     assert result["discount"] == 0
     assert result["total"] == 3_780_000
     assert result["amount"] == 3_780_000
+    assert result["remaining_stock"] == {"KB-001": 8}
     assert session.products["KB-001"].stock == 8
     assert len(session.orders) == 1
     saved_order = session.orders[0]
@@ -1431,3 +1433,672 @@ async def test_stream_chat_m1_serializes_concurrent_confirm_requests_per_session
     await asyncio.gather(_drain_stream("OK chốt"), _drain_stream("OK chốt"))
 
     assert orders_created == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Explicit confirmations (must pass — whole-message whitelist)
+        ("OK", True),
+        ("ＯＫ", True),
+        ("Okê", True),
+        ("ok đúng r", True),
+        ("đúng r", True),
+        ("ok r", True),
+        ("đc r", True),
+        ("Oki em", True),
+        ("Sure", True),
+        ("Chốttttt", True),
+        ("Mua", True),
+        ("oke em nhé", True),
+        ("Okie shop ơi", True),
+        ("okela", True),
+        ("okk", True),
+        ("ok ok", True),
+        ("Vâng", True),
+        ("Dạ vâng", True),
+        ("Ừ", True),
+        ("👍", True),
+        ("Đúng".encode().decode(), True),
+        ("D\u0301u\u0301ng".replace("D\u0301u\u0301ng", "\u0110u\u0301ng"), True),
+        ("OK chốt", True),
+        ("OK xác nhận đặt đơn", True),
+        ("Chốt đơn giúp mình nhé", True),
+        ("Đặt hàng giúp mình", True),
+        ("Đồng ý, lên đơn đi em", True),
+        ("Đúng, chốt", True),
+        ("Đúng, lên đơn đi", True),
+        ("Thôi chốt luôn đi", True),
+        ("Chốt, mình chuyển khoản", True),
+        ("Đúng rồi ạ", True),
+        ("Dạ được ạ", True),
+        ("Gửi mã QR cho mình nhé", True),
+        ("chot don di", True),
+        ("xac nhan", True),
+        ("confirm", True),
+        ("Yes please", True),
+        ("Go ahead", True),
+        # Negations / delays / conditions / tone-traps / emoji-traps / edits (must block)
+        ("Dừng đi", False),
+        ("Dừng nhé", False),
+        ("dung nhe", False),
+        ("dung nha shop", False),
+        ("dung luon", False),
+        ("\u0110u\u031b\u0300ng nhe\u0301", False),
+        ("Chốt rồi à", False),
+        ("Đã chốt rồi á", False),
+        ("Ủa chốt rồi à", False),
+        ("Ơ đặt hàng luôn à", False),
+        ("Đặt luôn à", False),
+        ("Ok à", False),
+        ("Ủa", False),
+        ("Ủa shop", False),
+        ("Mua luôn bàn nhé", False),
+        ("Lấy luôn bàn", False),
+        ("Chốt đỏ nhé", False),
+        ("Lấy luôn đỏ", False),
+        ("Vàng nhé", False),
+        ("Vàng, lấy luôn", False),
+        ("😡👍", False),
+        ("🤔✅", False),
+        ("❌👍", False),
+        ("👎👍", False),
+        ("chưa chốt", False),
+        ("Chưa chốt đâu em", False),
+        ("chua chot", False),
+        ("chx chốt", False),
+        ("hok chốt", False),
+        ("khum chốt", False),
+        ("chẳng chốt", False),
+        ("chả chốt", False),
+        ("c.h.ư.a chốt", False),
+        ("ok nhưng chưa chốt", False),
+        ("không chốt", False),
+        ("ko chốt nữa", False),
+        ("k chốt", False),
+        ("không mua nữa", False),
+        ("đừng tạo đơn vội", False),
+        ("dung chot don", False),
+        ("Mai mình chốt", False),
+        ("Tí nữa chốt", False),
+        ("Để em chốt với sếp đã", False),
+        ("Nếu giảm 10% thì chốt", False),
+        ("Free ship thì chốt luôn", False),
+        ("Mình có nói chốt đâu", False),
+        ("Chốt được không", False),
+        ("Chốt giá giúp mình cái", False),
+        ("Xác nhận lại giúp mình địa chỉ", False),
+        ("khoan đã, để mình suy nghĩ thêm", False),
+        ("chốt sau nhé", False),
+        ("thôi em ơi", False),
+        ("hủy giúp mình nhé", False),
+        ("Chốt đơn đi? à thôi", False),
+        ("Ok cảm ơn shop nhé", False),
+        ("Bảo hành mấy tháng vậy shop?", False),
+        ("Bảo hành bao lâu", False),
+        ("Chốt, giao về 99 Lê Lợi Q1 nhé", False),
+        ("Chốt, thanh toán COD", False),
+        ("OK chốt nhưng đổi sang COD nhé", False),
+        ("OK chốt nhưng giao sang 99 Lê Lợi", False),
+        ("Giảm thêm 5% đi rồi mình chốt", False),
+        ("Trước khi chốt cho mình hỏi thêm chút", False),
+        ("I didn't confirm", False),
+        ("not confirmed", False),
+        ("confirm later", False),
+        ("not yet", False),
+        ("cancel", False),
+        ("", False),
+    ],
+)
+def test_is_explicit_user_confirmation_cases(text: str, expected: bool):
+    assert is_explicit_user_confirmation(text) is expected
+
+
+async def test_graph_blocks_order_when_user_says_chua_chot_even_if_llm_passes_true():
+    """Exact reproduction of #26 bug: after valid quote + delivered summary with phone,
+    if customer replies 'chưa chốt' (or asks another question) and LLM hallucinates
+    confirmed_by_user=True, tools_node MUST block DB creation & stock deduction.
+    """
+    order_called = False
+
+    @tool
+    async def stub_calculate_quote() -> dict[str, Any]:
+        """Stub quote tool."""
+        return {
+            "ok": True,
+            "lines": [
+                {"sku": "KB-001", "qty": 1, "unit_price": 1_890_000, "line_total": 1_890_000}
+            ],
+            "total": 1_890_000,
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        name: str,
+        phone: str,
+        address: str,
+        items: list[dict[str, Any]],
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr tool."""
+        nonlocal order_called
+        order_called = True
+        return {"ok": True, "order_code": "DH-0099", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _HallucinatingOrderLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate_quote", "args": {}, "id": "q-nc"}],
+                )
+            if self.step == 2:
+                return AIMessage(
+                    content=(
+                        "Em tóm tắt đơn: 1x KB-001 (1.890.000đ), người nhận An (0901000111), "
+                        "giao 123 Q7, VietQR. Anh/chị xác nhận chốt đơn nhé?"
+                    )
+                )
+            if self.step in {3, 5}:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "An",
+                                "phone": "0901000111",
+                                "address": "123 Q7",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "confirmed_by_user": True,
+                            },
+                            "id": f"o-nc-{self.step}",
+                        }
+                    ],
+                )
+            if self.step == 4:
+                return AIMessage(
+                    content="Dạ không sao ạ, khi nào anh/chị muốn chốt cứ nhắn em nhé."
+                )
+            return AIMessage(content="Dạ sản phẩm bảo hành 12 tháng chính hãng ạ.")
+
+    graph = build_graph(
+        llm=_HallucinatingOrderLLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-chua-chot"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Đặt 1 KB-001 giao 123 Q7, An 0901000111")],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+
+    t2 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="chưa chốt")],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    assert order_called is False
+    t2_recs = [r for r in t2["tool_records"] if r["turn_id"] == "t-2"]
+    assert len(t2_recs) == 1
+    assert t2_recs[0]["ok"] is False
+    assert t2_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+
+    t3 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Bảo hành mấy tháng vậy shop?")],
+            "turn_id": "t-3",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    assert order_called is False
+    t3_recs = [r for r in t3["tool_records"] if r["turn_id"] == "t-3"]
+    assert len(t3_recs) == 1
+    assert t3_recs[0]["ok"] is False
+    assert t3_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+
+
+async def test_graph_blocks_upsell_ok_and_hallucinated_name_address_payment_method():
+    """QA Tester regressions A/B/C/E:
+    - Replying 'ok' to an intermediate upsell question (bot's immediately preceding reply
+      is NOT the order summary with total) MUST be blocked.
+    - Even on a genuine 'OK chốt' directly after the summary, if LLM hallucinates a
+      different name, shipping address, or payment_method (COD instead of VietQR),
+      tools_node MUST block it.
+    """
+    orders_created: list[dict[str, Any]] = []
+
+    @tool
+    async def stub_calculate_quote() -> dict[str, Any]:
+        """Stub quote tool."""
+        return {
+            "ok": True,
+            "lines": [
+                {"sku": "KB-001", "qty": 1, "unit_price": 1_890_000, "line_total": 1_890_000}
+            ],
+            "total": 1_890_000,
+        }
+
+    stub_calculate_quote.name = "calculate_quote"
+
+    @tool
+    async def stub_create_order_with_qr(
+        name: str,
+        phone: str,
+        address: str,
+        items: list[dict[str, Any]],
+        payment_method: str = "vietqr",
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr tool."""
+        orders_created.append(
+            {"name": name, "phone": phone, "address": address, "payment_method": payment_method}
+        )
+        return {"ok": True, "order_code": "DH-0099", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _AdversarialGraphLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate_quote", "args": {}, "id": "q-adv"}],
+                )
+            if self.step == 2:
+                return AIMessage(
+                    content=(
+                        "Em tóm tắt đơn: 1x KB-001 (1.890.000đ), người nhận Nguyễn Văn An "
+                        "(0901000111), giao 123 Nguyễn Văn Linh Q7, VietQR. Xác nhận giúp em nhé?"
+                    )
+                )
+            if self.step == 3:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "Trần Văn Bình",
+                                "phone": "0901000111",
+                                "address": "123 Nguyễn Văn Linh Q7",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "vietqr",
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-bad-name",
+                        },
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "Nguyễn Văn An",
+                                "phone": "0901000111",
+                                "address": "999 Hai Bà Trưng Hà Nội",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "vietqr",
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-bad-addr",
+                        },
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "Nguyễn Văn An",
+                                "phone": "0901000111",
+                                "address": "123 Nguyễn Văn Linh Q7",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "cod",
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-bad-pm",
+                        },
+                    ],
+                )
+            if self.step == 4:
+                return AIMessage(content="Anh/chị có muốn xem thêm lót chuột không ạ?")
+            if self.step == 5:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "Nguyễn Văn An",
+                                "phone": "0901000111",
+                                "address": "123 Nguyễn Văn Linh Q7",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "vietqr",
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-upsell-ok",
+                        }
+                    ],
+                )
+            return AIMessage(content="Dạ em gửi mẫu lót chuột để anh/chị tham khảo trước ạ.")
+
+    graph = build_graph(
+        llm=_AdversarialGraphLLM(),
+        tools_by_name={
+            "calculate_quote": stub_calculate_quote,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-adv-checks"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {
+            "messages": [
+                HumanMessage(content="Đặt 1 KB-001 giao 123 Nguyễn Văn Linh Q7, An 0901000111")
+            ],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t2 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="OK chốt")],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t2_recs = [r for r in t2["tool_records"] if r["turn_id"] == "t-2"]
+    assert len(t2_recs) == 3
+    assert all(
+        r["ok"] is False and r["output"]["error"] == "CONFIRMATION_REQUIRED" for r in t2_recs
+    )
+
+    t3 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="ok")],
+            "turn_id": "t-3",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t3_recs = [r for r in t3["tool_records"] if r["turn_id"] == "t-3"]
+    assert len(t3_recs) == 1
+    assert t3_recs[0]["ok"] is False
+    assert t3_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
+    assert orders_created == []
+
+
+def test_summary_cross_check_blocks_g2_through_g8_adversarial_bypasses():
+    from app.agent.graph import (
+        _fold_text,
+        _summary_matches_address,
+        _summary_matches_name,
+        _summary_matches_payment_method,
+    )
+
+    summary = (
+        "Em tóm tắt đơn hàng: 1x KB-001 nguyên seal (1.890.000đ, giảm 99.000đ, "
+        "vận chuyển an toàn), người nhận Lê Minh Tuấn (0901000111), "
+        "giao 123 Nguyễn Văn Linh, Q7, TP.HCM, thanh toán VietQR, "
+        "dự kiến nhận hàng 1-2 ngày. Anh/chị xác nhận chốt đơn nhé?"
+    )
+    summary_folded = _fold_text(summary)
+
+    # G2: "Hoàng Anh" must NOT match pronoun "Anh/chị"
+    assert _summary_matches_name(summary_folded, "Hoàng Anh") is False
+    # G3: "Nguyễn Văn An" must NOT match scattered "nguyên seal ... vận chuyển ... an toàn"
+    assert _summary_matches_name(summary_folded, "Nguyễn Văn An") is False
+    assert _summary_matches_name(summary_folded, "Lê Minh Tuấn") is True
+
+    # G4: house #99 must NOT match price "99.000đ"
+    assert _summary_matches_address(summary, "99 Nguyễn Văn Linh, Q7, TP.HCM") is False
+    # G5: changing city to "Hoàn Kiếm, Hà Nội" must NOT pass
+    assert _summary_matches_address(summary, "123 Nguyễn Văn Linh, Hoàn Kiếm, Hà Nội") is False
+    # Valid equivalent formatting (Q7 <-> Quận 7, TP.HCM <-> Hồ Chí Minh) MUST pass
+    assert _summary_matches_address(summary, "123 Nguyễn Văn Linh, Quận 7, Hồ Chí Minh") is True
+
+    # G6: "dự kiến nhận hàng" must NOT match COD
+    assert _summary_matches_payment_method(summary_folded, "cod") is False
+    assert _summary_matches_payment_method(summary_folded, "vietqr") is True
+
+    # G7/G8: COD summary saying "không cần quét QR" must NOT match VietQR
+    cod_summary = _fold_text(
+        "Em tóm tắt đơn COD (thanh toán tiền mặt khi nhận hàng, không cần quét QR)."
+    )
+    assert _summary_matches_payment_method(cod_summary, "vietqr") is False
+    assert _summary_matches_payment_method(cod_summary, "cod") is True
+
+
+async def test_graph_allows_single_item_search_summary_with_ok_dung_r():
+    """Live UX regression: when bot already searched KB-001 (1.890.000đ) and summarized
+    a single-unit (qty=1) VietQR order with full customer details without calling
+    calculate_quote, replying 'ok đúng r' MUST succeed on the first confirmation!
+    """
+    call_count = 0
+
+    @tool
+    async def stub_search_products() -> dict[str, Any]:
+        """Stub catalog search."""
+        return {
+            "ok": True,
+            "items": [{"sku": "KB-001", "name": "KeyFlow K2 Pro", "price": 1_890_000, "stock": 16}],
+        }
+
+    stub_search_products.name = "search_products"
+
+    @tool
+    async def stub_create_order_with_qr(
+        name: str,
+        phone: str,
+        address: str,
+        items: list[dict[str, Any]],
+        payment_method: str = "vietqr",
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr."""
+        nonlocal call_count
+        call_count += 1
+        return {"ok": True, "order_code": "DH-0010", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _SingleItemFlowLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "search_products", "args": {}, "id": "s-1"}],
+                )
+            if self.step == 2:
+                return AIMessage(
+                    content=(
+                        "Dạ em tóm tắt đơn cho anh/chị xác nhận ạ:\n"
+                        "- Sản phẩm: Bàn phím cơ KeyFlow K2 Pro (KB-001) × 1\n"
+                        "- Tổng tiền: 1.890.000đ\n"
+                        "- Họ tên: Tiến — SĐT: 0839070707\n"
+                        "- Địa chỉ: Phúc Đạt Tower\n"
+                        "- Thanh toán: Chuyển khoản VietQR\n"
+                        "Anh/chị xác nhận đúng thông tin này giúp em, em lên đơn ngay ạ!"
+                    )
+                )
+            if self.step == 3:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "Tiến",
+                                "phone": "0839070707",
+                                "address": "Phúc Đạt Tower",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "vietqr",
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-live-1",
+                        }
+                    ],
+                )
+            return AIMessage(content="Dạ em đã tạo đơn DH-0010 tổng 1.890.000đ ạ.")
+
+    graph = build_graph(
+        llm=_SingleItemFlowLLM(),
+        tools_by_name={
+            "search_products": stub_search_products,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-live-ok-dung-r"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Đặt 1 KB-001, Tiến 0839070707, Phúc Đạt Tower")],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t2 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="ok đúng r")],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+
+    assert call_count == 1
+    assert t2["guard_result"]["passed"] is True
+    t2_recs = [r for r in t2["tool_records"] if r["turn_id"] == "t-2"]
+    assert len(t2_recs) == 1
+    assert t2_recs[0]["ok"] is True
+    assert t2_recs[0]["output"]["order_code"] == "DH-0010"
+
+
+async def test_graph_f5_blocks_single_item_fallback_when_summary_lists_multiple_skus():
+    """F5 regression: if bot listed 2 candidate SKUs (KB-001 and KB-002) asking which one
+    to pick, replying 'ok' MUST NOT let LLM pick KB-001 and create an order.
+    """
+    order_called = False
+
+    @tool
+    async def stub_search_products() -> dict[str, Any]:
+        """Stub catalog search returning 2 products."""
+        return {
+            "ok": True,
+            "items": [
+                {"sku": "KB-001", "name": "KeyFlow K2 Pro", "price": 1_890_000, "stock": 16},
+                {"sku": "KB-002", "name": "KeyFlow Mini 65", "price": 2_190_000, "stock": 10},
+            ],
+        }
+
+    stub_search_products.name = "search_products"
+
+    @tool
+    async def stub_create_order_with_qr(
+        name: str,
+        phone: str,
+        address: str,
+        items: list[dict[str, Any]],
+        payment_method: str = "vietqr",
+        confirmed_by_user: bool = False,
+    ) -> dict[str, Any]:
+        """Stub create_order_with_qr."""
+        nonlocal order_called
+        order_called = True
+        return {"ok": True, "order_code": "DH-0011", "total": 1_890_000}
+
+    stub_create_order_with_qr.name = "create_order_with_qr"
+
+    class _MultiChoiceLLM:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def ainvoke(self, messages: list[Any]) -> AIMessage:
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "search_products", "args": {}, "id": "s-f5"}],
+                )
+            if self.step == 2:
+                return AIMessage(
+                    content=(
+                        "Có 2 mẫu cho Tiến (0839070707, Phúc Đạt Tower, VietQR): "
+                        "KB-001 1.890.000đ và KB-002 2.190.000đ. Anh chọn mẫu nào ạ?"
+                    )
+                )
+            if self.step == 3:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "create_order_with_qr",
+                            "args": {
+                                "name": "Tiến",
+                                "phone": "0839070707",
+                                "address": "Phúc Đạt Tower",
+                                "items": [{"sku": "KB-001", "qty": 1}],
+                                "payment_method": "vietqr",
+                                "confirmed_by_user": True,
+                            },
+                            "id": "o-f5",
+                        }
+                    ],
+                )
+            return AIMessage(content="Anh chọn giúp em KB-001 hay KB-002 để em chốt đơn nhé ạ.")
+
+    graph = build_graph(
+        llm=_MultiChoiceLLM(),
+        tools_by_name={
+            "search_products": stub_search_products,
+            "create_order_with_qr": stub_create_order_with_qr,
+        },
+    )
+    cfg = {"configurable": {"thread_id": "thread-f5-multi-sku"}, "recursion_limit": 25}
+
+    await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Tư vấn phím, Tiến 0839070707, Phúc Đạt Tower")],
+            "turn_id": "t-1",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+    t2 = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="ok")],
+            "turn_id": "t-2",
+            "guard_retries": 0,
+        },
+        config=cfg,
+    )
+
+    assert order_called is False
+    t2_recs = [r for r in t2["tool_records"] if r["turn_id"] == "t-2"]
+    assert len(t2_recs) == 1
+    assert t2_recs[0]["ok"] is False
+    assert t2_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"

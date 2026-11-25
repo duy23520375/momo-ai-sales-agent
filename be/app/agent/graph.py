@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import unicodedata
 from functools import lru_cache
 from typing import Any
 from uuid import uuid4
@@ -13,11 +14,12 @@ from app.agent.llm import MockLLM, _extract_text, get_llm, get_vision_llm, has_i
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
 from app.agent.tools import ALL_TOOLS, TOOLS_BY_NAME
-from app.guardrails.checks import CODE_RE, ToolRecord, run_guardrails
+from app.guardrails.checks import CODE_RE, SKU_RE, ToolRecord, run_guardrails
 from app.services.customer_core import normalize_vn_phone
 from app.services.order_core import (
     CONFIRMATION_REQUIRED_RESULT,
     aggregate_order_items,
+    is_explicit_user_confirmation,
     normalize_payment_method,
 )
 from app.services.upload_store import load_image_data_url
@@ -48,6 +50,115 @@ def _is_delivered_assistant_reply(messages: list[Any], idx: int) -> bool:
 def _reply_contains_phone(reply_text: str, clean_phone: str) -> bool:
     compact = re.sub(r"[\s.\-()]", "", reply_text)
     return clean_phone in compact or f"84{clean_phone[1:]}" in compact
+
+
+def _fold_text(text: str) -> str:
+    lowered = text.strip().lower().replace("đ", "d")
+    decomposed = unicodedata.normalize("NFD", lowered)
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
+def _summary_contains_total(summary_text: str, total: Any) -> bool:
+    if isinstance(total, bool) or not isinstance(total, int) or total <= 0:
+        return True
+    digits_only = re.sub(r"[.,]", "", summary_text)
+    return bool(re.search(rf"(?<!\d){total}(?!\d)", digits_only))
+
+
+_ADDRESS_STOPWORDS = frozenset(
+    {
+        "so",
+        "duong",
+        "phuong",
+        "p",
+        "quan",
+        "q",
+        "tp",
+        "thanh",
+        "pho",
+        "vn",
+        "viet",
+        "nam",
+        "tang",
+        "toa",
+        "nha",
+        "ngo",
+        "hem",
+    }
+)
+_CURRENCY_IN_SUMMARY_RE = re.compile(
+    r"(?<!\d)\d{1,3}(?:[.,]\d{3})+\s*(?:đ|₫|d|vnd|vnđ)?",
+    re.IGNORECASE,
+)
+
+
+def _normalize_city_aliases(folded: str) -> str:
+    text = re.sub(r"\b(?:tp\.?\s*hcm|tphcm|hcm)\b", "ho chi minh", folded)
+    text = re.sub(r"\bhn\b", "ha noi", text)
+    text = re.sub(r"\bq\.?\s*(\d+)\b", r"quan \1", text)
+    text = re.sub(r"\bp\.?\s*(\d+)\b", r"phuong \1", text)
+    return text
+
+
+def _summary_matches_name(summary_folded: str, raw_name: str) -> bool:
+    tokens = re.findall(r"[a-z0-9]+", _fold_text(raw_name))
+    if not tokens:
+        return True
+    # Contiguous full-phrase match prevents matching scattered unrelated words
+    # (e.g. "Nguyễn Văn An" matching "nguyên seal ... vận chuyển ... an toàn"
+    # or "Hoàng Anh" matching the pronoun "Anh/chị").
+    summary_words = " ".join(re.findall(r"[a-z0-9]+", summary_folded))
+    phrase = " ".join(tokens)
+    return bool(re.search(rf"\b{re.escape(phrase)}\b", summary_words))
+
+
+def _summary_matches_address(summary_text: str, raw_address: str) -> bool:
+    # Strip formatted VND currency amounts (e.g. 99.000đ) so price digits cannot satisfy house #.
+    stripped_prices = _CURRENCY_IN_SUMMARY_RE.sub(" ", summary_text)
+    summary_norm = _normalize_city_aliases(_fold_text(stripped_prices))
+    addr_norm = _normalize_city_aliases(_fold_text(raw_address))
+
+    tokens = re.findall(r"[a-z0-9]+", addr_norm)
+    if not tokens:
+        return True
+    # Every numeric token (street/house/district number) must appear in the price-stripped summary.
+    num_tokens = [tok for tok in tokens if tok.isdigit()]
+    for num in num_tokens:
+        if not re.search(rf"(?<!\d){re.escape(num)}(?!\d)", summary_norm):
+            return False
+    word_tokens = [tok for tok in tokens if not tok.isdigit() and tok not in _ADDRESS_STOPWORDS]
+    if not word_tokens:
+        return bool(num_tokens)
+    matched = sum(1 for tok in word_tokens if re.search(rf"\b{re.escape(tok)}\b", summary_norm))
+    if len(word_tokens) <= 4:
+        min_required = len(word_tokens)
+    else:
+        min_required = max(1, (len(word_tokens) * 4 + 4) // 5)
+    return matched >= min_required
+
+
+def _summary_matches_payment_method(summary_folded: str, method: str | None) -> bool:
+    # Strip negated QR mentions (e.g. "không cần quét QR") before matching VietQR keywords.
+    cleaned = re.sub(
+        r"\b(?:khong|ko)\s+(?:can\s+)?(?:quet\s+)?(?:ma\s+)?(?:viet)?qr\b",
+        " ",
+        summary_folded,
+    )
+    if method == "cod":
+        return bool(
+            re.search(
+                r"\b(?:cod|tien\s+mat|thanh\s+toan\s+khi\s+nhan\s+hang|"
+                r"tra\s+tien\s+khi\s+nhan\s+hang|thu\s+ho)\b",
+                cleaned,
+            )
+        )
+    if method == "installment":
+        return bool(re.search(r"\b(?:tra\s+gop|installment|ky\s+han)\b|/thang", cleaned))
+    if method == "vietqr":
+        return bool(
+            re.search(r"\b(?:vietqr|chuyen\s+khoan|quet\s+(?:ma\s+)?qr|ma\s+qr)\b", cleaned)
+        )
+    return False
 
 
 def _coerce_item_dict(raw_item: Any) -> dict[str, Any]:
@@ -84,103 +195,188 @@ def _has_confirmed_prior_quote(
     if last_user_idx <= 0:
         return False
 
-    # Find the latest unconsumed successful calculate_quote from an earlier turn.
-    prior_quote_output: dict[str, Any] | None = None
-    prior_quote_call_id: str | None = None
-    for rec in reversed(state.get("tool_records", [])):
-        rec_turn = rec.get("turn_id")
-        if rec_turn == turn_id:
-            continue
-        if rec.get("name") == "create_order_with_qr" and rec.get("ok") is True:
-            # All earlier quotes have already been consumed by a created order.
-            return False
-        if (
-            rec.get("name") == "calculate_quote"
-            and rec.get("ok") is True
-            and isinstance(rec.get("output"), dict)
-            and rec["output"].get("lines")
-        ):
-            prior_quote_output = rec["output"]
-            raw_call_id = rec.get("tool_call_id")
-            prior_quote_call_id = str(raw_call_id) if raw_call_id else None
-            break
-
-    if prior_quote_output is None:
+    current_user_text = _extract_text(messages[last_user_idx].content)
+    if not is_explicit_user_confirmation(current_user_text):
         return False
-
-    # Locate the exact ToolMessage for that quote so we verify THAT quote's turn delivered
-    # a non-fallback reply (a later FAQ turn cannot rescue a quote turn that hit fallback).
-    quote_msg_idx = -1
-    if prior_quote_call_id is not None:
-        for idx in range(last_user_idx - 1, -1, -1):
-            msg = messages[idx]
-            if (
-                isinstance(msg, ToolMessage)
-                and getattr(msg, "tool_call_id", None) == prior_quote_call_id
-            ):
-                quote_msg_idx = idx
-                break
-    if quote_msg_idx < 0:
-        for idx in range(last_user_idx - 1, -1, -1):
-            msg = messages[idx]
-            if isinstance(msg, ToolMessage) and getattr(msg, "name", None) == "calculate_quote":
-                quote_msg_idx = idx
-                break
-
-    next_human_after_quote = -1
-    for idx in range(quote_msg_idx + 1, last_user_idx + 1):
-        if _is_real_human_message(messages[idx]):
-            next_human_after_quote = idx
-            break
-    if next_human_after_quote <= 0:
-        return False
-
-    quote_turn_reply_idx = next_human_after_quote - 1
-    if not _is_delivered_assistant_reply(messages, quote_turn_reply_idx):
-        return False
-
-    # If a valid phone number is being submitted, verify that the customer actually saw
-    # a delivered summary referencing that phone before the current confirmation turn.
-    raw_phone = order_args.get("phone")
-    if isinstance(raw_phone, str) and raw_phone.strip():
-        clean_phone = normalize_vn_phone(raw_phone)
-        if clean_phone is not None:
-            phone_confirmed_in_summary = any(
-                _reply_contains_phone(_extract_text(messages[idx].content), clean_phone)
-                for idx in range(quote_turn_reply_idx, last_user_idx)
-                if _is_delivered_assistant_reply(messages, idx)
-            )
-            if not phone_confirmed_in_summary:
-                return False
 
     raw_items = order_args.get("items")
     if not isinstance(raw_items, list) or not raw_items:
         return False
     try:
         req_normalized = aggregate_order_items([_coerce_item_dict(item) for item in raw_items])
-        quote_normalized = aggregate_order_items(prior_quote_output["lines"])
     except (TypeError, ValueError):
         return False
-
     req_map = {it["sku"]: it["qty"] for it in req_normalized}
-    quote_map = {it["sku"]: it["qty"] for it in quote_normalized}
-    if req_map != quote_map:
-        return False
 
     raw_method = order_args.get("payment_method")
     normalized_method = normalize_payment_method(
         raw_method if isinstance(raw_method, str) and raw_method.strip() else "vietqr"
     )
-    if normalized_method == "installment":
-        prior_installment = prior_quote_output.get("installment")
-        req_months = order_args.get("installment_months")
+
+    # Find the latest unconsumed matching calculate_quote from an earlier turn,
+    # or (for a single qty=1 non-installment item) a verified prior search_products hit
+    # after the last created order when the bot already delivered a full single-SKU summary.
+    prior_quote_output: dict[str, Any] | None = None
+    prior_quote_call_id: str | None = None
+    prior_search_prices: dict[str, int] = {}
+    prior_search_call_ids: dict[str, str] = {}
+    for rec in reversed(state.get("tool_records", [])):
+        rec_turn = rec.get("turn_id")
+        if rec_turn == turn_id:
+            continue
+        if rec.get("name") == "create_order_with_qr" and rec.get("ok") is True:
+            # Stop at the most recent completed order so earlier quotes/searches cannot be reused.
+            break
         if (
-            not isinstance(prior_installment, dict)
-            or isinstance(req_months, bool)
-            or not isinstance(req_months, int)
-            or prior_installment.get("months") != req_months
+            prior_quote_output is None
+            and rec.get("name") == "calculate_quote"
+            and rec.get("ok") is True
+            and isinstance(rec.get("output"), dict)
+            and rec["output"].get("lines")
+        ):
+            try:
+                quote_normalized = aggregate_order_items(rec["output"]["lines"])
+            except (TypeError, ValueError):
+                quote_normalized = []
+            quote_map = {it["sku"]: it["qty"] for it in quote_normalized}
+            if quote_map == req_map:
+                prior_quote_output = rec["output"]
+                raw_call_id = rec.get("tool_call_id")
+                prior_quote_call_id = str(raw_call_id) if raw_call_id else None
+                break
+        if (
+            rec.get("name") == "search_products"
+            and rec.get("ok") is True
+            and isinstance(rec.get("output"), dict)
+            and isinstance(rec["output"].get("items"), list)
+        ):
+            rec_call_id = str(rec["tool_call_id"]) if rec.get("tool_call_id") else ""
+            for prod in rec["output"]["items"]:
+                if (
+                    isinstance(prod, dict)
+                    and prod.get("sku")
+                    and isinstance(prod.get("price"), int)
+                    and not isinstance(prod.get("price"), bool)
+                    and int(prod.get("stock", 1)) > 0
+                ):
+                    sku_key = str(prod["sku"]).strip().upper()
+                    if sku_key not in prior_search_prices:
+                        prior_search_prices[sku_key] = int(prod["price"])
+                        if rec_call_id:
+                            prior_search_call_ids[sku_key] = rec_call_id
+
+    using_single_item_search_fallback = False
+    expected_total: int | None = None
+    expected_single_sku: str | None = None
+    anchor_call_id: str | None = prior_quote_call_id
+    anchor_tool_name = "calculate_quote"
+
+    if prior_quote_output is not None:
+        if normalized_method == "installment":
+            prior_installment = prior_quote_output.get("installment")
+            req_months = order_args.get("installment_months")
+            if (
+                not isinstance(prior_installment, dict)
+                or isinstance(req_months, bool)
+                or not isinstance(req_months, int)
+                or prior_installment.get("months") != req_months
+            ):
+                return False
+        raw_total = prior_quote_output.get("total")
+        if isinstance(raw_total, int) and not isinstance(raw_total, bool):
+            expected_total = raw_total
+    else:
+        # Allow a single-unit (qty=1) non-installment order when the bot already searched
+        # that exact SKU in an earlier turn and delivered a complete order summary.
+        if (
+            normalized_method == "installment"
+            or len(req_normalized) != 1
+            or req_normalized[0]["qty"] != 1
         ):
             return False
+        single_sku = req_normalized[0]["sku"]
+        if single_sku not in prior_search_prices:
+            return False
+        using_single_item_search_fallback = True
+        expected_single_sku = single_sku
+        expected_total = prior_search_prices[single_sku]
+        anchor_call_id = prior_search_call_ids.get(single_sku)
+        anchor_tool_name = "search_products"
+
+    # Locate the exact anchor ToolMessage so we verify THAT turn delivered a non-fallback reply.
+    anchor_msg_idx = -1
+    if anchor_call_id is not None:
+        for idx in range(last_user_idx - 1, -1, -1):
+            msg = messages[idx]
+            if (
+                isinstance(msg, ToolMessage)
+                and getattr(msg, "tool_call_id", None) == anchor_call_id
+            ):
+                anchor_msg_idx = idx
+                break
+    if anchor_msg_idx < 0:
+        for idx in range(last_user_idx - 1, -1, -1):
+            msg = messages[idx]
+            if isinstance(msg, ToolMessage) and getattr(msg, "name", None) == anchor_tool_name:
+                anchor_msg_idx = idx
+                break
+
+    next_human_after_anchor = -1
+    for idx in range(anchor_msg_idx + 1, last_user_idx + 1):
+        if _is_real_human_message(messages[idx]):
+            next_human_after_anchor = idx
+            break
+    if next_human_after_anchor <= 0:
+        return False
+
+    anchor_turn_reply_idx = next_human_after_anchor - 1
+    if not _is_delivered_assistant_reply(messages, anchor_turn_reply_idx):
+        return False
+
+    # The bot message IMMEDIATELY preceding the customer's confirmation turn must itself be
+    # a delivered order-summary reply containing the quoted total (prevents replying "ok" to
+    # an unrelated upsell or name-check question from triggering order creation).
+    summary_reply_idx = last_user_idx - 1
+    if not _is_delivered_assistant_reply(messages, summary_reply_idx):
+        return False
+    summary_text = _extract_text(messages[summary_reply_idx].content)
+    if not _summary_contains_total(summary_text, expected_total):
+        return False
+    if using_single_item_search_fallback and expected_single_sku:
+        # In the single-item search fallback, the summary must reference ONLY that exact SKU
+        # (blocks confirming "ok" to a multi-SKU comparison question like "KB-001 hay KB-002?").
+        mentioned_skus = {sku.upper() for sku in SKU_RE.findall(summary_text)}
+        if mentioned_skus != {expected_single_sku}:
+            return False
+    summary_folded = _fold_text(summary_text)
+
+    # Cross-check customer contact, shipping, and payment details against THAT exact summary
+    # so neither a hallucinating LLM nor an un-resummarized mid-flow edit can slip through.
+    raw_phone = order_args.get("phone")
+    if isinstance(raw_phone, str) and raw_phone.strip():
+        clean_phone = normalize_vn_phone(raw_phone)
+        if clean_phone is not None and not _reply_contains_phone(summary_text, clean_phone):
+            return False
+
+    raw_name = order_args.get("name")
+    if isinstance(raw_name, str) and raw_name.strip():
+        if not _summary_matches_name(summary_folded, raw_name):
+            return False
+
+    raw_address = order_args.get("address")
+    if isinstance(raw_address, str) and raw_address.strip():
+        if not _summary_matches_address(summary_text, raw_address):
+            return False
+
+    if isinstance(raw_method, str) and raw_method.strip():
+        if not _summary_matches_payment_method(summary_folded, normalized_method):
+            return False
+    elif (
+        _summary_matches_payment_method(summary_folded, "cod")
+        and not _summary_matches_payment_method(summary_folded, "vietqr")
+    ):
+        # Tool defaults omitted payment_method to vietqr, so block if summary actually said COD.
+        return False
 
     return True
 
