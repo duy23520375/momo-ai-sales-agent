@@ -93,16 +93,24 @@ async def search_products(
     if not merged:
         return []
 
+    merged.sort(
+        key=lambda p: (
+            0 if q_clean and p.sku.lower() == q_clean.lower() else (1 if p.stock > 0 else 2)
+        )
+    )
+
     hit_skus = [p.sku for p in merged]
     edge_stmt = select(KBEdge).where(KBEdge.src_type == "product", KBEdge.src_id.in_(hit_skus))
     edges = list((await session.execute(edge_stmt)).scalars().all())
 
     related_skus: set[str] = set()
-    rel_prod_map: dict[str, list[str]] = defaultdict(list)
+    seen_rel_dsts: dict[str, set[str]] = defaultdict(set)
+    rel_prod_map: dict[str, list[tuple[str, str]]] = defaultdict(list)
     rel_faq_map: dict[str, list[str]] = defaultdict(list)
     for edge in edges:
-        if edge.dst_type == "product" and edge.dst_id not in rel_prod_map[edge.src_id]:
-            rel_prod_map[edge.src_id].append(edge.dst_id)
+        if edge.dst_type == "product" and edge.dst_id not in seen_rel_dsts[edge.src_id]:
+            seen_rel_dsts[edge.src_id].add(edge.dst_id)
+            rel_prod_map[edge.src_id].append((edge.dst_id, edge.rel))
             related_skus.add(edge.dst_id)
         elif edge.dst_type == "faq" and edge.dst_id not in rel_faq_map[edge.src_id]:
             rel_faq_map[edge.src_id].append(edge.dst_id)
@@ -119,8 +127,8 @@ async def search_products(
     results: list[dict[str, Any]] = []
     for p in merged:
         rel_items = [
-            {"sku": dst_sku, "name": related_names[dst_sku]}
-            for dst_sku in rel_prod_map.get(p.sku, [])
+            {"sku": dst_sku, "name": related_names[dst_sku], "rel": rel}
+            for dst_sku, rel in rel_prod_map.get(p.sku, [])
             if dst_sku in related_names
         ]
         results.append(

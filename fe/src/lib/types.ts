@@ -1,6 +1,7 @@
 export interface RelatedProduct {
   sku: string;
   name: string;
+  rel?: string;
 }
 
 export interface ProductArtifactItem {

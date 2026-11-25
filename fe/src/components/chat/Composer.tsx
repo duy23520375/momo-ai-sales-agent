@@ -21,7 +21,7 @@ const QUICK_CHIPS = [
   },
   {
     label: "Kiểm tra bảo hành",
-    prompt: "Kiểm tra đơn DH-0001 số 0901234567, bàn phím mất kết nối Bluetooth",
+    prompt: "Kiểm tra đơn DH-0001 số 0901000111, bàn phím mất kết nối Bluetooth",
   },
 ];
 

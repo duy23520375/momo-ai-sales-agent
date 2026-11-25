@@ -100,7 +100,7 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
       "stock": 18,
       "image_url": null,
       "related": [
-        {"sku": "WR-001", "name": "Kê tay gỗ óc chó công thái học 75%"}
+        {"sku": "WR-001", "name": "Kê tay gỗ óc chó công thái học 75%", "rel": "ACCESSORY_OF"}
       ]
     }
   ]

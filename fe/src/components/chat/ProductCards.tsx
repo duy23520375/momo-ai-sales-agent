@@ -86,6 +86,8 @@ export function ProductCards({ artifact, onQuickQuote, disabled }: ProductCardsP
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {artifact.items.map((item) => {
         const outOfStock = item.stock <= 0;
+        const replacements = item.related.filter((rel) => rel.rel === "REPLACES");
+        const accessories = item.related.filter((rel) => rel.rel !== "REPLACES");
         return (
           <Card
             key={item.sku}
@@ -111,10 +113,20 @@ export function ProductCards({ artifact, onQuickQuote, disabled }: ProductCardsP
                 {item.price.toLocaleString("vi-VN")}₫
               </div>
 
-              {item.related.length > 0 ? (
-                <div className="rounded-lg border border-[#EAECF0] bg-[#F8FAFC] px-2.5 py-2 text-[11.5px] leading-relaxed text-[#475467]">
-                  <span className="font-semibold text-[#344054]">Phụ kiện đi kèm: </span>
-                  {item.related.map((rel) => `${rel.name} (${rel.sku})`).join(" · ")}
+              {replacements.length > 0 || accessories.length > 0 ? (
+                <div className="flex flex-col gap-1 rounded-lg border border-[#EAECF0] bg-[#F8FAFC] px-2.5 py-2 text-[11.5px] leading-relaxed text-[#475467]">
+                  {replacements.length > 0 ? (
+                    <div>
+                      <span className="font-semibold text-[#A50064]">Mẫu thay thế: </span>
+                      {replacements.map((rel) => `${rel.name} (${rel.sku})`).join(" · ")}
+                    </div>
+                  ) : null}
+                  {accessories.length > 0 ? (
+                    <div>
+                      <span className="font-semibold text-[#344054]">Dùng kèm: </span>
+                      {accessories.map((rel) => `${rel.name} (${rel.sku})`).join(" · ")}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </CardContent>
