@@ -62,7 +62,7 @@ Lấy danh sách sản phẩm trong DB (phục vụ kiểm tra dữ liệu và d
 
 ## 3. `POST /api/chat/stream`
 
-Gửi một lượt hội thoại và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`).
+Gửi một lượt hội thoại và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`). Khi lượt kết thúc, Backend tự động upsert `chat_sessions` (`thread_id = session_id` với LangGraph Postgres Checkpointer) và lưu cặp tin nhắn `user` / `assistant` vào `chat_messages` kèm `trace` (`turn_id`, `latency_ms`, `tool_calls`, `tools`, `guardrail`, `artifacts`).
 
 **Request body:**
 ```json
@@ -143,6 +143,56 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
 ```
 *(Nếu `create_order_with_qr` thất bại, tool trả `ok: false` với các mã lỗi `CONFIRMATION_REQUIRED`, `MISSING_CUSTOMER_INFO`, `INVALID_PHONE`, `INVALID_PAYMENT_METHOD`, `INVALID_ITEMS`, `UNKNOWN_SKU`, `OUT_OF_STOCK`, `INSUFFICIENT_STOCK`, `INSTALLMENT_NOT_ELIGIBLE`, `ORDER_CREATION_FAILED`; các ca hết/thiếu hàng kèm danh sách `related` sản phẩm thay thế còn kho.)*
 
+### `GET /api/chat/sessions/{session_id}`
+
+Tải lại lịch sử hội thoại, tool trace, trạng thái Guardrail và `artifacts` theo `session_id` để Frontend khôi phục nguyên vẹn đoạn chat khi tải lại trang (F5).
+
+**Response `200 OK` (khi phiên chưa có tin nhắn nào):**
+```json
+{
+  "session_id": "550e8400-e29b-41d4-a716-446655440000",
+  "exists": false,
+  "stage": "consult",
+  "slots": {},
+  "messages": []
+}
+```
+
+**Response `200 OK` (khi phiên đã lưu lịch sử):**
+```json
+{
+  "session_id": "550e8400-e29b-41d4-a716-446655440000",
+  "exists": true,
+  "stage": "consult",
+  "slots": {},
+  "messages": [
+    {
+      "id": "msg-1",
+      "role": "user",
+      "text": "tư vấn bàn phím cơ cho macbook",
+      "tools": [],
+      "guardrail": null,
+      "artifacts": [],
+      "latency_ms": null,
+      "created_at": "2026-11-25T03:00:00+00:00"
+    },
+    {
+      "id": "msg-2",
+      "role": "assistant",
+      "text": "Dạ bên em gợi ý mẫu KeyFlow K2 Pro (KB-001) hỗ trợ macOS ạ.",
+      "tools": [
+        {"name": "search_products", "status": "done", "summary": "Tìm thấy 3 kết quả"}
+      ],
+      "guardrail": {"passed": true, "violations": [], "retried": false},
+      "artifacts": [
+        {"type": "products", "items": []}
+      ],
+      "latency_ms": 420,
+      "created_at": "2026-11-25T03:00:01+00:00"
+    }
+  ]
+}
+```
 
 ---
 

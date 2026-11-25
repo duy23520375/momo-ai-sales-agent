@@ -74,7 +74,7 @@ pnpm build
 
 - **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, `react-markdown` + `remark-gfm`, Google Fonts (`Be Vietnam Pro`, `JetBrains Mono`), SSE (`fetch` ReadableStream).
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 (async), asyncpg, Alembic, Pydantic v2, `sse-starlette`, `httpx`, VietQR QuickLink.
-- **Điều phối AI & LLM:** `LangGraph`, `langchain-core`, `langchain-openai` (kết nối GLM theo chuẩn OpenAI-compatible), `langchain-google-genai` (Gemini Flash fallback & Vision).
+- **Điều phối AI & LLM:** `LangGraph`, `langgraph-checkpoint-postgres` (`psycopg` / `psycopg-pool` cho PostgreSQL checkpointer), `langchain-core`, `langchain-openai` (kết nối GLM theo chuẩn OpenAI-compatible), `langchain-google-genai` (Gemini Flash fallback & Vision).
 - **Tìm kiếm & GraphRAG:** `sentence-transformers` tự host model `intfloat/multilingual-e5-small` (384 chiều, chạy CPU, kèm tiền tố `query: ` / `passage: `) + PostgreSQL 16 với `pgvector` và bảng cạnh đồ thị `kb_edges`.
 - **Giám sát & Kiểm soát chất lượng:** Guardrails kiểm chứng logic/số tiền/mã đơn thuần Python, Langfuse Cloud (tùy chọn cấu hình qua `.env`).
 - **Dữ liệu & Mã nguồn:** Toàn bộ mã nguồn, prompt, quy tắc kiểm duyệt và bộ dữ liệu cửa hàng (`be/data/*.json`) đều do đội tự xây mới hoàn toàn dưới dạng dữ liệu giả lập (synthetic) phục vụ demo cuộc thi.

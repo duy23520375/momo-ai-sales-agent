@@ -1412,7 +1412,11 @@ async def test_stream_chat_m1_serializes_concurrent_confirm_requests_per_session
             "create_order_with_qr": stub_create_order_with_qr,
         },
     )
+    async def _noop_save_chat_turn(**kwargs: Any) -> None:
+        return None
+
     monkeypatch.setattr(chat_api_module, "get_graph", lambda: graph)
+    monkeypatch.setattr(chat_api_module, "save_chat_turn", _noop_save_chat_turn)
 
     async def _drain_stream(msg: str) -> list[dict[str, str]]:
         resp = await stream_chat(ChatRequest(session_id="sess-m1-race", message=msg))

@@ -383,4 +383,10 @@ def build_graph(
 
 @lru_cache
 def get_graph() -> Any:
-    return build_graph(llm=get_llm(ALL_TOOLS), tools_by_name=TOOLS_BY_NAME)
+    from app.agent.checkpoint import get_checkpointer
+
+    return build_graph(
+        llm=get_llm(ALL_TOOLS),
+        tools_by_name=TOOLS_BY_NAME,
+        checkpointer=get_checkpointer(),
+    )

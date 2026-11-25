@@ -1,13 +1,27 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agent.checkpoint import close_checkpointer, init_checkpointer
 from app.api.approvals import router as approvals_router
 from app.api.chat import router as chat_router
 from app.api.health import router as health_router
 from app.api.products import router as products_router
 from app.config import settings
 
-app = FastAPI(title="MoMo AI Sales Agent API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    await init_checkpointer()
+    try:
+        yield
+    finally:
+        await close_checkpointer()
+
+
+app = FastAPI(title="MoMo AI Sales Agent API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

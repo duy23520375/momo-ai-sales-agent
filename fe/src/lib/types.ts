@@ -119,3 +119,22 @@ export interface ApprovalDecisionResponse {
   order_updated: boolean;
   message: string;
 }
+
+export interface ChatHistoryMessageOut {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  tools: ToolChipState[];
+  guardrail: GuardrailResult | null;
+  artifacts: ChatArtifact[];
+  latency_ms?: number | null;
+  created_at: string;
+}
+
+export interface ChatSessionHistoryResponse {
+  session_id: string;
+  exists: boolean;
+  stage: string;
+  slots: Record<string, unknown>;
+  messages: ChatHistoryMessageOut[];
+}
