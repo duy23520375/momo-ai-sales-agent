@@ -20,8 +20,10 @@ class Settings(BaseSettings):
     glm_base_url: str = "https://api.z.ai/api/paas/v4/"
     glm_model: str = "glm-5.3-flash"
     glm_thinking: bool = False
+    glm_vision_model: str = "glm-4.6v-flash"
     google_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    upload_dir: str = ".uploads"
 
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""

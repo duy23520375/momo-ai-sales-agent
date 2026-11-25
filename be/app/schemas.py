@@ -1,11 +1,26 @@
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+class UploadImageResponse(BaseModel):
+    ok: bool = True
+    image_ref: str
+    mime_type: str
+    size_bytes: int
+    url: str
 
 
 class ChatRequest(BaseModel):
     session_id: str = Field(..., min_length=1, max_length=128)
-    message: str = Field(..., min_length=1, max_length=4000)
+    message: str = Field(default="", max_length=4000)
+    image_ref: str | None = Field(default=None, max_length=128)
+
+    @model_validator(mode="after")
+    def _require_message_or_image(self) -> "ChatRequest":
+        if not self.message.strip() and not (self.image_ref and self.image_ref.strip()):
+            raise ValueError("Cần nhập nội dung tin nhắn hoặc đính kèm ảnh.")
+        return self
 
 
 class ProductItemOut(BaseModel):
@@ -89,6 +104,8 @@ class ChatHistoryMessageOut(BaseModel):
     id: str
     role: str
     text: str
+    image_ref: str | None = None
+    image_url: str | None = None
     tools: list[ToolChipOut] = Field(default_factory=list)
     guardrail: GuardrailOut | None = None
     artifacts: list[dict[str, Any]] = Field(default_factory=list)

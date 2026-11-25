@@ -3,20 +3,39 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 
-import { Composer } from "@/components/chat/Composer";
+import { Composer, type PendingImageAttachment } from "@/components/chat/Composer";
 import { MessageList } from "@/components/chat/MessageList";
 import { Button } from "@/components/ui/button";
-import { fetchChatSession, streamChat } from "@/lib/sse";
+import { fetchChatSession, resolveApiAssetUrl, streamChat, uploadChatImage } from "@/lib/sse";
 import type { ChatMessageItem, SseEvent } from "@/lib/types";
 
 const SESSION_KEY = "techdesk_session_id";
+const DEFAULT_IMAGE_PROMPT = "Nhờ shop xem giúp mình ảnh đính kèm này ạ.";
 
 export default function HomePage() {
   const sessionIdRef = useRef<string>("");
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [input, setInput] = useState<string>("");
+  const [attachment, setAttachment] = useState<PendingImageAttachment | null>(null);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+
+  function revokeTrackedBlobUrl() {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const existing = window.localStorage.getItem(SESSION_KEY);
@@ -44,6 +63,8 @@ export default function HomePage() {
                   id: item.id,
                   role: item.role,
                   text: item.text,
+                  imageRef: item.image_ref ?? null,
+                  imageUrl: item.image_url ? resolveApiAssetUrl(item.image_url) : null,
                   tools: item.tools,
                   guardrail: item.guardrail,
                   artifacts: item.artifacts,
@@ -75,15 +96,88 @@ export default function HomePage() {
 
   function handleResetSession() {
     abortRef.current?.abort();
+    revokeTrackedBlobUrl();
     const freshId = crypto.randomUUID();
     window.localStorage.setItem(SESSION_KEY, freshId);
     sessionIdRef.current = freshId;
     setMessages([]);
     setInput("");
+    setAttachment(null);
     setIsStreaming(false);
   }
 
-  async function runTurn(text: string, retryAssistantId?: string) {
+  async function handleAttachFile(file: File) {
+    if (isStreaming) {
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    revokeTrackedBlobUrl();
+    blobUrlRef.current = previewUrl;
+    setAttachment({
+      previewUrl,
+      name: file.name,
+      sizeBytes: file.size,
+      imageRef: null,
+      uploading: true,
+      error: null,
+    });
+
+    try {
+      const uploaded = await uploadChatImage(file);
+      if (blobUrlRef.current !== previewUrl) {
+        return;
+      }
+      setAttachment({
+        previewUrl,
+        name: file.name,
+        sizeBytes: uploaded.size_bytes,
+        imageRef: uploaded.image_ref,
+        uploading: false,
+        error: null,
+      });
+    } catch (err) {
+      if (blobUrlRef.current !== previewUrl) {
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Không tải ảnh lên được.";
+      setAttachment({
+        previewUrl,
+        name: file.name,
+        sizeBytes: file.size,
+        imageRef: null,
+        uploading: false,
+        error: message,
+      });
+    }
+  }
+
+  function handleRemoveAttachment() {
+    revokeTrackedBlobUrl();
+    setAttachment(null);
+  }
+
+  function handleSelectSample(sampleRef: string, label: string, prompt: string) {
+    if (isStreaming) {
+      return;
+    }
+    revokeTrackedBlobUrl();
+    setAttachment({
+      previewUrl: resolveApiAssetUrl(`/api/uploads/${sampleRef}`),
+      name: label,
+      imageRef: sampleRef,
+      uploading: false,
+      error: null,
+    });
+    setInput(prompt);
+  }
+
+  async function runTurn(params: {
+    text: string;
+    imageRef?: string | null;
+    imageUrl?: string | null;
+    retryAssistantId?: string;
+  }) {
+    const { text, imageRef = null, imageUrl = null, retryAssistantId } = params;
     const activeSessionId = ensureSessionId();
     const assistantMsgId = retryAssistantId ?? crypto.randomUUID();
 
@@ -108,7 +202,7 @@ export default function HomePage() {
       const userMsgId = crypto.randomUUID();
       setMessages((prev) => [
         ...prev,
-        { id: userMsgId, role: "user", text },
+        { id: userMsgId, role: "user", text, imageRef, imageUrl },
         {
           id: assistantMsgId,
           role: "assistant",
@@ -131,6 +225,7 @@ export default function HomePage() {
       await streamChat({
         sessionId: activeSessionId,
         message: text,
+        imageRef,
         signal: controller.signal,
         onEvent: (evt: SseEvent) => {
           if (evt.event === "tool_start") {
@@ -186,7 +281,24 @@ export default function HomePage() {
       return;
     }
     setInput("");
-    void runTurn(text);
+    void runTurn({ text });
+  }
+
+  function handleSubmitComposer() {
+    if (isStreaming || attachment?.uploading || attachment?.error) {
+      return;
+    }
+    const trimmed = input.trim();
+    const imageRef = attachment?.imageRef ?? null;
+    if (!trimmed && !imageRef) {
+      return;
+    }
+    const text = trimmed || DEFAULT_IMAGE_PROMPT;
+    const imageUrl = imageRef ? resolveApiAssetUrl(`/api/uploads/${imageRef}`) : null;
+    revokeTrackedBlobUrl();
+    setInput("");
+    setAttachment(null);
+    void runTurn({ text, imageRef, imageUrl });
   }
 
   function handleRetryLast() {
@@ -198,7 +310,12 @@ export default function HomePage() {
     if (!lastMsg || lastMsg.role !== "assistant" || !prevUser) {
       return;
     }
-    void runTurn(prevUser.text, lastMsg.id);
+    void runTurn({
+      text: prevUser.text,
+      imageRef: prevUser.imageRef ?? null,
+      imageUrl: prevUser.imageUrl ?? null,
+      retryAssistantId: lastMsg.id,
+    });
   }
 
   return (
@@ -247,10 +364,14 @@ export default function HomePage() {
       <Composer
         value={input}
         onChange={setInput}
-        onSubmit={() => handleSendPrompt(input)}
+        onSubmit={handleSubmitComposer}
         onQuickSend={handleSendPrompt}
         showQuickChips={messages.length > 0}
         disabled={isStreaming}
+        attachment={attachment}
+        onAttachFile={handleAttachFile}
+        onRemoveAttachment={handleRemoveAttachment}
+        onSelectSample={handleSelectSample}
       />
     </div>
   );
