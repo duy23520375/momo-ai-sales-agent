@@ -886,3 +886,187 @@ async def test_excess_transfer_approval_or_rejection_never_mutates_paid_order_or
         assert o9.payment_status == "paid"
         assert o9.order_status == "confirmed"
         assert p_kb.stock == 10
+
+
+def _make_unmatched_ticket(tid: int, code: str, amount: int, tx_ref: str) -> Ticket:
+    ticket = _make_approval_ticket(tid, code, "receipt_review", None)
+    ticket.payload.update(
+        {
+            "unmatched_transfer": True,
+            "transfer": {
+                "tx_ref": tx_ref,
+                "amount": amount,
+                "content": "158705867080-DH-0039-CHUYEN TIEN",
+                "received_at": datetime.now(UTC).isoformat(),
+            },
+        }
+    )
+    return ticket
+
+
+def _pending_order(code: str, total: int, **kw: object) -> SimpleNamespace:
+    base: dict[str, object] = {
+        "id": 37,
+        "order_code": code,
+        "total": total,
+        "payment_status": "pending",
+        "order_status": "created",
+        "items": [{"sku": "TST-001", "qty": 1}],
+    }
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+def _executed_sql(session: _FakeApprovalSession) -> list[str]:
+    from sqlalchemy.dialects import postgresql
+
+    out = []
+    for stmt in session.executed_stmts:
+        try:
+            out.append(str(stmt.compile(dialect=postgresql.dialect())))
+        except Exception:
+            out.append("")
+    return out
+
+
+@pytest.mark.asyncio
+async def test_owner_assigns_unmatched_transfer_to_order(monkeypatch: pytest.MonkeyPatch):
+    unmatched = _make_unmatched_ticket(60, "AP-0060", 2_000, "SEPAY-9001")
+    claim = _make_approval_ticket(61, "AP-0061", "receipt_review", "DH-0037")
+    order = _pending_order("DH-0037", 2_000)
+    session = _FakeApprovalSession(tickets=[unmatched, claim], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/approvals/AP-0060/approve",
+            json={"assign_order_code": "dh0037", "reviewer_note": "Khớp sao kê MoMo"},
+        )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["order_updated"] is True
+    assert body["approval"]["order_code"] == "DH-0037"
+    assert body["approval"]["status"] == "approved"
+    assert body["approval"]["transfer"]["tx_ref"] == "SEPAY-9001"
+    assert order.payment_status == "paid"
+    assert order.order_status == "confirmed"
+    # The customer's own "I already paid" ticket for that order is closed automatically.
+    assert claim.status == "approved"
+    sqls = _executed_sql(session)
+    assert any("pg_advisory_xact_lock" in s for s in sqls)
+    assert any(s.startswith("UPDATE payment_receipts") for s in sqls)
+
+
+@pytest.mark.asyncio
+async def test_owner_assign_unmatched_transfer_guards(monkeypatch: pytest.MonkeyPatch):
+    unmatched = _make_unmatched_ticket(70, "AP-0070", 2_000, "SEPAY-9002")
+    wrong_total = _pending_order("DH-0040", 1_890_000, id=40)
+    paid = _pending_order(
+        "DH-0041", 2_000, id=41, payment_status="paid", order_status="confirmed"
+    )
+    cancelled = _pending_order("DH-0042", 2_000, id=42, order_status="cancelled")
+    session = _FakeApprovalSession(tickets=[unmatched], orders=[wrong_total, paid, cancelled])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_missing = await client.post("/api/approvals/AP-0070/approve", json={})
+        assert r_missing.status_code == 400
+        r_bad = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "abc"}
+        )
+        assert r_bad.status_code == 400
+        r_404 = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "DH-0999"}
+        )
+        assert r_404.status_code == 404
+        r_amount = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "DH-0040"}
+        )
+        assert r_amount.status_code == 409
+        assert "lệch" in r_amount.json()["detail"]
+        r_paid = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "DH-0041"}
+        )
+        assert r_paid.status_code == 409
+        r_cancel = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "DH-0042"}
+        )
+        assert r_cancel.status_code == 409
+
+    # Nothing was mutated by any rejected attempt.
+    assert unmatched.status == "pending"
+    assert unmatched.order_code is None
+    assert wrong_total.payment_status == "pending"
+    assert cancelled.payment_status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_owner_assign_keeps_earlier_mismatch_review_open(monkeypatch: pytest.MonkeyPatch):
+    """Order already in review_required from an earlier wrong-amount transfer: settling it with
+    the unmatched transfer must keep that earlier review open so the extra money is refunded."""
+    unmatched = _make_unmatched_ticket(80, "AP-0080", 2_000, "SEPAY-9003")
+    mismatch = _make_approval_ticket(81, "AP-0081", "receipt_review", "DH-0036")
+    order = _pending_order("DH-0036", 2_000, id=36, payment_status="review_required")
+    session = _FakeApprovalSession(tickets=[unmatched, mismatch], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/approvals/AP-0080/approve", json={"assign_order_code": "DH-0036"}
+        )
+    assert r.status_code == 200, r.text
+    assert order.payment_status == "paid"
+    assert mismatch.status == "pending"
+    assert any("SEPAY-9003" in c["text"] for c in mismatch.comments)
+
+
+@pytest.mark.asyncio
+async def test_owner_rejects_unmatched_transfer_touches_no_order(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    unmatched = _make_unmatched_ticket(90, "AP-0090", 2_000, "SEPAY-9004")
+    order = _pending_order("DH-0037", 2_000)
+    session = _FakeApprovalSession(tickets=[unmatched], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/approvals/AP-0090/reject",
+            json={"reviewer_note": "Đã hoàn tiền cho khách", "assign_order_code": "DH-0037"},
+        )
+    assert r.status_code == 200
+    assert r.json()["order_updated"] is False
+    assert unmatched.status == "rejected"
+    assert unmatched.order_code is None
+    assert order.payment_status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_customer_receipt_claim_records_unmatched_candidates_privately(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    unmatched = _make_unmatched_ticket(100, "AP-0100", 2_000, "SEPAY-9005")
+    other_amount = _make_unmatched_ticket(101, "AP-0101", 9_000, "SEPAY-9006")
+    order = _pending_order("DH-0037", 2_000)
+    session = _FakeApprovalSession(
+        tickets=[unmatched, other_amount], orders=[order], next_ticket_id=102
+    )
+    monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
+
+    out = await request_owner_approval.ainvoke(
+        {
+            "kind": "receipt_review",
+            "order_code": "DH-0037",
+            "summary": "Khách báo đã chuyển 2.000đ lúc 16:34 nhưng ghi nhầm nội dung DH-0039.",
+        }
+    )
+    assert out["ok"] is True
+    claim = next(t for t in session.tickets if t.order_code == "DH-0037")
+    assert [c["tx_ref"] for c in claim.payload["candidate_transfers"]] == ["SEPAY-9005"]
+    # Other customers' transfer details never reach the LLM / customer-facing artifact.
+    assert "SEPAY-9005" not in str(out)
+    assert "AP-0100" not in str(out)

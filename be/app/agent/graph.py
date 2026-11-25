@@ -520,8 +520,10 @@ def _format_live_order_context(live_orders: dict[str, dict[str, Any]]) -> str:
         else:
             note = (
                 f"Chưa ghi nhận tiền về tài khoản (payment_status={p_status}, đơn={o_status}). "
-                "Nếu khách báo đã chuyển: nói thật hệ thống chưa thấy tiền về, nhờ khách chờ "
-                "ít phút hoặc gửi ảnh biên lai để đối chiếu."
+                "Nếu khách báo đã chuyển: nói thật hệ thống chưa thấy tiền về, nhờ khách kiểm tra "
+                "số tiền & nội dung CK có đúng mã đơn, chờ ít phút hoặc gửi ảnh biên lai; khách "
+                "khẳng định đã chuyển/ghi nhầm nội dung thì gọi request_owner_approval "
+                "(kind=receipt_review) cho đơn này."
             )
         lines.append(f"- {code}: {note}")
     return "\n".join(lines)

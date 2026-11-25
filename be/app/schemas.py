@@ -51,6 +51,8 @@ class HealthResponse(BaseModel):
 class ApprovalDecisionRequest(BaseModel):
     reviewer_note: str | None = Field(default=None, max_length=1000)
     approved_discount_pct: int | None = Field(default=None, ge=1, le=50)
+    # Required when approving an unmatched bank transfer: the order (DH-xxxx) to settle with it.
+    assign_order_code: str | None = Field(default=None, max_length=32)
 
     @field_validator("approved_discount_pct", mode="before")
     @classmethod
@@ -74,6 +76,10 @@ class ApprovalItemOut(BaseModel):
     reviewed_at: str | None = None
     comments: list[dict[str, Any]]
     created_at: str
+    # Unmatched bank transfer awaiting manual assignment (tx_ref, amount, content, received_at).
+    transfer: dict[str, Any] | None = None
+    # Unmatched transfers with the same amount, attached to a customer's payment claim.
+    candidate_transfers: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ApprovalsListResponse(BaseModel):

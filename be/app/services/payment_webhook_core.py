@@ -90,6 +90,101 @@ async def _upsert_payment_approval_ticket(
     return str(ticket.code)
 
 
+UNMATCHED_TRANSFER_KEY = "unmatched_transfer"
+_UNMATCHED_CONTENT_MAX = 160
+_CANDIDATE_SCAN_LIMIT = 50
+
+
+def _fmt_vnd(amount: int) -> str:
+    return f"{int(amount):,}₫".replace(",", ".")
+
+
+async def _create_unmatched_transfer_ticket(
+    session: AsyncSession,
+    *,
+    tx_ref: str,
+    amount: int,
+    content: str,
+    parsed_order_code: str | None,
+) -> str:
+    """Báo chủ shop khoản tiền vào không khớp đơn nào (khách ghi sai/thiếu nội dung CK).
+    Phiếu không gắn `order_code` nên không bao giờ hiện trong phiên chat của khách."""
+    shown_content = content[:_UNMATCHED_CONTENT_MAX]
+    code_note = (
+        f" (mã {parsed_order_code} không tồn tại)" if parsed_order_code is not None else ""
+    )
+    summary = (
+        f"Ngân hàng báo có {_fmt_vnd(amount)} (mã GD {tx_ref}) nhưng nội dung chuyển khoản "
+        f'"{shown_content}" không khớp đơn hàng nào{code_note}. Cần chủ shop đối chiếu, '
+        "gán vào đúng đơn (assign_order_code) hoặc hoàn tiền cho khách."
+    )
+    now_iso = datetime.now(UTC).isoformat()
+    ticket = Ticket(
+        code=f"PENDING-{uuid4().hex[:16]}",
+        kind="approval",
+        order_code=None,
+        status="pending",
+        priority="high",
+        summary=summary,
+        payload={
+            "approval_kind": "receipt_review",
+            "requested_discount_pct": None,
+            UNMATCHED_TRANSFER_KEY: True,
+            "transfer": {
+                "tx_ref": tx_ref,
+                "amount": int(amount),
+                "content": shown_content,
+                "received_at": now_iso,
+            },
+        },
+        comments=[{"text": summary, "created_at": now_iso}],
+    )
+    session.add(ticket)
+    await session.flush()
+    ticket.code = format_approval_code(ticket.id)
+    await session.flush()
+    return str(ticket.code)
+
+
+async def list_unmatched_transfer_candidates(
+    session: AsyncSession,
+    *,
+    amount: int,
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    """Các khoản tiền chưa khớp (phiếu đang chờ) có đúng số tiền này, mới nhất trước.
+    Chỉ dùng nội bộ cho chủ shop đối chiếu, không đưa vào lời thoại/artifact của khách."""
+    rows = (
+        await session.execute(
+            select(Ticket)
+            .where(
+                Ticket.kind == "approval",
+                Ticket.status.in_(AWAITING_APPROVAL_STATUSES),
+                Ticket.order_code.is_(None),
+            )
+            .order_by(Ticket.id.desc())
+            .limit(_CANDIDATE_SCAN_LIMIT)
+        )
+    ).scalars().all()
+    candidates: list[dict[str, Any]] = []
+    for ticket in rows:
+        payload = ticket.payload or {}
+        transfer = payload.get("transfer") or {}
+        if not payload.get(UNMATCHED_TRANSFER_KEY) or transfer.get("amount") != int(amount):
+            continue
+        candidates.append(
+            {
+                "approval_code": str(ticket.code),
+                "tx_ref": transfer.get("tx_ref"),
+                "amount": int(amount),
+                "received_at": transfer.get("received_at"),
+            }
+        )
+        if len(candidates) >= limit:
+            break
+    return candidates
+
+
 async def reconcile_incoming_transfer_in_session(
     session: AsyncSession,
     *,
@@ -219,7 +314,15 @@ async def reconcile_incoming_transfer_in_session(
         order_updated = False
         approval_code: str | None = None
 
-        if order is not None:
+        if order is None:
+            approval_code = await _create_unmatched_transfer_ticket(
+                session,
+                tx_ref=clean_tx_ref,
+                amount=transfer_amount,
+                content=clean_content,
+                parsed_order_code=parsed_order_code,
+            )
+        else:
             if risk_status == "valid":
                 prior_payment_status = str(getattr(order, "payment_status", "") or "")
                 order.payment_status = "paid"
@@ -320,7 +423,10 @@ async def reconcile_incoming_transfer_in_session(
             f"Đã xác nhận thanh toán đơn {matched_code} và chuyển sang chuẩn bị giao hàng."
         )
     elif risk_status == "unmatched":
-        msg = "Đã ghi nhận biến động số dư nhưng chưa khớp mã đơn DH-xxxx."
+        msg = (
+            "Đã ghi nhận biến động số dư nhưng chưa khớp mã đơn DH-xxxx; "
+            f"đã tạo {approval_code} để chủ shop đối chiếu."
+        )
     else:
         msg = f"Đã ghi nhận giao dịch {clean_tx_ref} ở trạng thái {risk_status}."
 

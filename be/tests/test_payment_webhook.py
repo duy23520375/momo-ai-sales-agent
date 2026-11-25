@@ -138,6 +138,14 @@ class _FakeWebhookSession:
                     return _FakeExecResult([order])
             return _FakeExecResult([])
 
+        if "FROM tickets" in sql and "order_code IS NULL" in sql:
+            unlinked = [
+                t
+                for t in self.tickets
+                if t.kind == "approval" and t.status in {"pending", "open"} and not t.order_code
+            ]
+            return _FakeExecResult(list(reversed(unlinked)))
+
         if "FROM tickets" in sql:
             matched = [
                 t
@@ -656,3 +664,79 @@ async def test_sepay_webhook_ignores_transfer_into_other_bank_account(
             json={**base, "id": 7003, "accountNumber": "9999999999"},
         )
         assert r_demo.json()["payment_status"] == "paid"
+
+
+@pytest.mark.asyncio
+async def test_unmatched_transfer_opens_owner_ticket_once_without_order():
+    """A transfer whose content has no valid order code (or a non-existent one) must alert the
+    owner with a receipt_review ticket that is NOT linked to any order (customers never see it).
+    """
+    session = _FakeWebhookSession()
+    res = await reconcile_incoming_transfer_in_session(
+        session,
+        tx_ref="SEPAY-4001",
+        transfer_amount=2_000,
+        content="158705867080-DH-0039-CHUYEN TIEN-MOMO",
+    )
+    assert res["risk_status"] == "unmatched"
+    assert res["order_updated"] is False
+    assert res["approval_code"] and res["approval_code"].startswith("AP-")
+    assert len(session.tickets) == 1
+    ticket = session.tickets[0]
+    assert ticket.order_code is None
+    assert ticket.kind == "approval" and ticket.status == "pending"
+    assert ticket.priority == "high"
+    assert ticket.payload["approval_kind"] == "receipt_review"
+    assert ticket.payload["unmatched_transfer"] is True
+    assert ticket.payload["transfer"]["tx_ref"] == "SEPAY-4001"
+    assert ticket.payload["transfer"]["amount"] == 2_000
+    assert "2.000₫" in ticket.summary and "DH-0039" in ticket.summary
+
+    # Same SePay retry -> duplicate receipt, no second ticket.
+    dup = await reconcile_incoming_transfer_in_session(
+        session,
+        tx_ref="SEPAY-4001",
+        transfer_amount=2_000,
+        content="158705867080-DH-0039-CHUYEN TIEN-MOMO",
+    )
+    assert dup["duplicate"] is True
+    assert len(session.tickets) == 1
+
+    # No order code at all.
+    res2 = await reconcile_incoming_transfer_in_session(
+        session, tx_ref="SEPAY-4002", transfer_amount=50_000, content="chuyen tien an trua"
+    )
+    assert res2["risk_status"] == "unmatched"
+    assert len(session.tickets) == 2
+    assert session.tickets[1].order_code is None
+
+
+@pytest.mark.asyncio
+async def test_list_unmatched_transfer_candidates_filters_by_amount():
+    from app.services.payment_webhook_core import list_unmatched_transfer_candidates
+
+    session = _FakeWebhookSession()
+    await reconcile_incoming_transfer_in_session(
+        session, tx_ref="SEPAY-4101", transfer_amount=2_000, content="sai noi dung"
+    )
+    await reconcile_incoming_transfer_in_session(
+        session, tx_ref="SEPAY-4102", transfer_amount=9_000, content="sai noi dung khac"
+    )
+    cands = await list_unmatched_transfer_candidates(session, amount=2_000)
+    assert [c["tx_ref"] for c in cands] == ["SEPAY-4101"]
+    assert cands[0]["approval_code"].startswith("AP-")
+    assert cands[0]["amount"] == 2_000
+
+
+def test_pending_context_and_prompt_route_wrong_content_claims_to_owner():
+    from app.agent.graph import _format_live_order_context
+    from app.agent.prompts import build_system_prompt
+
+    pending_ctx = _format_live_order_context(
+        {"DH-0037": {"payment_status": "pending", "order_status": "created", "total": 2_000}}
+    )
+    assert "request_owner_approval" in pending_ctx
+    assert "receipt_review" in pending_ctx
+    prompt = build_system_prompt()
+    assert 'kind="receipt_review"' in prompt
+    assert "nội dung" in prompt and "không nói đã nhận tiền" in prompt

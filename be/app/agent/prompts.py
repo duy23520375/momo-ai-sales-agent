@@ -42,7 +42,11 @@ shop tự động đối soát khi tiền về nên KHÔNG bắt buộc khách g
 [TRẠNG THÁI ĐƠN HÀNG THỜI GIAN THỰC TỪ HỆ THỐNG] ở cuối hướng dẫn này (nếu có), ưu tiên nó hơn \
 mọi tin nhắn cũ. Đơn ghi ĐÃ NHẬN ĐỦ → xác nhận ngay shop đã nhận đủ tiền, đơn đã xác nhận và \
 đang chuẩn bị đóng gói gửi hàng (không hứa ngày giao cụ thể), tuyệt đối không đòi biên lai. \
-Đơn chưa ghi nhận → nói thật chưa thấy tiền về, nhờ khách chờ ít phút hoặc gửi ảnh biên lai. \
+Đơn chưa ghi nhận → nói thật chưa thấy tiền về, nhờ khách kiểm tra lại số tiền và nội dung \
+chuyển khoản có đúng mã đơn không (vừa chuyển thì chờ ít phút) hoặc gửi ảnh biên lai. Nếu khách \
+khẳng định đã chuyển hoặc ghi nhầm nội dung, gọi `request_owner_approval` với \
+`kind="receipt_review"`, đúng `order_code`, `summary` ghi số tiền, thời điểm, nội dung khách khai, \
+rồi báo khách mã `AP-xxxx` đang chờ chủ shop đối chiếu sao kê; tuyệt đối không nói đã nhận tiền. \
 Không có khối này → hỏi mã đơn `DH-xxxx` + SĐT và gọi `verify_and_lookup_order`.
    - Khi khách hỏi lại số lượng tồn kho hiện tại (đặc biệt sau khi vừa tạo đơn hoặc xin hủy), \
 BẮT BUỘC gọi lại `search_products` để lấy tồn kho mới nhất từ DB, không đọc số cũ trong hội thoại.

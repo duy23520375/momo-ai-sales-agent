@@ -195,6 +195,24 @@ export interface ApprovalItem {
   reviewed_at: string | null;
   comments: ApprovalComment[];
   created_at: string;
+  /** Unmatched bank transfer awaiting manual assignment to an order. */
+  transfer?: UnmatchedTransfer | null;
+  /** Same-amount unmatched transfers attached to a customer's "I already paid" claim. */
+  candidate_transfers?: CandidateTransfer[];
+}
+
+export interface UnmatchedTransfer {
+  tx_ref: string;
+  amount: number;
+  content: string;
+  received_at: string;
+}
+
+export interface CandidateTransfer {
+  approval_code: string;
+  tx_ref: string;
+  amount: number;
+  received_at: string | null;
 }
 
 export interface ApprovalsListResponse {
@@ -205,6 +223,8 @@ export interface ApprovalsListResponse {
 export interface ApprovalDecisionRequest {
   reviewer_note?: string | null;
   approved_discount_pct?: number | null;
+  /** Required when approving an unmatched transfer: the DH-xxxx order to settle. */
+  assign_order_code?: string | null;
 }
 
 export interface ApprovalDecisionResponse {

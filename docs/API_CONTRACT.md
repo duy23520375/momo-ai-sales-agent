@@ -318,7 +318,9 @@ Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `
           "created_at": "2026-11-24T13:00:00+00:00"
         }
       ],
-      "created_at": "2026-11-24T13:00:00+00:00"
+      "created_at": "2026-11-24T13:00:00+00:00",
+      "transfer": null,
+      "candidate_transfers": []
     }
   ],
   "total": 1
@@ -335,10 +337,19 @@ Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `F
 ```json
 {
   "reviewer_note": "Đã đối chiếu sao kê VCB",
-  "approved_discount_pct": 12
+  "approved_discount_pct": 12,
+  "assign_order_code": null
 }
 ```
 *(Trường `approved_discount_pct` là tùy chọn `1..50`, chỉ dùng khi duyệt `b2b_discount` để chốt % khác với mức khách đề xuất.)*
+
+**Gán giao dịch chưa khớp (`transfer != null`):** khi **duyệt** phiếu giao dịch chưa khớp, bắt buộc truyền `"assign_order_code": "DH-0037"` (chấp nhận `dh0037`, `DH-37`). Hệ thống khóa tuần tự theo đơn, kiểm tra rồi mới ghi:
+- `400` nếu thiếu/sai định dạng mã đơn; `404` nếu đơn không tồn tại.
+- `409` nếu đơn đã `paid` (tiền chuyển dư → hãy từ chối và hoàn tiền), đơn `cancelled`/`refund_approved`, hoặc **số tiền giao dịch lệch tổng đơn** (chống gán nhầm đơn).
+- Thành công: đơn → `payment_status = "paid"` (`created` → `confirmed`), `payment_receipts` của giao dịch chuyển sang `order_code` mới với `risk_status = "valid"`, phiếu nhận `order_code`. Các phiếu `receipt_review` đang chờ của đơn đó (khách báo đã chuyển) được tự động đóng; riêng đơn đang `review_required` do khoản chuyển lệch trước đó thì giữ phiếu cũ mở để hoàn khoản đó.
+- **Từ chối** phiếu giao dịch chưa khớp (đã hoàn tiền cho khách) chỉ đóng phiếu, không đụng đơn nào (`assign_order_code` bị bỏ qua).
+
+Phiếu `receipt_review` do Agent tạo khi khách báo đã chuyển mà đơn chưa ghi nhận sẽ kèm `candidate_transfers` = các giao dịch chưa khớp **cùng số tiền** để chủ shop đối chiếu (chỉ trả qua API này, không đưa vào lời thoại hay artifact của khách).
 
 **Response `200 OK`:**
 ```json
@@ -374,6 +385,9 @@ Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `F
 Nhận Webhook biến động số dư chuẩn SePay (xác thực header `Authorization: Apikey <PAYMENT_WEBHOOK_API_KEY>` bằng `secrets.compare_digest`). Tự động trích xuất mã đơn `DH-xxxx` (chấp nhận cả khi ngân hàng xóa dấu gạch ngang như `DH0012` / `DH 0012` qua NAPAS 247), chèn chống trùng nguyên tử vào `payment_receipts` (`ON CONFLICT (tx_ref) DO NOTHING`) và khóa dòng `Order` (`FOR UPDATE`):
 - Tiền vào khớp đúng `Order.total` trên đơn chưa hủy/hoàn → tự động đổi `payment_status = "paid"`, `order_status = "confirmed"` (chuyển sang khâu đóng gói gửi hàng).
 - Lệch tiền / chuyển đúp / chuyển vào đơn đã hủy → chuyển `review_required` hoặc tạo phiếu `AP-xxxx` trình chủ shop xử lý.
+- Nội dung chuyển khoản không chứa mã đơn hợp lệ hoặc mã đơn không tồn tại (khách ghi sai/thiếu nội dung) → lưu `payment_receipts.risk_status = "unmatched"` và tạo phiếu `AP-xxxx` loại `receipt_review` **không gắn `order_code`** (payload `unmatched_transfer = true`, `transfer = {tx_ref, amount, content, received_at}`) để chủ shop đối chiếu rồi gán vào đúng đơn bằng `assign_order_code`. Phiếu này không bao giờ hiện trong phiên chat của khách.
+- Chỉ nhận giao dịch vào đúng `SHOP_ACCOUNT_NO` (so khớp phần chữ số của `accountNumber` / `subAccount`); giao dịch vào tài khoản khác trả `ignored = true`.
+- Các giao dịch của cùng một đơn được tuần tự hóa bằng `pg_advisory_xact_lock` trước khi khóa `tickets` → `orders`.
 
 ### `GET /api/orders/{order_code}/payment-status?session_id={session_id}`
 
