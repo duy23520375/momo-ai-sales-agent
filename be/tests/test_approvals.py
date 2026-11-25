@@ -212,12 +212,16 @@ def _match_ticket_clause(ticket: Ticket, crit: object) -> bool:
         if op_name == "ne":
             return ticket.id != right_val
         return ticket.id == right_val
+    if left_name == "code" and isinstance(right_val, (list, tuple, set)):
+        return ticket.code in right_val
     if left_name == "code" and right_val is not None:
         return ticket.code == right_val
     if left_name == "status" and isinstance(right_val, str):
         return ticket.status == right_val
     if left_name == "status" and isinstance(right_val, (list, tuple, set)):
         return ticket.status in right_val
+    if left_name == "order_code" and isinstance(right_val, (list, tuple, set)):
+        return ticket.order_code in right_val
     if left_name == "order_code" and right_val is not None:
         return ticket.order_code == right_val
     if getattr(getattr(left, "left", None), "name", None) == "payload":
@@ -296,7 +300,9 @@ class _FakeApprovalSession:
             for crit in getattr(stmt, "_where_criteria", ()):
                 left_name = getattr(getattr(crit, "left", None), "name", None)
                 right_val = getattr(getattr(crit, "right", None), "value", None)
-                if left_name == "order_code" and right_val is not None:
+                if left_name == "order_code" and isinstance(right_val, (list, tuple, set)):
+                    rows = [o for o in rows if o.order_code in right_val]
+                elif left_name == "order_code" and right_val is not None:
                     rows = [o for o in rows if o.order_code == right_val]
             if first_col.get("name") == "id":
                 return _FakeResult([getattr(o, "id", idx + 1) for idx, o in enumerate(rows)])
@@ -1070,3 +1076,42 @@ async def test_customer_receipt_claim_records_unmatched_candidates_privately(
     # Other customers' transfer details never reach the LLM / customer-facing artifact.
     assert "SEPAY-9005" not in str(out)
     assert "AP-0100" not in str(out)
+
+
+@pytest.mark.asyncio
+async def test_approvals_list_drops_stale_candidates(monkeypatch: pytest.MonkeyPatch):
+    """Suggestions are snapshots: a transfer already assigned/rejected (or deleted) and an order
+    already paid must not keep showing up as candidates on other tickets."""
+    open_transfer = _make_unmatched_ticket(200, "AP-0200", 2_000, "SEPAY-A")
+    decided_transfer = _make_unmatched_ticket(201, "AP-0201", 2_000, "SEPAY-B")
+    decided_transfer.status = "approved"
+    claim = _make_approval_ticket(210, "AP-0210", "receipt_review", "DH-0201")
+    claim.payload["candidate_transfers"] = [
+        {"approval_code": "AP-0200", "tx_ref": "SEPAY-A", "amount": 2_000, "received_at": None},
+        {"approval_code": "AP-0201", "tx_ref": "SEPAY-B", "amount": 2_000, "received_at": None},
+        {"approval_code": "AP-0299", "tx_ref": "GONE", "amount": 2_000, "received_at": None},
+    ]
+    open_transfer.payload["candidate_orders"] = [
+        {"order_code": "DH-0201", "total": 2_000, "created_at": None, "claim_code": None},
+        {"order_code": "DH-0202", "total": 2_000, "created_at": None, "claim_code": None},
+        {"order_code": "DH-0203", "total": 2_000, "created_at": None, "claim_code": None},
+    ]
+    session = _FakeApprovalSession(
+        tickets=[open_transfer, decided_transfer, claim],
+        orders=[
+            _pending_order("DH-0201", 2_000, id=201),
+            _pending_order("DH-0202", 2_000, id=202, payment_status="paid",
+                           order_status="confirmed"),
+        ],
+    )
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.get("/api/approvals", params={"status": "pending"})
+    assert r.status_code == 200
+    items = {i["code"]: i for i in r.json()["items"]}
+    assert [c["tx_ref"] for c in items["AP-0210"]["candidate_transfers"]] == ["SEPAY-A"]
+    assert [c["order_code"] for c in items["AP-0200"]["candidate_orders"]] == ["DH-0201"]
+    # Claim filed after the snapshot is reflected live.
+    assert items["AP-0200"]["candidate_orders"][0]["claim_code"] == "AP-0210"

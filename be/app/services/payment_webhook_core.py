@@ -101,7 +101,7 @@ def _fmt_vnd(amount: int) -> str:
     return f"{int(amount):,}₫".replace(",", ".")
 
 
-def _is_open_customer_claim(ticket: Ticket) -> bool:
+def is_open_customer_claim(ticket: Ticket) -> bool:
     payload = ticket.payload or {}
     return (
         payload.get("approval_kind") == "receipt_review"
@@ -151,7 +151,7 @@ async def _suggest_orders_for_unmatched(
         )
         .scalars()
         .all()
-        if _is_open_customer_claim(t)
+        if is_open_customer_claim(t)
     ]
     claim_by_order: dict[str, Ticket] = {}
     for claim in claims:

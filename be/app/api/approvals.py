@@ -23,6 +23,7 @@ from app.services.approval_core import (
 from app.services.payment_webhook_core import (
     UNMATCHED_TRANSFER_KEY,
     extract_order_code_from_transfer,
+    is_open_customer_claim,
 )
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
@@ -53,6 +54,79 @@ def _serialize_approval(ticket: Ticket) -> ApprovalItemOut:
         candidate_transfers=list(payload.get("candidate_transfers") or []),
         candidate_orders=list(payload.get("candidate_orders") or []),
     )
+
+
+async def _drop_stale_candidates(session: Any, items: list[ApprovalItemOut]) -> None:
+    """Candidate lists are snapshots taken when a ticket was written. At read time keep only
+    transfers whose unmatched ticket is still awaiting a decision and orders still waiting for
+    payment, so an already assigned/refunded transfer or paid order never misleads the owner.
+    Read-only: no row locks are taken."""
+    ap_codes = {
+        str(c["approval_code"])
+        for item in items
+        for c in item.candidate_transfers
+        if c.get("approval_code")
+    }
+    order_codes = {
+        str(c["order_code"]) for item in items for c in item.candidate_orders if c.get("order_code")
+    }
+    open_codes: set[str] = set()
+    if ap_codes:
+        open_codes = {
+            str(t.code)
+            for t in (
+                await session.execute(
+                    select(Ticket).where(
+                        Ticket.kind == "approval",
+                        Ticket.code.in_(sorted(ap_codes)),
+                        Ticket.status.in_(AWAITING_APPROVAL_STATUSES),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+            if t.code in ap_codes and t.status in AWAITING_APPROVAL_STATUSES
+        }
+    pending_codes: set[str] = set()
+    if order_codes:
+        pending_codes = {
+            str(o.order_code)
+            for o in (
+                await session.execute(
+                    select(Order).where(Order.order_code.in_(sorted(order_codes)))
+                )
+            )
+            .scalars()
+            .all()
+            if o.order_code in order_codes
+            and o.payment_status == "pending"
+            and o.order_status == "created"
+        }
+    # Customer claims filed after the snapshot was taken are reflected too.
+    claim_by_order: dict[str, str] = {}
+    if pending_codes:
+        for t in (
+            await session.execute(
+                select(Ticket)
+                .where(
+                    Ticket.kind == "approval",
+                    Ticket.status.in_(AWAITING_APPROVAL_STATUSES),
+                    Ticket.order_code.in_(sorted(pending_codes)),
+                )
+                .order_by(Ticket.id.asc())
+            )
+        ).scalars().all():
+            if t.order_code in pending_codes and is_open_customer_claim(t):
+                claim_by_order.setdefault(str(t.order_code), str(t.code))
+    for item in items:
+        item.candidate_transfers = [
+            c for c in item.candidate_transfers if c.get("approval_code") in open_codes
+        ]
+        item.candidate_orders = [
+            {**c, "claim_code": claim_by_order.get(str(c["order_code"]))}
+            for c in item.candidate_orders
+            if c.get("order_code") in pending_codes
+        ]
 
 
 @router.get("", response_model=ApprovalsListResponse)
@@ -103,8 +177,9 @@ async def list_approvals(
     async with SessionLocal() as session:
         total = int((await session.execute(count_stmt)).scalar_one())
         rows = list((await session.execute(list_stmt)).scalars().all())
+        items = [_serialize_approval(row) for row in rows]
+        await _drop_stale_candidates(session, items)
 
-    items = [_serialize_approval(row) for row in rows]
     return ApprovalsListResponse(items=items, total=total)
 
 
@@ -433,6 +508,7 @@ async def _decide_approval(
 
             await session.flush()
             approval_out = _serialize_approval(ticket)
+            await _drop_stale_candidates(session, [approval_out])
 
     verb = "đã duyệt" if decision == "approved" else "đã từ chối"
     return ApprovalDecisionResponse(
