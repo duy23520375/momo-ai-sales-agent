@@ -199,6 +199,16 @@ export interface ApprovalItem {
   transfer?: UnmatchedTransfer | null;
   /** Same-amount unmatched transfers attached to a customer's "I already paid" claim. */
   candidate_transfers?: CandidateTransfer[];
+  /** Pending bank-transfer orders with the same amount, suggested for an unmatched transfer. */
+  candidate_orders?: CandidateOrder[];
+}
+
+export interface CandidateOrder {
+  order_code: string;
+  total: number;
+  created_at: string | null;
+  /** Open "I already paid" ticket the customer filed for this order, if any. */
+  claim_code: string | null;
 }
 
 export interface UnmatchedTransfer {

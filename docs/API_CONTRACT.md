@@ -320,7 +320,8 @@ Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `
       ],
       "created_at": "2026-11-24T13:00:00+00:00",
       "transfer": null,
-      "candidate_transfers": []
+      "candidate_transfers": [],
+      "candidate_orders": []
     }
   ],
   "total": 1
@@ -350,6 +351,8 @@ Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `F
 - **Từ chối** phiếu giao dịch chưa khớp (đã hoàn tiền cho khách) chỉ đóng phiếu, không đụng đơn nào (`assign_order_code` bị bỏ qua).
 
 Phiếu `receipt_review` do Agent tạo khi khách báo đã chuyển mà đơn chưa ghi nhận sẽ kèm `candidate_transfers` = các giao dịch chưa khớp **cùng số tiền** để chủ shop đối chiếu (chỉ trả qua API này, không đưa vào lời thoại hay artifact của khách).
+
+Phiếu giao dịch chưa khớp kèm `candidate_orders` = tối đa 5 đơn **chuyển khoản đang chờ** (`pending`/`created`, không phải COD) có **đúng số tiền**, tạo trong 48 giờ, mới nhất trước — `{order_code, total, created_at, claim_code}`; `claim_code` là phiếu "khách báo đã chuyển" của đơn đó nếu có. Chủ shop gán được ngay mà không cần chờ khách báo. Ngược lại, nếu khách đã báo chuyển **trước** khi tiền về, giao dịch chưa khớp được tự động thêm vào `candidate_transfers` của phiếu khách (kèm bình luận). Đây chỉ là gợi ý: hệ thống không bao giờ tự gán theo số tiền.
 
 **Response `200 OK`:**
 ```json

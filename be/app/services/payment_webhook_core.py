@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -93,10 +93,83 @@ async def _upsert_payment_approval_ticket(
 UNMATCHED_TRANSFER_KEY = "unmatched_transfer"
 _UNMATCHED_CONTENT_MAX = 160
 _CANDIDATE_SCAN_LIMIT = 50
+_CANDIDATE_ORDER_LIMIT = 5
+_CANDIDATE_ORDER_WINDOW_SQL = "interval '48 hours'"
 
 
 def _fmt_vnd(amount: int) -> str:
     return f"{int(amount):,}₫".replace(",", ".")
+
+
+def _is_open_customer_claim(ticket: Ticket) -> bool:
+    payload = ticket.payload or {}
+    return (
+        payload.get("approval_kind") == "receipt_review"
+        and not payload.get("excess_transfer")
+        and not payload.get(UNMATCHED_TRANSFER_KEY)
+    )
+
+
+async def _suggest_orders_for_unmatched(
+    session: AsyncSession,
+    *,
+    amount: int,
+) -> tuple[list[dict[str, Any]], list[Ticket]]:
+    """Gợi ý (không tự gán) các đơn chuyển khoản đang chờ có ĐÚNG số tiền này, tạo trong
+    `_CANDIDATE_ORDER_WINDOW_SQL`, mới nhất trước; kèm phiếu "khách báo đã chuyển" của các đơn
+    đó (khóa FOR UPDATE để ghi thêm ứng viên mà không mất cập nhật song song)."""
+    orders = (
+        await session.execute(
+            select(Order)
+            .where(
+                Order.total == int(amount),
+                Order.payment_status == "pending",
+                Order.order_status == "created",
+                Order.payment_method != "cod",
+                Order.created_at >= func.now() - literal_column(_CANDIDATE_ORDER_WINDOW_SQL),
+            )
+            .order_by(Order.created_at.desc())
+            .limit(_CANDIDATE_ORDER_LIMIT)
+        )
+    ).scalars().all()
+    if not orders:
+        return [], []
+
+    claims = [
+        t
+        for t in (
+            await session.execute(
+                select(Ticket)
+                .where(
+                    Ticket.kind == "approval",
+                    Ticket.status.in_(AWAITING_APPROVAL_STATUSES),
+                    Ticket.order_code.in_([o.order_code for o in orders]),
+                )
+                .order_by(Ticket.id.asc())
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
+        if _is_open_customer_claim(t)
+    ]
+    claim_by_order: dict[str, Ticket] = {}
+    for claim in claims:
+        claim_by_order.setdefault(str(claim.order_code), claim)
+
+    suggestions = []
+    for order in orders:
+        claim = claim_by_order.get(str(order.order_code))
+        created_at = getattr(order, "created_at", None)
+        suggestions.append(
+            {
+                "order_code": str(order.order_code),
+                "total": int(order.total),
+                "created_at": created_at.isoformat() if created_at is not None else None,
+                "claim_code": str(claim.code) if claim is not None else None,
+            }
+        )
+    return suggestions, list(claim_by_order.values())
 
 
 async def _create_unmatched_transfer_ticket(
@@ -113,10 +186,22 @@ async def _create_unmatched_transfer_ticket(
     code_note = (
         f" (mã {parsed_order_code} không tồn tại)" if parsed_order_code is not None else ""
     )
+    candidate_orders, open_claims = await _suggest_orders_for_unmatched(session, amount=amount)
+    if candidate_orders:
+        hints = ", ".join(
+            f"{c['order_code']} (khách đã báo chuyển, {c['claim_code']})"
+            if c["claim_code"]
+            else c["order_code"]
+            for c in candidate_orders
+        )
+        suggestion_note = f" Đơn đang chờ cùng số tiền: {hints}."
+    else:
+        suggestion_note = " Chưa thấy đơn đang chờ nào cùng số tiền trong 48 giờ qua."
     summary = (
         f"Ngân hàng báo có {_fmt_vnd(amount)} (mã GD {tx_ref}) nhưng nội dung chuyển khoản "
         f'"{shown_content}" không khớp đơn hàng nào{code_note}. Cần chủ shop đối chiếu, '
         "gán vào đúng đơn (assign_order_code) hoặc hoàn tiền cho khách."
+        f"{suggestion_note}"
     )
     now_iso = datetime.now(UTC).isoformat()
     ticket = Ticket(
@@ -136,12 +221,39 @@ async def _create_unmatched_transfer_ticket(
                 "content": shown_content,
                 "received_at": now_iso,
             },
+            "candidate_orders": candidate_orders,
         },
         comments=[{"text": summary, "created_at": now_iso}],
     )
     session.add(ticket)
     await session.flush()
     ticket.code = format_approval_code(ticket.id)
+
+    # The customer may have reported "I already paid" before this transfer arrived: attach it
+    # to their claim so the owner sees the match from either ticket. Never auto-approved.
+    candidate = {
+        "approval_code": str(ticket.code),
+        "tx_ref": tx_ref,
+        "amount": int(amount),
+        "received_at": now_iso,
+    }
+    for claim in open_claims:
+        claim_payload = dict(claim.payload or {})
+        existing = list(claim_payload.get("candidate_transfers") or [])
+        if any(c.get("tx_ref") == tx_ref for c in existing):
+            continue
+        claim_payload["candidate_transfers"] = [*existing, candidate]
+        claim.payload = claim_payload
+        claim.comments = [
+            *list(claim.comments or []),
+            {
+                "text": (
+                    f"Có khoản {_fmt_vnd(amount)} chưa khớp nội dung vừa về (mã GD {tx_ref}, "
+                    f"{ticket.code}); chủ shop đối chiếu rồi gán vào đơn này."
+                ),
+                "created_at": now_iso,
+            },
+        ]
     await session.flush()
     return str(ticket.code)
 

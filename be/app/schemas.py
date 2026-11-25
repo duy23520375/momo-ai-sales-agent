@@ -80,6 +80,8 @@ class ApprovalItemOut(BaseModel):
     transfer: dict[str, Any] | None = None
     # Unmatched transfers with the same amount, attached to a customer's payment claim.
     candidate_transfers: list[dict[str, Any]] = Field(default_factory=list)
+    # Pending bank-transfer orders with the same amount, suggested for an unmatched transfer.
+    candidate_orders: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ApprovalsListResponse(BaseModel):

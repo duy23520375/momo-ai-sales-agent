@@ -51,6 +51,7 @@ def _serialize_approval(ticket: Ticket) -> ApprovalItemOut:
         created_at=created_iso,
         transfer=payload.get("transfer") if payload.get(UNMATCHED_TRANSFER_KEY) else None,
         candidate_transfers=list(payload.get("candidate_transfers") or []),
+        candidate_orders=list(payload.get("candidate_orders") or []),
     )
 
 

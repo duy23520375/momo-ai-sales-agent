@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 from typing import Any
 
@@ -131,6 +132,26 @@ class _FakeWebhookSession:
                 if f"'{sid}'" in sql:
                     return _FakeExecResult(traces)
             return _FakeExecResult([])
+
+        if "FROM orders" in sql and "orders.created_at >=" in sql:
+            # Candidate suggestions for an unmatched transfer (same amount, pending, 48h).
+            from datetime import UTC, datetime, timedelta
+
+            amount_match = re.search(r"orders\.total = (\d+)", sql)
+            amount = int(amount_match.group(1)) if amount_match else -1
+            since = datetime.now(UTC) - timedelta(hours=48)
+            cands = [
+                o
+                for o in self.orders
+                if o.total == amount
+                and o.payment_status == "pending"
+                and o.order_status == "created"
+                and getattr(o, "payment_method", "vietqr") != "cod"
+                and getattr(o, "created_at", None) is not None
+                and o.created_at >= since
+            ]
+            cands.sort(key=lambda o: o.created_at, reverse=True)
+            return _FakeExecResult(cands[:5])
 
         if "FROM orders" in sql:
             for order in self.orders:
@@ -740,3 +761,89 @@ def test_pending_context_and_prompt_route_wrong_content_claims_to_owner():
     prompt = build_system_prompt()
     assert 'kind="receipt_review"' in prompt
     assert "nội dung" in prompt and "không nói đã nhận tiền" in prompt
+
+
+def _order_ns(code: str, total: int, *, hours_ago: float = 1, **kw: Any) -> SimpleNamespace:
+    from datetime import UTC, datetime, timedelta
+
+    base: dict[str, Any] = {
+        "order_code": code,
+        "total": total,
+        "payment_status": "pending",
+        "order_status": "created",
+        "payment_method": "vietqr",
+        "created_at": datetime.now(UTC) - timedelta(hours=hours_ago),
+    }
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+@pytest.mark.asyncio
+async def test_unmatched_transfer_suggests_same_amount_pending_orders_for_owner():
+    """Owner can settle a wrong-content transfer without waiting for the customer: the ticket
+    lists recent pending bank-transfer orders with exactly that amount (newest first)."""
+    newest = _order_ns("DH-0052", 2_000, hours_ago=0.5)
+    older = _order_ns("DH-0051", 2_000, hours_ago=5)
+    session = _FakeWebhookSession(
+        orders=[
+            older,
+            newest,
+            _order_ns("DH-0053", 9_000),  # different amount
+            _order_ns("DH-0054", 2_000, payment_status="paid", order_status="confirmed"),
+            _order_ns("DH-0055", 2_000, order_status="cancelled"),
+            _order_ns("DH-0056", 2_000, payment_method="cod"),
+            _order_ns("DH-0057", 2_000, hours_ago=72),  # outside the 48h window
+        ]
+    )
+    res = await reconcile_incoming_transfer_in_session(
+        session, tx_ref="SEPAY-5001", transfer_amount=2_000, content="CHUYEN TIEN DH-0999"
+    )
+    assert res["risk_status"] == "unmatched"
+    ticket = session.tickets[-1]
+    cands = ticket.payload["candidate_orders"]
+    assert [c["order_code"] for c in cands] == ["DH-0052", "DH-0051"]
+    assert all(c["claim_code"] is None for c in cands)
+    assert "DH-0052" in ticket.summary and "DH-0051" in ticket.summary
+    # Suggestions only: nothing is settled automatically.
+    assert newest.payment_status == "pending" and older.payment_status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_unmatched_transfer_links_to_earlier_customer_claim():
+    """Customer said "I paid" BEFORE the wrong-content transfer arrived: the transfer is
+    attached to their claim ticket and the suggestion is flagged with that claim."""
+    from datetime import UTC, datetime
+
+    order = _order_ns("DH-0061", 2_000)
+    claim = Ticket(
+        id=7,
+        code="AP-0007",
+        kind="approval",
+        order_code="DH-0061",
+        status="pending",
+        priority="high",
+        summary="Khách báo đã chuyển 2.000đ nhưng ghi nhầm nội dung",
+        payload={"approval_kind": "receipt_review", "requested_discount_pct": None},
+        comments=[],
+        created_at=datetime.now(UTC),
+    )
+    session = _FakeWebhookSession(orders=[order], tickets=[claim])
+    res = await reconcile_incoming_transfer_in_session(
+        session, tx_ref="SEPAY-5101", transfer_amount=2_000, content="ck nham noi dung"
+    )
+    unmatched_code = res["approval_code"]
+    unmatched = next(t for t in session.tickets if t.code == unmatched_code)
+    assert unmatched.payload["candidate_orders"] == [
+        {
+            "order_code": "DH-0061",
+            "total": 2_000,
+            "created_at": order.created_at.isoformat(),
+            "claim_code": "AP-0007",
+        }
+    ]
+    assert "AP-0007" in unmatched.summary
+    assert [c["tx_ref"] for c in claim.payload["candidate_transfers"]] == ["SEPAY-5101"]
+    assert claim.payload["candidate_transfers"][0]["approval_code"] == unmatched_code
+    assert any(unmatched_code in c["text"] for c in claim.comments)
+    assert claim.status == "pending"  # never auto-approved
+    assert order.payment_status == "pending"
