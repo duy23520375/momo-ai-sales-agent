@@ -199,11 +199,22 @@ async def _decide_approval(
                     ).scalars().first()
                     if order is not None:
                         previous_order_status = str(getattr(order, "order_status", "") or "")
+                        previous_payment_status = str(getattr(order, "payment_status", "") or "")
                         is_terminal_refunded = previous_order_status in {
                             "refund_approved",
                             "cancelled",
                         }
-                        if approval_kind == "receipt_review" and is_terminal_refunded:
+                        is_excess_transfer = bool(
+                            (ticket.payload or {}).get("excess_transfer", False)
+                        )
+                        if is_excess_transfer or (
+                            approval_kind == "receipt_review"
+                            and (
+                                is_terminal_refunded
+                                or previous_payment_status == "paid"
+                                or previous_order_status in {"shipping", "delivered"}
+                            )
+                        ):
                             order_updated = False
                         else:
                             if (

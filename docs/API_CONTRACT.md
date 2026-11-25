@@ -363,3 +363,34 @@ Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `F
   "message": "Chủ shop đã duyệt yêu cầu AP-0001."
 }
 ```
+
+
+---
+
+## 6. Đối soát biến động số dư tự động & Trạng thái thanh toán thời gian thực
+
+### `POST /api/webhooks/sepay`
+
+Nhận Webhook biến động số dư chuẩn SePay (xác thực header `Authorization: Apikey <PAYMENT_WEBHOOK_API_KEY>` bằng `secrets.compare_digest`). Tự động trích xuất mã đơn `DH-xxxx` (chấp nhận cả khi ngân hàng xóa dấu gạch ngang như `DH0012` / `DH 0012` qua NAPAS 247), chèn chống trùng nguyên tử vào `payment_receipts` (`ON CONFLICT (tx_ref) DO NOTHING`) và khóa dòng `Order` (`FOR UPDATE`):
+- Tiền vào khớp đúng `Order.total` trên đơn chưa hủy/hoàn → tự động đổi `payment_status = "paid"`, `order_status = "confirmed"` (chuyển sang khâu đóng gói gửi hàng).
+- Lệch tiền / chuyển đúp / chuyển vào đơn đã hủy → chuyển `review_required` hoặc tạo phiếu `AP-xxxx` trình chủ shop xử lý.
+
+### `GET /api/orders/{order_code}/payment-status?session_id={session_id}`
+
+Endpoint không chứa PII và gắn chặt với `session_id` sở hữu artifact đơn hàng (chống dò tuần tự `DH-xxxx`) để Frontend kiểm tra nhanh trạng thái thanh toán của đơn vừa tạo và tự động chuyển thẻ `QrBlock` / `OrderCard` sang trạng thái **Đã nhận thanh toán · Đang chuẩn bị giao hàng** ngay khi tiền về.
+
+**Response `200 OK`:**
+```json
+{
+  "order_code": "DH-0012",
+  "order_status": "confirmed",
+  "payment_status": "paid",
+  "payment_method": "vietqr",
+  "total": 1890000,
+  "allow_simulation": true
+}
+```
+
+### `POST /api/orders/{order_code}/simulate-payment`
+
+Giả lập ngân hàng báo có cho môi trường dev/demo (mặc định tắt `allow_payment_simulation = False` trên production, chỉ mở khi `ALLOW_PAYMENT_SIMULATION=true`; yêu cầu `session_id` sở hữu đơn hàng và luôn gán tiền tố `SIM-` cho `tx_ref`). Chạy qua cùng pipeline `reconcile_incoming_transfer` như Webhook thật.

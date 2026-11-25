@@ -842,3 +842,47 @@ async def test_b2b_discount_approval_does_not_mutate_refunded_or_cancelled_unpai
         assert resp2.json()["order_updated"] is False
         assert o8.discount == 0
         assert o8.total == 5_000_000
+
+
+@pytest.mark.asyncio
+async def test_excess_transfer_approval_or_rejection_never_mutates_paid_order_or_stock(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    t_over_approve = _make_approval_ticket(
+        40, "AP-0040", "receipt_review", "DH-0009", status="pending"
+    )
+    t_over_approve.payload["excess_transfer"] = True
+    t_over_reject = _make_approval_ticket(
+        41, "AP-0041", "receipt_review", "DH-0009", status="pending"
+    )
+    t_over_reject.payload["excess_transfer"] = True
+    o9 = SimpleNamespace(
+        id=9,
+        order_code="DH-0009",
+        payment_status="paid",
+        order_status="confirmed",
+        items=[{"sku": "KB-001", "qty": 2}],
+    )
+    p_kb = SimpleNamespace(sku="KB-001", stock=10)
+    session = _FakeApprovalSession(
+        tickets=[t_over_approve, t_over_reject],
+        orders=[o9],
+        products=[p_kb],
+    )
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_app = await client.post("/api/approvals/AP-0040/approve", json={})
+        assert r_app.status_code == 200
+        assert r_app.json()["order_updated"] is False
+        assert o9.payment_status == "paid"
+        assert o9.order_status == "confirmed"
+        assert p_kb.stock == 10
+
+        r_rej = await client.post("/api/approvals/AP-0041/reject", json={})
+        assert r_rej.status_code == 200
+        assert r_rej.json()["order_updated"] is False
+        assert o9.payment_status == "paid"
+        assert o9.order_status == "confirmed"
+        assert p_kb.stock == 10

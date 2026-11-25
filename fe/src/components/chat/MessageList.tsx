@@ -142,10 +142,16 @@ function UserAttachmentImage({ url }: { url: string }) {
 interface ArtifactRendererProps {
   artifact: ChatArtifact;
   onQuickQuote: (sku: string, name: string, outOfStock: boolean) => void;
+  onSimulatePayment?: (orderCode: string) => Promise<void>;
   disabled: boolean;
 }
 
-function ArtifactRenderer({ artifact, onQuickQuote, disabled }: ArtifactRendererProps) {
+function ArtifactRenderer({
+  artifact,
+  onQuickQuote,
+  onSimulatePayment,
+  disabled,
+}: ArtifactRendererProps) {
   if (artifact.type === "products") {
     return <ProductCards artifact={artifact} onQuickQuote={onQuickQuote} disabled={disabled} />;
   }
@@ -153,7 +159,7 @@ function ArtifactRenderer({ artifact, onQuickQuote, disabled }: ArtifactRenderer
     return <QuoteTable artifact={artifact} />;
   }
   if (artifact.type === "qr" || artifact.type === "vietqr") {
-    return <QrBlock artifact={artifact} />;
+    return <QrBlock artifact={artifact} onSimulatePayment={onSimulatePayment} />;
   }
   if (artifact.type === "order") {
     return <OrderCard artifact={artifact} />;
@@ -172,6 +178,7 @@ interface MessageListProps {
   isStreaming: boolean;
   onSelectPrompt: (prompt: string) => void;
   onRetryLast: () => void;
+  onSimulatePayment?: (orderCode: string) => Promise<void>;
 }
 
 export function MessageList({
@@ -179,6 +186,7 @@ export function MessageList({
   isStreaming,
   onSelectPrompt,
   onRetryLast,
+  onSimulatePayment,
 }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -321,6 +329,7 @@ export function MessageList({
                     key={`${msg.id}-art-${idx}`}
                     artifact={artifact}
                     onQuickQuote={handleQuickQuote}
+                    onSimulatePayment={onSimulatePayment}
                     disabled={isStreaming}
                   />
                 ))}

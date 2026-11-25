@@ -119,3 +119,68 @@ class ChatSessionHistoryResponse(BaseModel):
     stage: str
     slots: dict[str, Any] = Field(default_factory=dict)
     messages: list[ChatHistoryMessageOut] = Field(default_factory=list)
+
+
+class SepayWebhookRequest(BaseModel):
+    id: int | str | None = None
+    gateway: str | None = None
+    transactionDate: str | None = None
+    accountNumber: str | None = None
+    code: str | None = None
+    content: str = ""
+    transferType: str = "in"
+    transferAmount: int
+    accumulated: int | None = None
+    subAccount: str | None = None
+    referenceCode: str | None = None
+    description: str | None = None
+
+    @field_validator("transferAmount", mode="before")
+    @classmethod
+    def _reject_bool_amount(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("transferAmount must be an integer")
+        return value
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def _reject_bool_id(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("id cannot be boolean")
+        return value
+
+
+class SimulatePaymentRequest(BaseModel):
+    session_id: str = Field(..., min_length=1, max_length=128)
+    amount: int | None = Field(default=None, gt=0)
+    content: str | None = Field(default=None, max_length=500)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _reject_bool_sim_amount(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("amount must be an integer")
+        return value
+
+
+class PaymentWebhookResponse(BaseModel):
+    ok: bool = True
+    ignored: bool = False
+    duplicate: bool = False
+    tx_ref: str = ""
+    order_code: str | None = None
+    order_updated: bool = False
+    payment_status: str | None = None
+    order_status: str | None = None
+    risk_status: str = ""
+    approval_code: str | None = None
+    message: str = ""
+
+
+class OrderPaymentStatusResponse(BaseModel):
+    order_code: str
+    order_status: str
+    payment_status: str
+    payment_method: str
+    total: int
+    allow_simulation: bool = False

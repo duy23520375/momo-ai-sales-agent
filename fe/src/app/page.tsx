@@ -8,12 +8,14 @@ import { MessageList } from "@/components/chat/MessageList";
 import { Button } from "@/components/ui/button";
 import {
   fetchChatSession,
+  fetchOrderPaymentStatus,
   formatFriendlyNetworkError,
   resolveApiAssetUrl,
+  simulateOrderPayment,
   streamChat,
   uploadChatImage,
 } from "@/lib/sse";
-import type { ChatMessageItem, SseEvent, ToolChipState } from "@/lib/types";
+import type { ChatArtifact, ChatMessageItem, SseEvent, ToolChipState } from "@/lib/types";
 
 const SESSION_KEY = "techdesk_session_id";
 const DEFAULT_IMAGE_PROMPT = "Nhờ shop xem giúp mình ảnh đính kèm này ạ.";
@@ -388,6 +390,155 @@ export default function HomePage() {
     });
   }
 
+  function applyOrderStatusUpdate(
+    orderCode: string,
+    paymentStatus: string,
+    orderStatus: string,
+    allowSimulation?: boolean
+  ) {
+    setMessages((prev) => {
+      let changed = false;
+      const next = prev.map((msg) => {
+        if (!msg.artifacts?.length) {
+          return msg;
+        }
+        let msgChanged = false;
+        const nextArts: ChatArtifact[] = msg.artifacts.map((art) => {
+          if (
+            (art.type === "order" || art.type === "qr" || art.type === "vietqr") &&
+            art.order_code === orderCode
+          ) {
+            if (art.type === "order") {
+              if (art.payment_status !== paymentStatus || art.order_status !== orderStatus) {
+                msgChanged = true;
+                return { ...art, payment_status: paymentStatus, order_status: orderStatus };
+              }
+            } else {
+              const nextSim = allowSimulation ?? art.allow_simulation ?? null;
+              if (
+                art.payment_status !== paymentStatus ||
+                art.order_status !== orderStatus ||
+                (art.allow_simulation ?? null) !== nextSim
+              ) {
+                msgChanged = true;
+                return {
+                  ...art,
+                  payment_status: paymentStatus,
+                  order_status: orderStatus,
+                  allow_simulation: nextSim,
+                };
+              }
+            }
+          }
+          return art;
+        });
+        if (!msgChanged) {
+          return msg;
+        }
+        changed = true;
+        return { ...msg, artifacts: nextArts };
+      });
+      return changed ? next : prev;
+    });
+  }
+
+  async function handleSimulateOrderPayment(orderCode: string) {
+    const sid = ensureSessionId();
+    const res = await simulateOrderPayment(orderCode, sid);
+    if (res.payment_status && res.order_status) {
+      applyOrderStatusUpdate(orderCode, res.payment_status, res.order_status);
+    }
+  }
+
+  const pendingOrderCodesKey = Array.from(
+    new Set(
+      messages.flatMap((msg) =>
+        (msg.artifacts ?? []).flatMap((art) => {
+          const pStatus = art.type === "order" || art.type === "qr" || art.type === "vietqr"
+            ? (art.payment_status ?? "pending")
+            : "";
+          if (
+            (art.type === "order" || art.type === "qr" || art.type === "vietqr") &&
+            art.order_code &&
+            (pStatus === "pending" || pStatus === "review_required") &&
+            art.order_status !== "refund_approved" &&
+            art.order_status !== "cancelled"
+          ) {
+            return [art.order_code];
+          }
+          return [];
+        })
+      )
+    )
+  )
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (!pendingOrderCodesKey) {
+      return;
+    }
+    const codes = pendingOrderCodesKey.split(",").filter(Boolean);
+    const controller = new AbortController();
+    let pollCount = 0;
+    const maxPolls = 120;
+
+    async function pollPendingOrders(intervalRef?: number) {
+      if (controller.signal.aborted || document.visibilityState === "hidden") {
+        return;
+      }
+      pollCount += 1;
+      if (pollCount > maxPolls) {
+        if (intervalRef !== undefined) {
+          window.clearInterval(intervalRef);
+        }
+        return;
+      }
+      const sid = sessionIdRef.current;
+      if (!sid) {
+        return;
+      }
+      await Promise.all(
+        codes.map(async (code) => {
+          try {
+            const status = await fetchOrderPaymentStatus(code, sid, controller.signal);
+            if (!controller.signal.aborted) {
+              applyOrderStatusUpdate(
+                status.order_code,
+                status.payment_status,
+                status.order_status,
+                status.allow_simulation
+              );
+            }
+          } catch {
+            // Ignore transient polling failures
+          }
+        })
+      );
+    }
+
+    const initialTimer = window.setTimeout(() => {
+      void pollPendingOrders();
+    }, 600);
+    const intervalId = window.setInterval(() => {
+      void pollPendingOrders(intervalId);
+    }, 3000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        pollCount = 0;
+        void pollPendingOrders(intervalId);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [pendingOrderCodesKey]);
+
   return (
     <div className="flex h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[#F6F7F9]">
       <header className="sticky top-0 z-20 w-full border-b border-[#E4E7EC]/90 bg-white/85 px-3 py-3 backdrop-blur-md sm:px-6">
@@ -430,6 +581,7 @@ export default function HomePage() {
         isStreaming={isStreaming}
         onSelectPrompt={handleSendPrompt}
         onRetryLast={handleRetryLast}
+        onSimulatePayment={handleSimulateOrderPayment}
       />
 
       <Composer

@@ -48,6 +48,30 @@ export interface QrArtifact {
   account_no?: string | null;
   account_name?: string | null;
   add_info?: string | null;
+  payment_status?: string | null;
+  order_status?: string | null;
+  allow_simulation?: boolean | null;
+}
+
+export interface OrderPaymentStatusResponse {
+  order_code: string;
+  order_status: string;
+  payment_status: string;
+  payment_method: string;
+  total: number;
+  allow_simulation: boolean;
+}
+
+export interface SimulatePaymentResponse {
+  ok: boolean;
+  duplicate: boolean;
+  tx_ref: string;
+  order_code: string | null;
+  order_updated: boolean;
+  payment_status: string | null;
+  order_status: string | null;
+  risk_status: string;
+  message: string;
 }
 
 export interface OrderWarrantyItem {

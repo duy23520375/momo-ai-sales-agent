@@ -1,0 +1,343 @@
+import re
+import unicodedata
+from datetime import UTC, datetime
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import SessionLocal
+from app.models import Order, PaymentReceipt, Ticket
+from app.services.approval_core import AWAITING_APPROVAL_STATUSES, format_approval_code
+from app.services.order_core import format_order_code
+
+# Matches DH-0012, DH-12, DH 0012, DH_0012, DH0012 while avoiding "DH 2 cái".
+_TRANSFER_ORDER_CODE_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:DH|dh|Dh|dH)(?:-\s*0*(\d{1,8})|[\s_]+0*(\d{3,8})|0*(\d{3,8}))(?!\d)"
+)
+
+
+def extract_order_code_from_transfer(
+    content: str | None,
+    code_hint: str | None = None,
+) -> str | None:
+    """Trích xuất và chuẩn hóa mã đơn DH-xxxx từ nội dung chuyển khoản ngân hàng."""
+    for candidate in (code_hint, content):
+        if not candidate or not str(candidate).strip():
+            continue
+        normalized = unicodedata.normalize("NFKC", str(candidate))
+        for match in _TRANSFER_ORDER_CODE_RE.finditer(normalized):
+            digits = match.group(1) or match.group(2) or match.group(3)
+            if digits:
+                order_num = int(digits)
+                if order_num > 0:
+                    return format_order_code(order_num)
+    return None
+
+
+async def _upsert_payment_approval_ticket(
+    session: AsyncSession,
+    *,
+    locked_tickets: list[Ticket],
+    order_code: str,
+    approval_kind: str,
+    summary: str,
+    excess_transfer: bool = False,
+) -> str:
+    new_comment = {
+        "text": summary,
+        "created_at": datetime.now(UTC).isoformat(),
+    }
+    existing = next(
+        (
+            t
+            for t in reversed(locked_tickets)
+            if (t.payload or {}).get("approval_kind") == approval_kind
+            and bool((t.payload or {}).get("excess_transfer", False)) is excess_transfer
+        ),
+        None,
+    )
+
+    if existing is not None:
+        existing.comments = [*list(existing.comments or []), new_comment]
+        existing.priority = "high"
+        await session.flush()
+        return str(existing.code)
+
+    payload: dict[str, Any] = {
+        "approval_kind": approval_kind,
+        "requested_discount_pct": None,
+    }
+    if excess_transfer:
+        payload["excess_transfer"] = True
+
+    ticket = Ticket(
+        code=f"PENDING-{uuid4().hex[:16]}",
+        kind="approval",
+        order_code=order_code,
+        status="pending",
+        priority="high",
+        summary=summary,
+        payload=payload,
+        comments=[new_comment],
+    )
+    session.add(ticket)
+    await session.flush()
+    ticket.code = format_approval_code(ticket.id)
+    await session.flush()
+    return str(ticket.code)
+
+
+async def reconcile_incoming_transfer_in_session(
+    session: AsyncSession,
+    *,
+    tx_ref: str,
+    transfer_amount: int,
+    content: str,
+    code_hint: str | None = None,
+) -> dict[str, Any]:
+    """Đối soát nguyên tử giao dịch tiền vào từ Webhook ngân hàng / SePay.
+    Thứ tự khóa dòng bắt buộc đồng nhất với approvals.py: Ticket (theo id) -> Order
+    để triệt tiêu nguy cơ deadlock AB-BA khi chủ shop duyệt phiếu đồng thời với Webhook.
+    """
+    clean_tx_ref = (tx_ref or "").strip()[:128]
+    if not clean_tx_ref:
+        raise ValueError("MISSING_TX_REF")
+    if isinstance(transfer_amount, bool) or not isinstance(transfer_amount, int):
+        raise ValueError("INVALID_TRANSFER_AMOUNT")
+    if transfer_amount <= 0:
+        raise ValueError("NON_POSITIVE_TRANSFER_AMOUNT")
+
+    clean_content = (content or "").strip()
+    parsed_order_code = extract_order_code_from_transfer(clean_content, code_hint)
+
+    async with session.begin():
+        locked_tickets: list[Ticket] = []
+        order: Order | None = None
+        if parsed_order_code is not None:
+            # Lock awaiting approval tickets FIRST (by Ticket.id asc) before locking Order
+            # so lock acquisition order matches approvals.py (Ticket -> Order -> Product).
+            locked_tickets = list(
+                (
+                    await session.execute(
+                        select(Ticket)
+                        .where(
+                            Ticket.kind == "approval",
+                            Ticket.status.in_(AWAITING_APPROVAL_STATUSES),
+                            Ticket.order_code == parsed_order_code,
+                        )
+                        .order_by(Ticket.id.asc())
+                        .with_for_update()
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            order = (
+                await session.execute(
+                    select(Order)
+                    .where(Order.order_code == parsed_order_code)
+                    .with_for_update()
+                )
+            ).scalars().first()
+
+        effective_order_code = order.order_code if order is not None else (
+            parsed_order_code or "UNMATCHED"
+        )
+        risk_status = "valid"
+        risk_reason = ""
+
+        if order is None:
+            risk_status = "unmatched"
+            risk_reason = "Không tìm thấy đơn hàng khớp mã trong nội dung chuyển khoản."
+        else:
+            current_order_status = str(getattr(order, "order_status", "") or "")
+            current_payment_status = str(getattr(order, "payment_status", "") or "")
+            expected_total = int(order.total)
+
+            if current_order_status in {"refund_approved", "cancelled"}:
+                risk_status = "refund_needed"
+                risk_reason = (
+                    f"Đơn {order.order_code} đã ở trạng thái {current_order_status} "
+                    "nhưng phát sinh giao dịch chuyển khoản mới."
+                )
+            elif current_payment_status == "paid":
+                risk_status = "overpaid"
+                risk_reason = (
+                    f"Đơn {order.order_code} đã thanh toán trước đó, nhận thêm "
+                    f"{transfer_amount:,}₫."
+                )
+            elif transfer_amount != expected_total:
+                risk_status = "amount_mismatch"
+                risk_reason = (
+                    f"Số tiền nhận ({transfer_amount:,}₫) lệch với tổng đơn "
+                    f"({expected_total:,}₫)."
+                )
+
+        ins_stmt = (
+            pg_insert(PaymentReceipt)
+            .values(
+                order_code=effective_order_code,
+                tx_ref=clean_tx_ref,
+                amount=transfer_amount,
+                content=clean_content,
+                risk_status=risk_status,
+                risk_reason=risk_reason,
+            )
+            .on_conflict_do_nothing(index_elements=[PaymentReceipt.tx_ref])
+            .returning(PaymentReceipt.id)
+        )
+        inserted_id = (await session.execute(ins_stmt)).scalars().first()
+        if inserted_id is None:
+            return {
+                "ok": True,
+                "duplicate": True,
+                "tx_ref": clean_tx_ref,
+                "order_code": order.order_code if order is not None else parsed_order_code,
+                "order_updated": False,
+                "payment_status": order.payment_status if order is not None else None,
+                "order_status": order.order_status if order is not None else None,
+                "risk_status": "duplicate",
+                "approval_code": None,
+                "message": f"Giao dịch {clean_tx_ref} đã được xử lý trước đó.",
+            }
+
+        order_updated = False
+        approval_code: str | None = None
+
+        if order is not None:
+            if risk_status == "valid":
+                prior_payment_status = str(getattr(order, "payment_status", "") or "")
+                order.payment_status = "paid"
+                if order.order_status == "created":
+                    order.order_status = "confirmed"
+                order_updated = True
+
+                # If an earlier partial/mismatch transfer left an open receipt_review ticket,
+                # keep that ticket OPEN for owner review of the extra partial transfer rather
+                # than silently auto-approving and hiding the excess money.
+                open_reviews = [
+                    t
+                    for t in locked_tickets
+                    if (t.payload or {}).get("approval_kind") == "receipt_review"
+                    and not bool((t.payload or {}).get("excess_transfer", False))
+                ]
+                now_iso = datetime.now(UTC).isoformat()
+                if prior_payment_status == "review_required" and open_reviews:
+                    for rev_ticket in open_reviews:
+                        rev_ticket.comments = [
+                            *list(rev_ticket.comments or []),
+                            {
+                                "text": (
+                                    f"Đơn đã nhận thêm giao dịch đủ tiền ({clean_tx_ref}) và "
+                                    "chuyển sang paid; giữ phiếu mở để kiểm tra khoản chuyển trước."
+                                ),
+                                "created_at": now_iso,
+                            },
+                        ]
+                        approval_code = str(rev_ticket.code)
+                else:
+                    for rev_ticket in open_reviews:
+                        rev_ticket.status = "approved"
+                        payload = dict(rev_ticket.payload or {})
+                        payload["reviewer_note"] = (
+                            f"Tự động xác nhận từ ngân hàng ({clean_tx_ref})"
+                        )
+                        payload["reviewed_at"] = now_iso
+                        rev_ticket.payload = payload
+                        rev_ticket.comments = [
+                            *list(rev_ticket.comments or []),
+                            {
+                                "text": f"Hệ thống tự động gạch nợ đủ tiền ({clean_tx_ref}).",
+                                "created_at": now_iso,
+                            },
+                        ]
+            elif risk_status == "amount_mismatch":
+                order.payment_status = "review_required"
+                order_updated = True
+                amt_fmt = f"{transfer_amount:,}₫".replace(",", ".")
+                exp_fmt = f"{int(order.total):,}₫".replace(",", ".")
+                approval_code = await _upsert_payment_approval_ticket(
+                    session,
+                    locked_tickets=locked_tickets,
+                    order_code=order.order_code,
+                    approval_kind="receipt_review",
+                    summary=(
+                        f"Ngân hàng báo có {amt_fmt} (mã GD {clean_tx_ref}) lệch với "
+                        f"tổng đơn {order.order_code} ({exp_fmt}). Cần chủ shop kiểm tra."
+                    ),
+                )
+            elif risk_status == "overpaid":
+                amt_fmt = f"{transfer_amount:,}₫".replace(",", ".")
+                # Tag excess_transfer=True on receipt_review so neither approving nor rejecting
+                # can downgrade order status/payment_status or trigger stock restoration.
+                approval_code = await _upsert_payment_approval_ticket(
+                    session,
+                    locked_tickets=locked_tickets,
+                    order_code=order.order_code,
+                    approval_kind="receipt_review",
+                    summary=(
+                        f"Đơn {order.order_code} đã thanh toán nhưng nhận thêm {amt_fmt} "
+                        f"(mã GD {clean_tx_ref}). Cần kiểm tra hoàn khoản chuyển dư."
+                    ),
+                    excess_transfer=True,
+                )
+            elif risk_status == "refund_needed":
+                amt_fmt = f"{transfer_amount:,}₫".replace(",", ".")
+                approval_code = await _upsert_payment_approval_ticket(
+                    session,
+                    locked_tickets=locked_tickets,
+                    order_code=order.order_code,
+                    approval_kind="receipt_review",
+                    summary=(
+                        f"Đơn {order.order_code} đã hủy/hoàn nhưng khách chuyển khoản {amt_fmt} "
+                        f"(mã GD {clean_tx_ref}). Cần hoàn tiền lại cho khách."
+                    ),
+                    excess_transfer=True,
+                )
+
+        await session.flush()
+        final_payment_status = order.payment_status if order is not None else None
+        final_order_status = order.order_status if order is not None else None
+        matched_code = order.order_code if order is not None else parsed_order_code
+
+    if risk_status == "valid" and matched_code:
+        msg = (
+            f"Đã xác nhận thanh toán đơn {matched_code} và chuyển sang chuẩn bị giao hàng."
+        )
+    elif risk_status == "unmatched":
+        msg = "Đã ghi nhận biến động số dư nhưng chưa khớp mã đơn DH-xxxx."
+    else:
+        msg = f"Đã ghi nhận giao dịch {clean_tx_ref} ở trạng thái {risk_status}."
+
+    return {
+        "ok": True,
+        "duplicate": False,
+        "tx_ref": clean_tx_ref,
+        "order_code": matched_code,
+        "order_updated": order_updated,
+        "payment_status": final_payment_status,
+        "order_status": final_order_status,
+        "risk_status": risk_status,
+        "approval_code": approval_code,
+        "message": msg,
+    }
+
+
+async def reconcile_incoming_transfer(
+    *,
+    tx_ref: str,
+    transfer_amount: int,
+    content: str,
+    code_hint: str | None = None,
+) -> dict[str, Any]:
+    async with SessionLocal() as session:
+        return await reconcile_incoming_transfer_in_session(
+            session,
+            tx_ref=tx_ref,
+            transfer_amount=transfer_amount,
+            content=content,
+            code_hint=code_hint,
+        )

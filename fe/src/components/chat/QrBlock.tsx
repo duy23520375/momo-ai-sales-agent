@@ -1,8 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building2, Check, Copy, ExternalLink, QrCode, X, ZoomIn } from "lucide-react";
+import {
+  Building2,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Loader2,
+  QrCode,
+  X,
+  Zap,
+  ZoomIn,
+} from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { QrArtifact } from "@/lib/types";
@@ -69,16 +81,24 @@ type CopyField = "account" | "amount" | "memo";
 
 interface QrBlockProps {
   artifact: QrArtifact;
+  onSimulatePayment?: (orderCode: string) => Promise<void>;
 }
 
-export function QrBlock({ artifact }: QrBlockProps) {
+export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
   const [copiedField, setCopiedField] = useState<CopyField | null>(null);
   const [zoomed, setZoomed] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const triggerBtnRef = useRef<HTMLButtonElement | null>(null);
   const safeUrl = isSafeQrUrl(artifact.url) ? artifact.url : null;
+  const isPaid = artifact.payment_status === "paid";
+  const isReviewRequired = artifact.payment_status === "review_required";
+  const isCancelled =
+    artifact.order_status === "refund_approved" || artifact.order_status === "cancelled";
+  const activeZoom = zoomed && !isPaid && !isCancelled;
 
   useEffect(() => {
     return () => {
@@ -89,7 +109,7 @@ export function QrBlock({ artifact }: QrBlockProps) {
   }, []);
 
   useEffect(() => {
-    if (!zoomed) {
+    if (!activeZoom) {
       return;
     }
     const triggerEl = triggerBtnRef.current;
@@ -128,7 +148,22 @@ export function QrBlock({ artifact }: QrBlockProps) {
       window.removeEventListener("keydown", onKeyDown);
       triggerEl?.focus();
     };
-  }, [zoomed]);
+  }, [activeZoom]);
+
+  async function handleSimulatePayment() {
+    if (simulating || isPaid || !onSimulatePayment) {
+      return;
+    }
+    setSimulating(true);
+    setSimError(null);
+    try {
+      await onSimulatePayment(artifact.order_code);
+    } catch (err) {
+      setSimError(err instanceof Error ? err.message : "Không thể giả lập thanh toán.");
+    } finally {
+      setSimulating(false);
+    }
+  }
 
   async function handleCopy(field: CopyField, value: string) {
     if (!value) {
@@ -153,6 +188,38 @@ export function QrBlock({ artifact }: QrBlockProps) {
   const meta = parseVietQrMetadata(artifact);
   const safeAmount = typeof artifact.amount === "number" ? artifact.amount : 0;
   const formattedAmount = `${safeAmount.toLocaleString("vi-VN")}₫`;
+
+  if (isPaid) {
+    return (
+      <Card className="w-full max-w-md gap-2.5 border border-emerald-200 bg-emerald-50/60 py-3.5 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 px-4 pb-1">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-sm font-semibold text-emerald-900">
+            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+            <span className="truncate">Đã nhận thanh toán · {artifact.order_code}</span>
+          </CardTitle>
+          <Badge
+            variant="outline"
+            className="shrink-0 border-emerald-300 bg-white text-[11px] font-semibold text-emerald-700"
+          >
+            {formattedAmount}
+          </Badge>
+        </CardHeader>
+        <CardContent className="px-4 text-xs leading-relaxed text-emerald-800">
+          Hệ thống đã ghi nhận đủ tiền chuyển khoản tự động. Đơn{" "}
+          <strong className="font-semibold text-emerald-950">{artifact.order_code}</strong> đã
+          chuyển sang trạng thái{" "}
+          <strong className="font-semibold text-emerald-950">
+            Đã xác nhận — chuẩn bị đóng gói &amp; gửi hàng
+          </strong>
+          .
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (isCancelled) {
+    return null;
+  }
 
   return (
     <>
@@ -296,9 +363,45 @@ export function QrBlock({ artifact }: QrBlockProps) {
             </div>
           </div>
         </CardContent>
+
+        <div className="mx-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EAECF0] pt-2.5 text-[11px]">
+          <div className="flex min-w-0 items-center gap-1.5 text-[#475467]">
+            <span
+              className={`size-2 shrink-0 rounded-full ${
+                isReviewRequired ? "bg-amber-500" : "animate-pulse bg-emerald-500"
+              }`}
+            />
+            <span className="truncate">
+              {isReviewRequired
+                ? "Đang chờ chủ shop đối soát khoản chuyển lệch"
+                : "Tự động xác nhận ngay khi tiền vào tài khoản"}
+            </span>
+          </div>
+
+          {artifact.allow_simulation ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={simulating}
+              onClick={() => void handleSimulatePayment()}
+              className="shrink-0 gap-1 border-[#FBCFE8] bg-[#FDF2F8]/70 text-[11px] font-medium text-[#A50064] hover:bg-[#FDF2F8]"
+            >
+              {simulating ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <Zap className="size-3" />
+              )}
+              <span>{simulating ? "Đang báo có..." : "Giả lập tiền về"}</span>
+            </Button>
+          ) : null}
+        </div>
+        {simError ? (
+          <div className="px-4 text-[11px] font-medium text-rose-600">{simError}</div>
+        ) : null}
       </Card>
 
-      {zoomed ? (
+      {activeZoom ? (
         <div
           role="dialog"
           aria-modal="true"

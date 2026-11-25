@@ -1,4 +1,10 @@
-import type { ChatSessionHistoryResponse, SseEvent, UploadImageResponse } from "./types";
+import type {
+  ChatSessionHistoryResponse,
+  OrderPaymentStatusResponse,
+  SimulatePaymentResponse,
+  SseEvent,
+  UploadImageResponse,
+} from "./types";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -183,6 +189,69 @@ export async function fetchChatSession(
       throw new Error("Tải lịch sử phiên chat quá thời gian chờ.");
     }
     throw err;
+  } finally {
+    cleanup();
+  }
+}
+
+export async function fetchOrderPaymentStatus(
+  orderCode: string,
+  sessionId: string,
+  signal?: AbortSignal,
+  timeoutMs = 10_000
+): Promise<OrderPaymentStatusResponse> {
+  const { controller, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  try {
+    const query = `session_id=${encodeURIComponent(sessionId)}`;
+    const response = await fetch(
+      `${getApiBaseUrl()}/api/orders/${encodeURIComponent(orderCode)}/payment-status?${query}`,
+      {
+        method: "GET",
+        signal: controller.signal,
+      }
+    );
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return (await response.json()) as OrderPaymentStatusResponse;
+  } finally {
+    cleanup();
+  }
+}
+
+export async function simulateOrderPayment(
+  orderCode: string,
+  sessionId: string,
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<SimulatePaymentResponse> {
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  try {
+    const response = await fetch(
+      `${getApiBaseUrl()}/api/orders/${encodeURIComponent(orderCode)}/simulate-payment`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId }),
+        signal: controller.signal,
+      }
+    );
+    if (!response.ok) {
+      const detail = await readErrorDetail(
+        response,
+        `HTTP ${response.status}: Không giả lập được giao dịch.`
+      );
+      throw new Error(detail);
+    }
+    return (await response.json()) as SimulatePaymentResponse;
+  } catch (err) {
+    if (didTimeout()) {
+      throw new Error("Giả lập thanh toán quá thời gian chờ.");
+    }
+    if (err instanceof Error && err.name === "AbortError") {
+      throw err;
+    }
+    throw new Error(formatFriendlyNetworkError(err));
   } finally {
     cleanup();
   }
