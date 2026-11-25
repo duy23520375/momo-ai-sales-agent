@@ -1,6 +1,13 @@
+import logging
 from typing import Any
 
 from langchain_core.tools import tool
+
+from app.agent.tools.pricing import QuoteItem
+from app.db import SessionLocal
+from app.services.order_core import CONFIRMATION_REQUIRED_RESULT, create_order_in_session
+
+logger = logging.getLogger(__name__)
 
 
 @tool
@@ -8,15 +15,38 @@ async def create_order_with_qr(
     name: str,
     phone: str,
     address: str,
-    items: list[dict[str, Any]],
-    payment_method: str,
+    items: list[QuoteItem],
+    payment_method: str = "vietqr",
     installment_months: int | None = None,
+    confirmed_by_user: bool = False,
 ) -> dict[str, Any]:
-    """Tạo đơn hàng chính thức (DH-xxxx), trừ tồn kho trong transaction và sinh mã VietQR động.
-    Chỉ gọi sau khi đã xác nhận toàn bộ thông tin đơn hàng với khách ở một lượt riêng.
+    """Tạo đơn hàng chính thức (DH-xxxx), trừ tồn kho nguyên tử trong transaction và sinh mã VietQR.
+    BẮT BUỘC chỉ gọi với confirmed_by_user=True sau khi khách đã xác nhận toàn bộ thông tin đơn hàng
+    ở một lượt riêng trước đó. payment_method nhận 'vietqr', 'installment' hoặc 'cod'.
     """
-    return {
-        "ok": False,
-        "error": "NOT_IMPLEMENTED",
-        "message": "Tính năng tạo đơn hàng và sinh mã VietQR đang được hoàn thiện (issue #3).",
-    }
+    if not confirmed_by_user:
+        return dict(CONFIRMATION_REQUIRED_RESULT)
+
+    raw_items = [{"sku": item.sku, "qty": item.qty} for item in items]
+    try:
+        async with SessionLocal() as session:
+            return await create_order_in_session(
+                session,
+                name=name,
+                phone=phone,
+                address=address,
+                items=raw_items,
+                payment_method=payment_method,
+                installment_months=installment_months,
+                confirmed_by_user=confirmed_by_user,
+            )
+    except Exception:
+        logger.exception("create_order_with_qr failed unexpectedly")
+        return {
+            "ok": False,
+            "error": "ORDER_CREATION_FAILED",
+            "message": (
+                "Hệ thống gặp sự cố tạm thời khi tạo đơn hàng. "
+                "Vui lòng thử lại sau ít phút ạ."
+            ),
+        }

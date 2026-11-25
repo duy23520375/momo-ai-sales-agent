@@ -1,9 +1,11 @@
+import asyncio
 import json
 import logging
 import time
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, HTTPException
 from langchain_core.messages import HumanMessage
@@ -19,6 +21,15 @@ from app.services.session_store import load_session_history, save_chat_turn
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
+_SESSION_LOCKS: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+
+def _get_session_lock(session_id: str) -> asyncio.Lock:
+    lock = _SESSION_LOCKS.get(session_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _SESSION_LOCKS[session_id] = lock
+    return lock
 
 
 def _sse(event: str, payload: dict[str, Any]) -> dict[str, str]:
@@ -38,12 +49,18 @@ def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
     if name == "upsert_support_ticket" and output.get("code"):
         verb = "Gộp phiếu" if output.get("action") == "updated" else "Tạo phiếu"
         return f"{verb} {output['code']}"
+    if name == "create_order_with_qr" and output.get("order_code"):
+        code = str(output["order_code"])
+        if output.get("total") is not None:
+            total_fmt = f"{int(output['total']):,}₫".replace(",", ".")
+            return f"Đơn {code} · {total_fmt}"
+        return f"Đơn {code}"
     if name == "request_owner_approval" and output.get("code"):
         verb = "Cập nhật duyệt" if output.get("action") == "updated" else "Chờ duyệt"
         return f"{verb} {output['code']}"
     if "items" in output and isinstance(output["items"], list):
         return f"Tìm thấy {len(output['items'])} kết quả"
-    if "total" in output:
+    if output.get("total") is not None:
         return f"Tổng {int(output['total']):,}₫".replace(",", ".")
     return "Hoàn tất"
 
@@ -53,134 +70,146 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
     turn_id = uuid4().hex
 
     async def event_generator() -> AsyncIterator[dict[str, str]]:
-        yield _sse("session", {"session_id": req.session_id, "turn_id": turn_id})
+        # Serialize concurrent requests for the same session_id to prevent race conditions
+        # (e.g. duplicate "OK chốt" submissions reading the same unconsumed quote snapshot).
+        session_lock = _get_session_lock(req.session_id)
+        async with session_lock:
+            yield _sse("session", {"session_id": req.session_id, "turn_id": turn_id})
 
-        graph = get_graph()
-        turn_input = {
-            "messages": [HumanMessage(content=req.message)],
-            "turn_id": turn_id,
-            "guard_retries": 0,
-        }
-        config = {"configurable": {"thread_id": req.session_id}, "recursion_limit": 25}
+            graph = get_graph()
+            turn_input = {
+                "messages": [HumanMessage(content=req.message)],
+                "turn_id": turn_id,
+                "guard_retries": 0,
+            }
+            config = {"configurable": {"thread_id": req.session_id}, "recursion_limit": 25}
 
-        turn_started = time.perf_counter()
-        pending_tools: list[dict[str, Any]] = []
-        completed_tools: list[dict[str, Any]] = []
-        guardrail_payload: dict[str, Any] | None = None
-        customer_id: int | None = None
-        turn_artifacts: list[dict[str, Any]] = []
-        final_text = ""
+            turn_started = time.perf_counter()
+            pending_tools: list[dict[str, Any]] = []
+            completed_tools: list[dict[str, Any]] = []
+            guardrail_payload: dict[str, Any] | None = None
+            customer_id: int | None = None
+            turn_artifacts: list[dict[str, Any]] = []
+            final_text = ""
 
-        try:
-            async for chunk in graph.astream(turn_input, config=config, stream_mode="updates"):
-                if "agent" in chunk:
-                    msgs = chunk["agent"].get("messages") or []
-                    if msgs:
-                        last_msg = msgs[-1]
-                        tool_calls = getattr(last_msg, "tool_calls", None) or []
-                        if tool_calls:
-                            for tc in tool_calls:
-                                tc_name = str(tc.get("name", ""))
-                                tc_args = (
-                                    tc.get("args", {}) if isinstance(tc.get("args"), dict) else {}
-                                )
-                                pending_tools.append(
-                                    {
-                                        "name": tc_name,
-                                        "args": tc_args,
-                                        "started_at": time.perf_counter(),
-                                    }
-                                )
-                                yield _sse("tool_start", {"name": tc_name, "args": tc_args})
-                        else:
-                            final_text = _extract_text(last_msg.content)
-
-                if "tools" in chunk:
-                    for rec in chunk["tools"].get("tool_records", []):
-                        name = str(rec.get("name", ""))
-                        ok = bool(rec.get("ok", False))
-                        output = rec.get("output") if isinstance(rec.get("output"), dict) else {}
-                        summary = _summarize_tool_output(name, ok, output)
-                        yield _sse(
-                            "tool_end",
-                            {
-                                "name": name,
-                                "ok": ok,
-                                "summary": summary,
-                            },
-                        )
-                        match_idx = next(
-                            (i for i, item in enumerate(pending_tools) if item["name"] == name),
-                            None,
-                        )
-                        pending = pending_tools.pop(match_idx) if match_idx is not None else {}
-                        elapsed_ms = (
-                            (time.perf_counter() - float(pending["started_at"])) * 1000
-                            if "started_at" in pending
-                            else 0.0
-                        )
-                        duration_ms = max(0, round(elapsed_ms))
-                        completed_tools.append(
-                            {
-                                "name": name,
-                                "args": pending.get("args", {}),
-                                "ok": ok,
-                                "summary": summary,
-                                "duration_ms": duration_ms,
-                            }
-                        )
-                        if ok and isinstance(output.get("customer"), dict):
-                            raw_cid = output["customer"].get("id")
-                            if isinstance(raw_cid, int) and not isinstance(raw_cid, bool):
-                                customer_id = raw_cid
-                        artifact = output.get("artifact")
-                        if ok and isinstance(artifact, dict):
-                            turn_artifacts.append(artifact)
-
-                if "guardrail" in chunk:
-                    guard_update = chunk["guardrail"]
-                    gr = guard_update.get("guard_result", {})
-                    if gr.get("final", True):
-                        msgs = guard_update.get("messages") or []
+            try:
+                async for chunk in graph.astream(turn_input, config=config, stream_mode="updates"):
+                    if "agent" in chunk:
+                        msgs = chunk["agent"].get("messages") or []
                         if msgs:
-                            final_text = _extract_text(msgs[-1].content)
-                        guardrail_payload = {
-                            "passed": bool(gr.get("passed", True)),
-                            "violations": list(gr.get("violations", [])),
-                            "retried": bool(gr.get("retried", False)),
-                        }
-                        yield _sse("guardrail", guardrail_payload)
-                        yield _sse(
-                            "message",
-                            {
-                                "text": final_text,
-                                "artifacts": turn_artifacts,
-                            },
+                            last_msg = msgs[-1]
+                            tool_calls = getattr(last_msg, "tool_calls", None) or []
+                            if tool_calls:
+                                for tc in tool_calls:
+                                    tc_name = str(tc.get("name", ""))
+                                    tc_args = (
+                                        tc.get("args", {})
+                                        if isinstance(tc.get("args"), dict)
+                                        else {}
+                                    )
+                                    pending_tools.append(
+                                        {
+                                            "name": tc_name,
+                                            "args": tc_args,
+                                            "started_at": time.perf_counter(),
+                                        }
+                                    )
+                                    yield _sse("tool_start", {"name": tc_name, "args": tc_args})
+                            else:
+                                final_text = _extract_text(last_msg.content)
+
+                    if "tools" in chunk:
+                        for rec in chunk["tools"].get("tool_records", []):
+                            name = str(rec.get("name", ""))
+                            ok = bool(rec.get("ok", False))
+                            output = (
+                                rec.get("output") if isinstance(rec.get("output"), dict) else {}
+                            )
+                            summary = _summarize_tool_output(name, ok, output)
+                            yield _sse(
+                                "tool_end",
+                                {
+                                    "name": name,
+                                    "ok": ok,
+                                    "summary": summary,
+                                },
+                            )
+                            match_idx = next(
+                                (i for i, item in enumerate(pending_tools) if item["name"] == name),
+                                None,
+                            )
+                            pending = pending_tools.pop(match_idx) if match_idx is not None else {}
+                            elapsed_ms = (
+                                (time.perf_counter() - float(pending["started_at"])) * 1000
+                                if "started_at" in pending
+                                else 0.0
+                            )
+                            duration_ms = max(0, round(elapsed_ms))
+                            completed_tools.append(
+                                {
+                                    "name": name,
+                                    "args": pending.get("args", {}),
+                                    "ok": ok,
+                                    "summary": summary,
+                                    "duration_ms": duration_ms,
+                                }
+                            )
+                            if ok and isinstance(output.get("customer"), dict):
+                                raw_cid = output["customer"].get("id")
+                                if isinstance(raw_cid, int) and not isinstance(raw_cid, bool):
+                                    customer_id = raw_cid
+                            artifact = output.get("artifact")
+                            if (
+                                ok
+                                and isinstance(artifact, dict)
+                                and not output.get("already_created")
+                            ):
+                                turn_artifacts.append(artifact)
+
+                    if "guardrail" in chunk:
+                        guard_update = chunk["guardrail"]
+                        gr = guard_update.get("guard_result", {})
+                        if gr.get("final", True):
+                            msgs = guard_update.get("messages") or []
+                            if msgs:
+                                final_text = _extract_text(msgs[-1].content)
+                            guardrail_payload = {
+                                "passed": bool(gr.get("passed", True)),
+                                "violations": list(gr.get("violations", [])),
+                                "retried": bool(gr.get("retried", False)),
+                            }
+                            yield _sse("guardrail", guardrail_payload)
+                            yield _sse(
+                                "message",
+                                {
+                                    "text": final_text,
+                                    "artifacts": turn_artifacts,
+                                },
+                            )
+                if final_text or turn_artifacts or guardrail_payload is not None:
+                    latency_ms = max(0, round((time.perf_counter() - turn_started) * 1000))
+                    try:
+                        await save_chat_turn(
+                            session_id=req.session_id,
+                            turn_id=turn_id,
+                            user_text=req.message,
+                            assistant_text=final_text,
+                            latency_ms=latency_ms,
+                            tool_calls=completed_tools,
+                            guardrail=guardrail_payload,
+                            artifacts=turn_artifacts,
+                            customer_id=customer_id,
                         )
-            if final_text or turn_artifacts or guardrail_payload is not None:
-                latency_ms = max(0, round((time.perf_counter() - turn_started) * 1000))
-                try:
-                    await save_chat_turn(
-                        session_id=req.session_id,
-                        turn_id=turn_id,
-                        user_text=req.message,
-                        assistant_text=final_text,
-                        latency_ms=latency_ms,
-                        tool_calls=completed_tools,
-                        guardrail=guardrail_payload,
-                        artifacts=turn_artifacts,
-                        customer_id=customer_id,
-                    )
-                except Exception:
-                    logger.warning(
-                        "Failed to persist chat turn for session %s",
-                        req.session_id,
-                        exc_info=True,
-                    )
-            yield _sse("done", {})
-        except Exception as exc:
-            yield _sse("error", {"message": str(exc)})
-            yield _sse("done", {})
+                    except Exception:
+                        logger.warning(
+                            "Failed to persist chat turn for session %s",
+                            req.session_id,
+                            exc_info=True,
+                        )
+                yield _sse("done", {})
+            except Exception as exc:
+                yield _sse("error", {"message": str(exc)})
+                yield _sse("done", {})
 
     return EventSourceResponse(event_generator())
 
