@@ -30,6 +30,9 @@ class ToolRecord:
     output: dict[str, Any]
 
 
+_IGNORED_GROUND_TRUTH_KEYS = frozenset({"url", "vietqr_url", "image_url"})
+
+
 def _collect_ints_and_strings(value: Any, ints_out: set[int], strings_out: list[str]) -> None:
     if isinstance(value, bool):
         return
@@ -40,7 +43,9 @@ def _collect_ints_and_strings(value: Any, ints_out: set[int], strings_out: list[
         strings_out.append(value)
         return
     if isinstance(value, dict):
-        for v in value.values():
+        for k, v in value.items():
+            if k in _IGNORED_GROUND_TRUTH_KEYS:
+                continue
             _collect_ints_and_strings(v, ints_out, strings_out)
         return
     if isinstance(value, (list, tuple)):
@@ -54,17 +59,21 @@ def _extract_ground_truth(records: list[ToolRecord]) -> tuple[set[int], str]:
     for rec in records:
         if rec.ok:
             _collect_ints_and_strings(rec.output, ints, strings)
+        elif isinstance(rec.output, dict) and isinstance(rec.output.get("related"), list):
+            # Allow structured in-stock alternative suggestions returned on stock failure.
+            _collect_ints_and_strings(rec.output["related"], ints, strings)
     return ints, "\n".join(strings)
 
 
 def check_amounts_grounded(reply: str, records: list[ToolRecord]) -> Violation | None:
-    allowed_ints, _ = _extract_ground_truth(records)
-    # Allow explicit business-policy thresholds stated in FAQ/prompts if grounded in string output
-    _, joined_strings = _extract_ground_truth(records)
+    allowed_ints, joined_strings = _extract_ground_truth(records)
     for m in AMOUNT_RE.finditer(reply):
         raw_num = m.group(1)
         normalized = int(raw_num.replace(".", "").replace(",", ""))
-        if normalized not in allowed_ints and raw_num not in joined_strings:
+        whole_num_in_text = bool(
+            re.search(rf"(?<!\d){re.escape(raw_num)}(?!\d)", joined_strings)
+        )
+        if normalized not in allowed_ints and not whole_num_in_text:
             return Violation(
                 code="ungrounded_amount",
                 hint=(
@@ -157,10 +166,14 @@ def run_guardrails(
     reply: str,
     records: list[ToolRecord],
     user_codes: set[str] | None = None,
+    session_records: list[ToolRecord] | None = None,
 ) -> list[Violation]:
+    # SKU and amounts can reference verified tool results from earlier turns in the same session,
+    # whereas action claims (order/ticket/payment confirmation) MUST stay strictly current-turn.
+    catalog_records = [*records, *(session_records or [])]
     results = (
-        check_amounts_grounded(reply, records),
-        check_sku_grounded(reply, records),
+        check_amounts_grounded(reply, catalog_records),
+        check_sku_grounded(reply, catalog_records),
         check_action_claims(reply, records, user_codes=user_codes),
         check_receipt_replay(reply, records),
     )

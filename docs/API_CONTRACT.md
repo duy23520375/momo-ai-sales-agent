@@ -132,7 +132,7 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
 ```
 *(Nếu không chọn trả góp hoặc không đủ điều kiện `>= 1.500.000₫` / kỳ hạn khác `3|6`, `installment` trả `null` và kèm mã cảnh báo trong `warnings`.)*
 
-3. **`qr`** — Mã VietQR thanh toán động:
+3. **`qr`** — Mã VietQR thanh toán động (`amount` luôn khớp `Order.total` để đối chiếu biên lai):
 ```json
 {
   "type": "qr",
@@ -141,6 +141,7 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
   "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=1780000&addInfo=DH-0002&accountName=TECHDESK%20DEMO"
 }
 ```
+*(Nếu `create_order_with_qr` thất bại, tool trả `ok: false` với các mã lỗi `CONFIRMATION_REQUIRED`, `MISSING_CUSTOMER_INFO`, `INVALID_PHONE`, `INVALID_PAYMENT_METHOD`, `INVALID_ITEMS`, `UNKNOWN_SKU`, `OUT_OF_STOCK`, `INSUFFICIENT_STOCK`, `INSTALLMENT_NOT_ELIGIBLE`, `ORDER_CREATION_FAILED`; các ca hết/thiếu hàng kèm danh sách `related` sản phẩm thay thế còn kho.)*
 
 
 ---

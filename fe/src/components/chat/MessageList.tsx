@@ -8,12 +8,15 @@ import {
   Calculator,
   Check,
   Copy,
+  ExternalLink,
   Keyboard,
   QrCode,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   User,
+  X,
+  ZoomIn,
 } from "lucide-react";
 
 import { MarkdownMessage } from "@/components/chat/MarkdownMessage";
@@ -56,49 +59,216 @@ const WELCOME_SCENARIOS = [
   },
 ] as const;
 
+function isSafeQrUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname === "img.vietqr.io";
+  } catch {
+    return false;
+  }
+}
+
 function QrBlock({ artifact }: { artifact: QrArtifact }) {
   const [copied, setCopied] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const triggerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const safeUrl = isSafeQrUrl(artifact.url) ? artifact.url : null;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!zoomed) {
+      return;
+    }
+    const triggerEl = triggerBtnRef.current;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeBtnRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setZoomed(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+      triggerEl?.focus();
+    };
+  }, [zoomed]);
 
   async function handleCopyOrderCode() {
     try {
       await navigator.clipboard.writeText(artifact.order_code);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
     } catch {
       // Clipboard may be unavailable outside secure contexts
     }
   }
 
+  if (!safeUrl) {
+    return null;
+  }
+
   return (
-    <Card className="max-w-xs gap-2.5 border border-[#E4E7EC] bg-white py-3.5 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 px-4 pb-1">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-semibold text-[#101828]">
-          <QrCode className="size-4 text-[#A50064]" />
-          <span>VietQR · {artifact.order_code}</span>
-        </CardTitle>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={handleCopyOrderCode}
-          className="gap-1 text-[11px] text-[#475467] hover:text-[#101828]"
+    <>
+      <Card className="max-w-xs gap-2.5 border border-[#E4E7EC] bg-white py-3.5 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 px-4 pb-1">
+          <CardTitle className="flex items-center gap-1.5 text-sm font-semibold text-[#101828]">
+            <QrCode className="size-4 text-[#A50064]" />
+            <span>VietQR · {artifact.order_code}</span>
+          </CardTitle>
+          <Button
+            ref={triggerBtnRef}
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => setZoomed(true)}
+            className="gap-1 text-[11px] text-[#475467] hover:text-[#A50064]"
+            aria-label="Phóng to mã VietQR"
+          >
+            <ZoomIn className="size-3" />
+            <span>Phóng to</span>
+          </Button>
+        </CardHeader>
+        <CardContent className="px-4">
+          <button
+            type="button"
+            onClick={() => setZoomed(true)}
+            className="group relative mx-auto block overflow-hidden rounded-lg border border-[#EAECF0] bg-white p-1 focus:outline-none focus:ring-2 focus:ring-[#A50064]/40"
+            title="Bấm để phóng to mã VietQR"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={safeUrl}
+              alt={`VietQR ${artifact.order_code}`}
+              className="size-48 object-contain transition group-hover:scale-[1.02]"
+            />
+            <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded bg-[#101828]/75 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
+              Bấm để phóng to
+            </span>
+          </button>
+
+          <div className="mt-2.5 text-center text-[15px] font-bold text-[#A50064] tabular-nums">
+            {artifact.amount.toLocaleString("vi-VN")}₫
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-center gap-2 border-t border-[#EAECF0] pt-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={handleCopyOrderCode}
+              className="gap-1 border-[#E4E7EC] text-[11px] text-[#344054] hover:text-[#101828]"
+            >
+              {copied ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+              <span>{copied ? "Đã chép" : `CK: ${artifact.order_code}`}</span>
+            </Button>
+
+            <a
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#F9FAFB] px-2 text-[11px] font-medium text-[#344054] transition hover:border-[#A50064]/40 hover:bg-[#FDF2F8] hover:text-[#A50064]"
+            >
+              <ExternalLink className="size-3" />
+              <span>Mở ảnh QR</span>
+            </a>
+          </div>
+        </CardContent>
+      </Card>
+
+      {zoomed ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Mã VietQR đơn ${artifact.order_code}`}
+          onClick={() => setZoomed(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/70 p-4 backdrop-blur-[1px]"
         >
-          {copied ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-          <span>{copied ? "Đã chép" : "Chép mã"}</span>
-        </Button>
-      </CardHeader>
-      <CardContent className="px-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={artifact.url}
-          alt={`VietQR ${artifact.order_code}`}
-          className="mx-auto size-48 rounded-lg border border-[#EAECF0] bg-white object-contain p-1"
-        />
-        <div className="mt-2.5 text-center text-[15px] font-bold text-[#A50064] tabular-nums">
-          {artifact.amount.toLocaleString("vi-VN")}₫
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md rounded-2xl border border-[#E4E7EC] bg-white p-5 shadow-xl"
+          >
+            <div className="flex items-center justify-between gap-2 pb-3">
+              <div className="flex items-center gap-2">
+                <QrCode className="size-5 text-[#A50064]" />
+                <div>
+                  <div className="text-sm font-bold text-[#101828]">
+                    Quét mã VietQR · {artifact.order_code}
+                  </div>
+                  <div className="text-xs text-[#667085]">
+                    Nội dung chuyển khoản:{" "}
+                    <strong className="text-[#101828]">{artifact.order_code}</strong>
+                  </div>
+                </div>
+              </div>
+              <Button
+                ref={closeBtnRef}
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setZoomed(false)}
+                aria-label="Đóng"
+                className="size-8 p-0 text-[#475467]"
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={safeUrl}
+              alt={`VietQR ${artifact.order_code}`}
+              className="mx-auto max-h-[65vh] w-full rounded-lg border border-[#EAECF0] object-contain p-1"
+            />
+
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <span className="text-lg font-bold text-[#A50064] tabular-nums">
+                {artifact.amount.toLocaleString("vi-VN")}₫
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCopyOrderCode}
+                  className="gap-1.5 text-xs"
+                >
+                  {copied ? (
+                    <Check className="size-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="size-3.5" />
+                  )}
+                  <span>{copied ? "Đã chép mã" : "Chép nội dung CK"}</span>
+                </Button>
+                <a
+                  href={safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#A50064] px-3 text-xs font-medium text-white transition hover:bg-[#8A0053]"
+                >
+                  <ExternalLink className="size-3.5" />
+                  <span>Mở tab mới</span>
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
-      </CardContent>
-    </Card>
+      ) : null}
+    </>
   );
 }
 

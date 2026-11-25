@@ -31,6 +31,12 @@ def _summarize_tool_output(name: str, ok: bool, output: dict[str, Any]) -> str:
     if name == "upsert_support_ticket" and output.get("code"):
         verb = "Gộp phiếu" if output.get("action") == "updated" else "Tạo phiếu"
         return f"{verb} {output['code']}"
+    if name == "create_order_with_qr" and output.get("order_code"):
+        code = str(output["order_code"])
+        if output.get("total") is not None:
+            total_fmt = f"{int(output['total']):,}₫".replace(",", ".")
+            return f"Đơn {code} · {total_fmt}"
+        return f"Đơn {code}"
     if name == "request_owner_approval" and output.get("code"):
         verb = "Cập nhật duyệt" if output.get("action") == "updated" else "Chờ duyệt"
         return f"{verb} {output['code']}"
@@ -89,7 +95,7 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                             },
                         )
                         artifact = output.get("artifact")
-                        if ok and isinstance(artifact, dict):
+                        if ok and isinstance(artifact, dict) and not output.get("already_created"):
                             turn_artifacts.append(artifact)
 
                 if "guardrail" in chunk:

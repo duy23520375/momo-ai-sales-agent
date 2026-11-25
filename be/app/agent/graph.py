@@ -52,19 +52,36 @@ def build_graph(
         tool_messages: list[ToolMessage] = []
         new_records: list[dict[str, Any]] = []
 
+        # Prevent duplicate order creation within the same turn (multi-tool calls or retries).
+        existing_turn_order = next(
+            (
+                rec["output"]
+                for rec in state.get("tool_records", [])
+                if rec.get("turn_id") == turn_id
+                and rec.get("name") == "create_order_with_qr"
+                and rec.get("ok") is True
+                and isinstance(rec.get("output"), dict)
+            ),
+            None,
+        )
+
         for call in tool_calls:
             name = str(call.get("name", ""))
             args = call.get("args") or {}
             call_id = str(call.get("id") or uuid4().hex)
             tool_fn = active_tools.get(name)
-            if tool_fn is None:
-                out: dict[str, Any] = {"ok": False, "error": f"Unknown tool: {name}"}
+            if name == "create_order_with_qr" and existing_turn_order is not None:
+                out = {**existing_turn_order, "already_created": True}
+            elif tool_fn is None:
+                out = {"ok": False, "error": f"Unknown tool: {name}"}
             else:
                 try:
                     raw_out = await tool_fn.ainvoke(args)
                     out = raw_out if isinstance(raw_out, dict) else {"ok": True, "data": raw_out}
                 except Exception as exc:
                     out = {"ok": False, "error": str(exc)}
+                if name == "create_order_with_qr" and bool(out.get("ok", False)):
+                    existing_turn_order = out
 
             tool_messages.append(
                 ToolMessage(
@@ -87,14 +104,25 @@ def build_graph(
     async def guardrail_node(state: AgentState) -> dict[str, Any]:
         turn_id = state["turn_id"]
         retries = int(state.get("guard_retries", 0))
+        all_records = state.get("tool_records", [])
         records = [
             ToolRecord(
                 name=str(rec.get("name", "")),
                 ok=bool(rec.get("ok", False)),
                 output=rec.get("output") if isinstance(rec.get("output"), dict) else {},
             )
-            for rec in state.get("tool_records", [])
+            for rec in all_records
             if rec.get("turn_id") == turn_id
+        ]
+        prior_catalog_records = [
+            ToolRecord(
+                name=str(rec.get("name", "")),
+                ok=bool(rec.get("ok", False)),
+                output=rec.get("output") if isinstance(rec.get("output"), dict) else {},
+            )
+            for rec in all_records
+            if rec.get("turn_id") != turn_id
+            and rec.get("name") in {"search_products", "calculate_quote", "create_order_with_qr"}
         ]
         user_codes: set[str] = set()
         for msg in state["messages"]:
@@ -103,7 +131,12 @@ def build_graph(
                 if not msg_text.startswith("[HỆ THỐNG"):
                     user_codes.update(CODE_RE.findall(msg_text))
         reply_text = _extract_text(state["messages"][-1].content)
-        violations = run_guardrails(reply_text, records, user_codes=user_codes)
+        violations = run_guardrails(
+            reply_text,
+            records,
+            user_codes=user_codes,
+            session_records=prior_catalog_records,
+        )
 
         if not violations:
             return {
