@@ -10,6 +10,7 @@ from app.services.customer_core import normalize_vn_phone
 ORDER_CODE_RE = re.compile(r"^DH-\d{4,}$")
 TICKET_CODE_RE = re.compile(r"^BH-\d{4,}$")
 EXCHANGE_WINDOW_DAYS = 7
+_NULL_STRINGS = {"null", "none", "n/a"}
 
 PRIORITY_RANK = {
     "low": 0,
@@ -48,6 +49,16 @@ class TicketUpsertInput:
     priority: str
     order_code: str | None
     existing_ticket_code: str | None
+    phone: str | None = None
+
+
+def _clean_opt_str(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    cleaned = str(raw).strip()
+    if not cleaned or cleaned.lower() in _NULL_STRINGS:
+        return None
+    return cleaned
 
 
 def normalize_order_code(raw: str | None) -> str | None:
@@ -165,9 +176,11 @@ def prepare_ticket_upsert(
     priority: str | None = "normal",
     order_code: str | None = None,
     existing_ticket_code: str | None = None,
+    phone: str | None = None,
 ) -> tuple[TicketUpsertInput | None, dict[str, Any] | None]:
     """Validate và chuẩn hóa dữ liệu đầu vào trước khi tạo/gộp phiếu bảo hành."""
-    if summary is None or not summary.strip():
+    clean_summary = _clean_opt_str(summary)
+    if clean_summary is None:
         return None, {
             "ok": False,
             "error": "MISSING_SUMMARY",
@@ -183,9 +196,10 @@ def prepare_ticket_upsert(
             "message": "Mức ưu tiên chỉ hỗ trợ: low, normal, high hoặc urgent.",
         }
 
+    clean_order = _clean_opt_str(order_code)
     norm_order_code: str | None = None
-    if order_code is not None and order_code.strip():
-        norm_order_code = normalize_order_code(order_code)
+    if clean_order is not None:
+        norm_order_code = normalize_order_code(clean_order)
         if norm_order_code is None:
             return None, {
                 "ok": False,
@@ -193,9 +207,10 @@ def prepare_ticket_upsert(
                 "message": "Mã đơn hàng chưa đúng định dạng DH-xxxx.",
             }
 
+    clean_ticket = _clean_opt_str(existing_ticket_code)
     norm_ticket_code: str | None = None
-    if existing_ticket_code is not None and existing_ticket_code.strip():
-        norm_ticket_code = normalize_ticket_code(existing_ticket_code)
+    if clean_ticket is not None:
+        norm_ticket_code = normalize_ticket_code(clean_ticket)
         if norm_ticket_code is None:
             return None, {
                 "ok": False,
@@ -203,12 +218,41 @@ def prepare_ticket_upsert(
                 "message": "Mã phiếu bảo hành chưa đúng định dạng BH-xxxx.",
             }
 
+    clean_phone = _clean_opt_str(phone)
+    norm_phone: str | None = None
+    if norm_order_code is not None or norm_ticket_code is not None:
+        if clean_phone is None:
+            return None, {
+                "ok": False,
+                "error": "MISSING_PHONE",
+                "message": (
+                    "Để bảo mật phiếu bảo hành và đơn hàng, "
+                    "anh/chị cho em xin SĐT đặt hàng nhé."
+                ),
+            }
+        norm_phone = normalize_vn_phone(clean_phone)
+        if norm_phone is None:
+            return None, {
+                "ok": False,
+                "error": "INVALID_PHONE",
+                "message": "Số điện thoại chưa đúng định dạng 10 số Việt Nam (vd 0901234567).",
+            }
+    elif clean_phone is not None:
+        norm_phone = normalize_vn_phone(clean_phone)
+        if norm_phone is None:
+            return None, {
+                "ok": False,
+                "error": "INVALID_PHONE",
+                "message": "Số điện thoại chưa đúng định dạng 10 số Việt Nam (vd 0901234567).",
+            }
+
     return (
         TicketUpsertInput(
-            summary=summary.strip(),
+            summary=clean_summary,
             priority=norm_priority,
             order_code=norm_order_code,
             existing_ticket_code=norm_ticket_code,
+            phone=norm_phone,
         ),
         None,
     )

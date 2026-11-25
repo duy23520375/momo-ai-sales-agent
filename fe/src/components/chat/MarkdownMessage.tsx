@@ -62,16 +62,28 @@ const markdownComponents: Components = {
   td: ({ children }) => (
     <td className="px-3 py-2 align-top text-[#344054] tabular-nums">{children}</td>
   ),
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="font-medium text-[#A50064] underline decoration-[#A50064]/40 underline-offset-2 transition-colors hover:decoration-[#A50064]"
-    >
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) => {
+    const cleanHref = href?.trim() ?? "";
+    const isSafe =
+      cleanHref.startsWith("/") ||
+      cleanHref.startsWith("#") ||
+      /^https?:\/\//i.test(cleanHref) ||
+      /^mailto:/i.test(cleanHref) ||
+      /^tel:/i.test(cleanHref);
+    if (!isSafe) {
+      return <span className="font-medium text-[#101828]">{children}</span>;
+    }
+    return (
+      <a
+        href={cleanHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-medium text-[#A50064] underline decoration-[#A50064]/40 underline-offset-2 transition-colors hover:decoration-[#A50064]"
+      >
+        {children}
+      </a>
+    );
+  },
   hr: () => <hr className="my-3 border-[#EAECF0]" />,
 };
 

@@ -71,3 +71,19 @@ def test_installment_not_eligible_below_min_total_or_bad_months():
     )
     assert bad_months["installment"] is None
     assert "INSTALLMENT_NOT_ELIGIBLE:months=12" in bad_months["warnings"]
+
+
+def test_lowercase_sku_duplicate_aggregation_and_bool_qty_rejected():
+    quote = compute_quote(
+        _sample_catalog(),
+        [
+            {"sku": "kb-001", "qty": 1},
+            {"sku": "chg-001", "qty": 3},
+            {"sku": "CHG-001", "qty": 3},  # total 6 > CHG-001 stock 5 -> must warn
+            {"sku": "HUB-001", "qty": True},
+        ],
+    )
+    assert [line["sku"] for line in quote["lines"]] == ["KB-001"]
+    assert quote["total"] == 1_890_000
+    assert "INSUFFICIENT_STOCK:CHG-001:available=5" in quote["warnings"]
+    assert "INVALID_ITEM:HUB-001" in quote["warnings"]

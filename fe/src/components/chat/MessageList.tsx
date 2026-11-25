@@ -54,7 +54,7 @@ const WELCOME_SCENARIOS = [
     tag: "Tra cứu & Bảo hành",
     title: "Kiểm tra đơn DH-0001 & hỗ trợ lỗi",
     prompt:
-      "Kiểm tra giúp mình tình trạng đơn hàng DH-0001 của số điện thoại 0901234567, bàn phím bị chập chờn Bluetooth.",
+      "Kiểm tra giúp mình tình trạng đơn hàng DH-0001 của số điện thoại 0901000111, bàn phím bị chập chờn Bluetooth.",
     icon: ShieldCheck,
   },
 ] as const;

@@ -21,30 +21,43 @@ def compute_quote(
     items: list[dict[str, Any]],
     installment_months: int | None = None,
 ) -> dict[str, Any]:
+    products_lookup = {k.strip().upper(): v for k, v in products.items()}
     lines: list[dict[str, Any]] = []
     warnings: list[str] = []
     subtotal_dec = Decimal("0")
     total_qty = 0
     matched_products: list[ProductLike] = []
 
+    sku_totals: dict[str, int] = {}
+    ordered_skus: list[str] = []
     for item in items:
-        sku = str(item.get("sku", "")).strip()
-        qty = int(item.get("qty", 0))
-        if not sku or qty <= 0:
+        sku = str(item.get("sku", "")).strip().upper()
+        raw_qty = item.get("qty", 0)
+        if isinstance(raw_qty, bool) or not isinstance(raw_qty, int):
             warnings.append(f"INVALID_ITEM:{sku}")
             continue
+        if not sku or raw_qty <= 0:
+            warnings.append(f"INVALID_ITEM:{sku}")
+            continue
+        if sku not in sku_totals:
+            ordered_skus.append(sku)
+            sku_totals[sku] = raw_qty
+        else:
+            sku_totals[sku] += raw_qty
 
-        product = products.get(sku)
+    for sku in ordered_skus:
+        qty = sku_totals[sku]
+        product = products_lookup.get(sku)
         if product is None:
             warnings.append(f"UNKNOWN_SKU:{sku}")
             continue
 
         if product.stock <= 0:
-            warnings.append(f"OUT_OF_STOCK:{sku}")
+            warnings.append(f"OUT_OF_STOCK:{product.sku}")
             continue
 
         if qty > product.stock:
-            warnings.append(f"INSUFFICIENT_STOCK:{sku}:available={product.stock}")
+            warnings.append(f"INSUFFICIENT_STOCK:{product.sku}:available={product.stock}")
             continue
 
         unit_price = Decimal(product.price)

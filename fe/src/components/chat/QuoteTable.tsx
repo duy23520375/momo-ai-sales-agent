@@ -8,6 +8,41 @@ interface QuoteTableProps {
   artifact: QuoteArtifact;
 }
 
+function formatQuoteWarning(warning: string): string {
+  const parts = warning.split(":");
+  const code = parts[0];
+  const target = parts[1] ?? "";
+
+  if (code === "OUT_OF_STOCK") {
+    return `Sản phẩm ${target} hiện tạm hết hàng.`;
+  }
+  if (code === "INSUFFICIENT_STOCK") {
+    const availPart = parts.find((p) => p.startsWith("available="));
+    const avail = availPart ? availPart.slice("available=".length) : "0";
+    return `Mã ${target} hiện chỉ còn ${avail} sản phẩm trong kho.`;
+  }
+  if (code === "UNKNOWN_SKU") {
+    return `Không tìm thấy mã sản phẩm ${target} trong hệ thống.`;
+  }
+  if (code === "INVALID_ITEM") {
+    return `Thông tin số lượng hoặc mã ${target || "sản phẩm"} chưa hợp lệ.`;
+  }
+  if (code === "INSTALLMENT_NOT_ELIGIBLE") {
+    const minPart = parts.find((p) => p.startsWith("min_total="));
+    if (minPart) {
+      const minTotal = Number(minPart.slice("min_total=".length));
+      const formatted = Number.isFinite(minTotal) ? minTotal.toLocaleString("vi-VN") : "1.500.000";
+      return `Trả góp 0% áp dụng cho đơn từ ${formatted}₫ trở lên.`;
+    }
+    const monthsPart = parts.find((p) => p.startsWith("months="));
+    const months = monthsPart ? monthsPart.slice("months=".length) : "";
+    return months
+      ? `Trả góp 0% chỉ hỗ trợ kỳ hạn 3 hoặc 6 tháng (chưa hỗ trợ ${months} tháng).`
+      : "Đơn hàng chưa đủ điều kiện trả góp 0%.";
+  }
+  return warning;
+}
+
 export function QuoteTable({ artifact }: QuoteTableProps) {
   return (
     <Card className="gap-3 border border-[#E4E7EC] bg-white py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
@@ -99,7 +134,7 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
         {artifact.warnings.length > 0 ? (
           <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-            <span>Lưu ý: {artifact.warnings.join(", ")}</span>
+            <span>{artifact.warnings.map(formatQuoteWarning).join(" ")}</span>
           </div>
         ) : null}
       </CardContent>

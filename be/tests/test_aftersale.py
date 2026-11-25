@@ -125,11 +125,30 @@ def test_prepare_order_lookup_and_ticket_upsert():
     t_data, t_err = prepare_ticket_upsert("Lỗi phím", order_code="BAD-1")
     assert t_data is None and t_err is not None and t_err["error"] == "INVALID_ORDER_CODE"
 
+    t_data, t_err = prepare_ticket_upsert("Lỗi phím", order_code="DH-0001")
+    assert t_data is None and t_err is not None and t_err["error"] == "MISSING_PHONE"
+
+    t_data, t_err = prepare_ticket_upsert("Lỗi phím", existing_ticket_code="BH-0001")
+    assert t_data is None and t_err is not None and t_err["error"] == "MISSING_PHONE"
+
+    t_data, t_err = prepare_ticket_upsert(
+        "Lỗi phím", order_code="null", existing_ticket_code="none"
+    )
+    assert t_err is None
+    assert t_data == TicketUpsertInput(
+        summary="Lỗi phím",
+        priority="normal",
+        order_code=None,
+        existing_ticket_code=None,
+        phone=None,
+    )
+
     t_data, t_err = prepare_ticket_upsert(
         "  Phím mất Bluetooth  ",
         priority="cao",
         order_code="dh-0001",
         existing_ticket_code="bh-0001",
+        phone="+84 901 000 111",
     )
     assert t_err is None
     assert t_data == TicketUpsertInput(
@@ -137,6 +156,7 @@ def test_prepare_order_lookup_and_ticket_upsert():
         priority="high",
         order_code="DH-0001",
         existing_ticket_code="BH-0001",
+        phone="0901000111",
     )
 
 
@@ -369,7 +389,7 @@ async def test_upsert_support_ticket_blank_summary_skips_db(monkeypatch: pytest.
 
 
 async def test_upsert_support_ticket_create_and_merge(monkeypatch: pytest.MonkeyPatch):
-    session = _FakeAftersaleSession(next_ticket_id=1)
+    session = _FakeAftersaleSession(order_pair=_sample_order_and_customer(), next_ticket_id=1)
     monkeypatch.setattr("app.agent.tools.aftersale.SessionLocal", lambda: session)
 
     first = await upsert_support_ticket.ainvoke(
@@ -377,6 +397,7 @@ async def test_upsert_support_ticket_create_and_merge(monkeypatch: pytest.Monkey
             "summary": "Bàn phím KB-001 mất kết nối Bluetooth sau khi reset",
             "priority": "normal",
             "order_code": "DH-0001",
+            "phone": "0901000111",
         }
     )
     assert first["ok"] is True
@@ -396,6 +417,7 @@ async def test_upsert_support_ticket_create_and_merge(monkeypatch: pytest.Monkey
             "summary": "Khách gửi thêm ảnh đèn LED nháy đỏ liên tục",
             "priority": "high",
             "order_code": "DH-0001",
+            "phone": "+84 901 000 111",
         }
     )
     assert second["ok"] is True
@@ -406,12 +428,64 @@ async def test_upsert_support_ticket_create_and_merge(monkeypatch: pytest.Monkey
     assert len(session.tickets) == 1
 
 
+async def test_upsert_support_ticket_blocks_unverified_and_missing_order(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    order, customer = _sample_order_and_customer()
+    existing_ticket = Ticket(
+        id=1,
+        code="BH-0001",
+        kind="warranty",
+        order_code="DH-0001",
+        status="open",
+        priority="normal",
+        summary="Bí mật bảo hành KB-001",
+        payload={"customer_phone": "0901000111"},
+        comments=[{"text": "Bí mật lịch sử lỗi", "created_at": "2026-11-24T00:00:00+00:00"}],
+    )
+    session = _FakeAftersaleSession(order_pair=(order, customer), tickets=[existing_ticket])
+    monkeypatch.setattr("app.agent.tools.aftersale.SessionLocal", lambda: session)
+
+    no_phone = await upsert_support_ticket.ainvoke(
+        {"summary": "Thử gộp không SĐT", "order_code": "DH-0001"}
+    )
+    assert no_phone["ok"] is False
+    assert no_phone["error"] == "MISSING_PHONE"
+
+    wrong_phone = await upsert_support_ticket.ainvoke(
+        {
+            "summary": "Thử đọc trộm phiếu",
+            "existing_ticket_code": "BH-0001",
+            "phone": "0909999999",
+        }
+    )
+    assert wrong_phone["ok"] is False
+    assert wrong_phone["error"] == "VERIFICATION_FAILED"
+    dumped = json.dumps(wrong_phone, ensure_ascii=False)
+    assert "Bí mật" not in dumped
+    assert len(existing_ticket.comments) == 1
+
+    missing_order_session = _FakeAftersaleSession(order_pair=None)
+    monkeypatch.setattr("app.agent.tools.aftersale.SessionLocal", lambda: missing_order_session)
+    missing_order = await upsert_support_ticket.ainvoke(
+        {"summary": "Tạo phiếu đơn ảo", "order_code": "DH-9999", "phone": "0901000111"}
+    )
+    assert missing_order["ok"] is False
+    assert missing_order["error"] == "VERIFICATION_FAILED"
+    assert missing_order_session.tickets == []
+
+
 async def test_upsert_support_ticket_db_error(monkeypatch: pytest.MonkeyPatch):
     session = _FakeAftersaleSession(exc=RuntimeError("db down"))
     monkeypatch.setattr("app.agent.tools.aftersale.SessionLocal", lambda: session)
 
     res = await upsert_support_ticket.ainvoke(
-        {"summary": "Lỗi không lên nguồn", "priority": "high", "order_code": "DH-0001"}
+        {
+            "summary": "Lỗi không lên nguồn",
+            "priority": "high",
+            "order_code": "DH-0001",
+            "phone": "0901000111",
+        }
     )
     assert res["ok"] is False
     assert res["error"] == "DB_ERROR"

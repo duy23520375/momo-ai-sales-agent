@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from app.agent.tools.customer import save_customer_profile
@@ -74,6 +76,14 @@ def test_prepare_customer_upsert_errors():
     assert data is None
     assert err is not None and err["error"] == "INVALID_BUDGET"
 
+    data, err = prepare_customer_upsert(phone="0901000111", budget=True)
+    assert data is None
+    assert err is not None and err["error"] == "INVALID_BUDGET"
+
+    data, err = prepare_customer_upsert(phone="0901000111", budget=1.5)
+    assert data is None
+    assert err is not None and err["error"] == "INVALID_BUDGET"
+
     data, err = prepare_customer_upsert(phone="0901000111", email="not-an-email")
     assert data is None
     assert err is not None and err["error"] == "INVALID_EMAIL"
@@ -111,12 +121,21 @@ def test_prepare_customer_upsert_valid_cases():
     b2b_data, b2b_err = prepare_customer_upsert(
         phone="0902000222",
         company="NovaTech",
+        tax_id="0312345678",
+        address="Tầng 8, Quận 10, TP.HCM",
+        email="null",
         notes=" Cần xuất VAT ",
     )
     assert b2b_err is None
     assert b2b_data is not None
     assert b2b_data.customer_type == "b2b"
-    assert b2b_data.profile_patch == {"company": "NovaTech", "notes": "Cần xuất VAT"}
+    assert b2b_data.email is None
+    assert b2b_data.profile_patch == {
+        "company": "NovaTech",
+        "tax_id": "0312345678",
+        "address": "Tầng 8, Quận 10, TP.HCM",
+        "notes": "Cần xuất VAT",
+    }
 
     explicit_retail, retail_err = prepare_customer_upsert(
         phone="0902000222",
@@ -174,12 +193,25 @@ class _FakeMappingsResult:
         return self._row
 
 
+class _FakeScalarResult:
+    def __init__(self, values: list[object]):
+        self._values = values
+
+    def first(self) -> object | None:
+        return self._values[0] if self._values else None
+
+
 class _FakeExecuteResult:
-    def __init__(self, row: dict):
+    def __init__(self, row: dict | None = None, scalar_rows: list[object] | None = None):
         self._row = row
+        self._scalar_rows = scalar_rows or []
 
     def mappings(self) -> _FakeMappingsResult:
+        assert self._row is not None
         return _FakeMappingsResult(self._row)
+
+    def scalars(self) -> _FakeScalarResult:
+        return _FakeScalarResult(self._scalar_rows)
 
 
 class _FakeBeginCtx:
@@ -191,9 +223,16 @@ class _FakeBeginCtx:
 
 
 class _FakeAsyncSession:
-    def __init__(self, row: dict | None = None, order_count: int = 0, exc: Exception | None = None):
+    def __init__(
+        self,
+        row: dict | None = None,
+        order_count: int = 0,
+        recent_order: object | None = None,
+        exc: Exception | None = None,
+    ):
         self._row = row
         self._order_count = order_count
+        self._recent_order = recent_order
         self._exc = exc
         self.executed_stmts: list[object] = []
 
@@ -210,8 +249,13 @@ class _FakeAsyncSession:
         self.executed_stmts.append(stmt)
         if self._exc is not None:
             raise self._exc
+        sql = str(stmt.compile())
+        if "FROM orders" in sql:
+            return _FakeExecuteResult(
+                scalar_rows=[self._recent_order] if self._recent_order is not None else []
+            )
         assert self._row is not None
-        return _FakeExecuteResult(self._row)
+        return _FakeExecuteResult(row=self._row)
 
     async def scalar(self, stmt):
         self.executed_stmts.append(stmt)
@@ -286,13 +330,25 @@ async def test_save_customer_profile_returning_customer_and_guardrail(
         },
         "is_new": False,
     }
-    session = _FakeAsyncSession(row=fake_row, order_count=1)
+    recent = SimpleNamespace(
+        order_code="DH-0001",
+        total=1_890_000,
+        order_status="delivered",
+        payment_status="paid",
+    )
+    session = _FakeAsyncSession(row=fake_row, order_count=1, recent_order=recent)
     monkeypatch.setattr("app.agent.tools.customer.SessionLocal", lambda: session)
 
     res = await save_customer_profile.ainvoke({"phone": "0901000111", "budget": 2_000_000})
     assert res["ok"] is True
     assert res["returning"] is True
     assert res["past_order_count"] == 1
+    assert res["recent_order"] == {
+        "order_code": "DH-0001",
+        "total": 1_890_000,
+        "order_status": "delivered",
+        "payment_status": "paid",
+    }
     assert res["customer"]["name"] == "Nguyễn Minh Anh"
     assert res["customer"]["email"] == "minhanh.demo@example.com"
     assert "khách quen" in res["message"].lower()

@@ -5,6 +5,7 @@ from typing import Any
 DEFAULT_CUSTOMER_NAME = "Khách hàng"
 VN_PHONE_RE = re.compile(r"^0[35789]\d{8}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_NULL_STRINGS = {"null", "none", "n/a"}
 RETAIL_ALIASES = {"retail", "b2c", "ca nhan", "cá nhân", "le", "lẻ"}
 B2B_ALIASES = {
     "b2b",
@@ -30,6 +31,15 @@ class CustomerUpsertData:
     profile_patch: dict[str, Any]
 
 
+def _clean_opt_str(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    cleaned = str(raw).strip()
+    if not cleaned or cleaned.lower() in _NULL_STRINGS:
+        return None
+    return cleaned
+
+
 def normalize_vn_phone(raw: str | None) -> str | None:
     """Chuẩn hóa SĐT di động Việt Nam 10 số về dạng 0xxxxxxxxx."""
     if not raw or not raw.strip():
@@ -46,9 +56,10 @@ def normalize_vn_phone(raw: str | None) -> str | None:
 
 def normalize_customer_type(raw: str | None) -> str | None:
     """Chuẩn hóa loại khách hàng về 'retail' hoặc 'b2b'."""
-    if raw is None or not raw.strip():
+    cleaned_raw = _clean_opt_str(raw)
+    if cleaned_raw is None:
         return None
-    cleaned = " ".join(raw.strip().lower().split())
+    cleaned = " ".join(cleaned_raw.lower().split())
     if cleaned in RETAIL_ALIASES:
         return "retail"
     if cleaned in B2B_ALIASES:
@@ -60,21 +71,24 @@ def prepare_customer_upsert(
     phone: str | None,
     name: str | None = None,
     device: str | None = None,
-    budget: int | None = None,
+    budget: Any = None,
     customer_type: str | None = None,
     email: str | None = None,
     company: str | None = None,
+    tax_id: str | None = None,
+    address: str | None = None,
     notes: str | None = None,
 ) -> tuple[CustomerUpsertData | None, dict[str, Any] | None]:
     """Validate và chuẩn hóa dữ liệu đầu vào trước khi upsert bảng customers."""
-    if phone is None or not phone.strip():
+    clean_phone_raw = _clean_opt_str(phone)
+    if clean_phone_raw is None:
         return None, {
             "ok": False,
             "error": "MISSING_PHONE",
             "message": "Anh/chị vui lòng cung cấp số điện thoại để em lưu và tra cứu hồ sơ ạ.",
         }
 
-    normalized_phone = normalize_vn_phone(phone)
+    normalized_phone = normalize_vn_phone(clean_phone_raw)
     if normalized_phone is None:
         return None, {
             "ok": False,
@@ -82,14 +96,32 @@ def prepare_customer_upsert(
             "message": "Số điện thoại chưa đúng định dạng 10 số Việt Nam (vd 0901234567).",
         }
 
-    if budget is not None and budget <= 0:
-        return None, {
-            "ok": False,
-            "error": "INVALID_BUDGET",
-            "message": "Ngân sách dự kiến cần lớn hơn 0đ ạ.",
-        }
+    norm_budget: int | None = None
+    if budget is not None and not (isinstance(budget, str) and _clean_opt_str(budget) is None):
+        if isinstance(budget, bool) or (
+            isinstance(budget, float) and not budget.is_integer()
+        ):
+            return None, {
+                "ok": False,
+                "error": "INVALID_BUDGET",
+                "message": "Ngân sách dự kiến cần là số nguyên VND lớn hơn 0đ ạ.",
+            }
+        try:
+            norm_budget = int(budget)
+        except (ValueError, TypeError):
+            return None, {
+                "ok": False,
+                "error": "INVALID_BUDGET",
+                "message": "Ngân sách dự kiến cần là số nguyên VND lớn hơn 0đ ạ.",
+            }
+        if norm_budget <= 0:
+            return None, {
+                "ok": False,
+                "error": "INVALID_BUDGET",
+                "message": "Ngân sách dự kiến cần lớn hơn 0đ ạ.",
+            }
 
-    clean_email = email.strip() if email and email.strip() else None
+    clean_email = _clean_opt_str(email)
     if clean_email is not None and not EMAIL_RE.match(clean_email):
         return None, {
             "ok": False,
@@ -106,22 +138,28 @@ def prepare_customer_upsert(
             "message": "Loại khách hàng chỉ hỗ trợ khách lẻ (retail) hoặc doanh nghiệp (b2b).",
         }
 
-    clean_name = name.strip() if name and name.strip() else None
-    clean_device = device.strip() if device and device.strip() else None
-    clean_company = company.strip() if company and company.strip() else None
-    clean_notes = notes.strip() if notes and notes.strip() else None
+    clean_name = _clean_opt_str(name)
+    clean_device = _clean_opt_str(device)
+    clean_company = _clean_opt_str(company)
+    clean_tax_id = _clean_opt_str(tax_id)
+    clean_address = _clean_opt_str(address)
+    clean_notes = _clean_opt_str(notes)
 
     profile_patch: dict[str, Any] = {}
     if clean_device is not None:
         profile_patch["device"] = clean_device
-    if budget is not None:
-        profile_patch["budget"] = int(budget)
+    if norm_budget is not None:
+        profile_patch["budget"] = norm_budget
     if clean_company is not None:
         profile_patch["company"] = clean_company
+    if clean_tax_id is not None:
+        profile_patch["tax_id"] = clean_tax_id
+    if clean_address is not None:
+        profile_patch["address"] = clean_address
     if clean_notes is not None:
         profile_patch["notes"] = clean_notes
 
-    if resolved_type is None and clean_company is not None:
+    if resolved_type is None and (clean_company is not None or clean_tax_id is not None):
         resolved_type = "b2b"
 
     return (
