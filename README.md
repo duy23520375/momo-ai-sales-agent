@@ -50,6 +50,25 @@ Mở trình duyệt tại **http://localhost:3000** để bắt đầu chat th�
 
 ---
 
+## Mở demo cho ban giám khảo
+
+Rate limit áp dụng mặc định cho chat và tải ảnh. Để mở demo bằng mã truy cập, đặt `DEMO_ACCESS_CODE` trong môi trường **Backend** và đặt `NEXT_PUBLIC_DEMO_ACCESS_REQUIRED=true` trước khi build **Frontend**. Chọn mã ngẫu nhiên gồm các ký tự ASCII in được, không có khoảng trắng, tối đa 128 ký tự. Chia sẻ mã riêng cùng đường dẫn HTTPS. Để trống `DEMO_ACCESS_CODE` và dùng cờ Frontend `false` nếu muốn mở demo tự do.
+
+Ban giám khảo mở đường dẫn demo, nhập mã nếu giao diện yêu cầu, rồi bấm **Tiếp tục**. Mã được giữ trong trang hiện tại, nên khi tải lại trang có thể cần nhập lại. Khi nhận thông báo gửi quá nhanh, chờ số giây hiển thị rồi thử lại.
+
+| Cấu hình Backend | Mặc định | Phạm vi |
+| --- | ---: | --- |
+| `CHAT_RATE_PER_IP` | 30 | Lượt chat trên mỗi IP |
+| `CHAT_RATE_PER_SESSION` | 12 | Lượt chat trên mỗi phiên |
+| `UPLOAD_RATE_PER_IP` | 20 | Lượt tải ảnh trên mỗi IP |
+| `UPLOAD_RATE_PER_SESSION` | 6 | Lượt tải ảnh trên mỗi phiên khi client gửi mã phiên |
+
+Mỗi giới hạn là số token ban đầu và số token được nạp lại mỗi phút. Bộ đếm nằm trong RAM của từng worker. Dùng một worker nếu muốn một bộ đếm chung cho bản demo. Khi đặt Backend sau reverse proxy, cấu hình `FORWARDED_ALLOW_IPS` chỉ gồm proxy tin cậy có trách nhiệm cung cấp IP khách. Nếu không cấu hình proxy, giới hạn dùng IP của kết nối trực tiếp. [Cấu hình proxy Uvicorn](https://github.com/Kludex/uvicorn/blob/main/docs/settings.md#http)
+
+Tin nhắn tối đa 4.000 ký tự, body chat tối đa 64 KiB và ảnh PNG/JPEG/WebP tối đa 5 MiB. [Đặc tả API](./docs/API_CONTRACT.md)
+
+---
+
 ## Chạy kiểm thử & Lint cục bộ
 
 ### Backend (`be/`)

@@ -10,6 +10,7 @@ RUN uv sync --frozen --no-dev
 COPY . .
 
 ENV PATH="/app/.venv/bin:$PATH"
+ENV FORWARDED_ALLOW_IPS=""
 
 EXPOSE 8000
 

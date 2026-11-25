@@ -12,6 +12,7 @@ from app.api.payments import router as payments_router
 from app.api.products import router as products_router
 from app.api.uploads import router as uploads_router
 from app.config import settings
+from app.services.demo_protection import DemoProtectionMiddleware, RateLimiter
 
 
 @asynccontextmanager
@@ -24,6 +25,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="MoMo AI Sales Agent API", version="0.1.0", lifespan=lifespan)
+app.state.demo_rate_limiter = RateLimiter()
+app.add_middleware(DemoProtectionMiddleware, limiter=app.state.demo_rate_limiter)
 
 app.add_middleware(
     CORSMiddleware,
@@ -31,6 +34,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 app.include_router(health_router)

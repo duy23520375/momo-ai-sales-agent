@@ -16,6 +16,7 @@ from app.agent.graph import get_graph
 from app.agent.llm import _extract_text
 from app.db import get_session
 from app.schemas import ChatRequest, ChatSessionHistoryResponse
+from app.services.demo_protection import limit_chat_session
 from app.services.session_store import load_session_history, save_chat_turn
 from app.services.upload_store import resolve_image_ref
 
@@ -200,7 +201,7 @@ def _artifact_dedup_key(artifact: dict[str, Any]) -> tuple[str, str] | None:
     return None
 
 
-@router.post("/stream")
+@router.post("/stream", dependencies=[Depends(limit_chat_session)])
 async def stream_chat(req: ChatRequest) -> EventSourceResponse:
     turn_id = uuid4().hex
     clean_image_ref = (req.image_ref or "").strip() or None

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
     upload_dir: str = ".uploads"
+    demo_access_code: SecretStr = SecretStr("")
+    chat_rate_per_ip: int = Field(default=30, ge=1)
+    chat_rate_per_session: int = Field(default=12, ge=1)
+    upload_rate_per_ip: int = Field(default=20, ge=1)
+    upload_rate_per_session: int = Field(default=6, ge=1)
 
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
