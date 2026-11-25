@@ -1,15 +1,22 @@
 import json
+import logging
+import time
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Annotated, Any
 from uuid import uuid4
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from langchain_core.messages import HumanMessage
+from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
 
 from app.agent.graph import get_graph
 from app.agent.llm import _extract_text
-from app.schemas import ChatRequest
+from app.db import get_session
+from app.schemas import ChatRequest, ChatSessionHistoryResponse
+from app.services.session_store import load_session_history, save_chat_turn
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -56,6 +63,11 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
         }
         config = {"configurable": {"thread_id": req.session_id}, "recursion_limit": 25}
 
+        turn_started = time.perf_counter()
+        pending_tools: list[dict[str, Any]] = []
+        completed_tools: list[dict[str, Any]] = []
+        guardrail_payload: dict[str, Any] | None = None
+        customer_id: int | None = None
         turn_artifacts: list[dict[str, Any]] = []
         final_text = ""
 
@@ -68,10 +80,18 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                         tool_calls = getattr(last_msg, "tool_calls", None) or []
                         if tool_calls:
                             for tc in tool_calls:
-                                yield _sse(
-                                    "tool_start",
-                                    {"name": tc.get("name", ""), "args": tc.get("args", {})},
+                                tc_name = str(tc.get("name", ""))
+                                tc_args = (
+                                    tc.get("args", {}) if isinstance(tc.get("args"), dict) else {}
                                 )
+                                pending_tools.append(
+                                    {
+                                        "name": tc_name,
+                                        "args": tc_args,
+                                        "started_at": time.perf_counter(),
+                                    }
+                                )
+                                yield _sse("tool_start", {"name": tc_name, "args": tc_args})
                         else:
                             final_text = _extract_text(last_msg.content)
 
@@ -80,14 +100,39 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                         name = str(rec.get("name", ""))
                         ok = bool(rec.get("ok", False))
                         output = rec.get("output") if isinstance(rec.get("output"), dict) else {}
+                        summary = _summarize_tool_output(name, ok, output)
                         yield _sse(
                             "tool_end",
                             {
                                 "name": name,
                                 "ok": ok,
-                                "summary": _summarize_tool_output(name, ok, output),
+                                "summary": summary,
                             },
                         )
+                        match_idx = next(
+                            (i for i, item in enumerate(pending_tools) if item["name"] == name),
+                            None,
+                        )
+                        pending = pending_tools.pop(match_idx) if match_idx is not None else {}
+                        elapsed_ms = (
+                            (time.perf_counter() - float(pending["started_at"])) * 1000
+                            if "started_at" in pending
+                            else 0.0
+                        )
+                        duration_ms = max(0, round(elapsed_ms))
+                        completed_tools.append(
+                            {
+                                "name": name,
+                                "args": pending.get("args", {}),
+                                "ok": ok,
+                                "summary": summary,
+                                "duration_ms": duration_ms,
+                            }
+                        )
+                        if ok and isinstance(output.get("customer"), dict):
+                            raw_cid = output["customer"].get("id")
+                            if isinstance(raw_cid, int) and not isinstance(raw_cid, bool):
+                                customer_id = raw_cid
                         artifact = output.get("artifact")
                         if ok and isinstance(artifact, dict):
                             turn_artifacts.append(artifact)
@@ -99,14 +144,12 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                         msgs = guard_update.get("messages") or []
                         if msgs:
                             final_text = _extract_text(msgs[-1].content)
-                        yield _sse(
-                            "guardrail",
-                            {
-                                "passed": bool(gr.get("passed", True)),
-                                "violations": list(gr.get("violations", [])),
-                                "retried": bool(gr.get("retried", False)),
-                            },
-                        )
+                        guardrail_payload = {
+                            "passed": bool(gr.get("passed", True)),
+                            "violations": list(gr.get("violations", [])),
+                            "retried": bool(gr.get("retried", False)),
+                        }
+                        yield _sse("guardrail", guardrail_payload)
                         yield _sse(
                             "message",
                             {
@@ -114,9 +157,41 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                                 "artifacts": turn_artifacts,
                             },
                         )
+            if final_text or turn_artifacts or guardrail_payload is not None:
+                latency_ms = max(0, round((time.perf_counter() - turn_started) * 1000))
+                try:
+                    await save_chat_turn(
+                        session_id=req.session_id,
+                        turn_id=turn_id,
+                        user_text=req.message,
+                        assistant_text=final_text,
+                        latency_ms=latency_ms,
+                        tool_calls=completed_tools,
+                        guardrail=guardrail_payload,
+                        artifacts=turn_artifacts,
+                        customer_id=customer_id,
+                    )
+                except Exception:
+                    logger.warning(
+                        "Failed to persist chat turn for session %s",
+                        req.session_id,
+                        exc_info=True,
+                    )
             yield _sse("done", {})
         except Exception as exc:
             yield _sse("error", {"message": str(exc)})
             yield _sse("done", {})
 
     return EventSourceResponse(event_generator())
+
+
+@router.get("/sessions/{session_id}", response_model=ChatSessionHistoryResponse)
+async def get_chat_session(
+    session_id: str,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ChatSessionHistoryResponse:
+    clean_id = session_id.strip()
+    if not clean_id or len(clean_id) > 128:
+        raise HTTPException(status_code=422, detail="session_id không hợp lệ.")
+    payload = await load_session_history(session, clean_id)
+    return ChatSessionHistoryResponse(**payload)

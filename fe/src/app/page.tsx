@@ -6,7 +6,7 @@ import { RotateCcw, Sparkles } from "lucide-react";
 import { Composer } from "@/components/chat/Composer";
 import { MessageList } from "@/components/chat/MessageList";
 import { Button } from "@/components/ui/button";
-import { streamChat } from "@/lib/sse";
+import { fetchChatSession, streamChat } from "@/lib/sse";
 import type { ChatMessageItem, SseEvent } from "@/lib/types";
 
 const SESSION_KEY = "techdesk_session_id";
@@ -23,6 +23,44 @@ export default function HomePage() {
     const id = existing || crypto.randomUUID();
     window.localStorage.setItem(SESSION_KEY, id);
     sessionIdRef.current = id;
+
+    if (!existing) {
+      return;
+    }
+
+    const controller = new AbortController();
+    async function hydrate() {
+      try {
+        const data = await fetchChatSession(id, controller.signal);
+        if (
+          !controller.signal.aborted &&
+          sessionIdRef.current === id &&
+          data.exists &&
+          data.messages.length > 0
+        ) {
+          setMessages((prev) =>
+            prev.length === 0
+              ? data.messages.map((item) => ({
+                  id: item.id,
+                  role: item.role,
+                  text: item.text,
+                  tools: item.tools,
+                  guardrail: item.guardrail,
+                  artifacts: item.artifacts,
+                  error: null,
+                }))
+              : prev
+          );
+        }
+      } catch {
+        // Ignore abort or network errors when backend is unavailable
+      }
+    }
+    void hydrate();
+
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   function ensureSessionId(): string {

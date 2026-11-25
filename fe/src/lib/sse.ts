@@ -1,4 +1,25 @@
-import type { SseEvent } from "./types";
+import type { ChatSessionHistoryResponse, SseEvent } from "./types";
+
+function getApiBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
+}
+
+export async function fetchChatSession(
+  sessionId: string,
+  signal?: AbortSignal
+): Promise<ChatSessionHistoryResponse> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/chat/sessions/${encodeURIComponent(sessionId)}`,
+    {
+      method: "GET",
+      signal,
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}: Không tải được lịch sử phiên chat.`);
+  }
+  return (await response.json()) as ChatSessionHistoryResponse;
+}
 
 interface StreamChatParams {
   sessionId: string;
@@ -42,12 +63,7 @@ export async function streamChat({
   onEvent,
   signal,
 }: StreamChatParams): Promise<void> {
-  const baseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(
-    /\/$/,
-    ""
-  );
-
-  const response = await fetch(`${baseUrl}/api/chat/stream`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session_id: sessionId, message }),
