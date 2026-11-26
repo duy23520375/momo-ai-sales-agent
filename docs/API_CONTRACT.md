@@ -408,6 +408,14 @@ Nhận Webhook biến động số dư chuẩn SePay (xác thực header `Author
 - Nội dung chuyển khoản không chứa mã đơn hợp lệ hoặc mã đơn không tồn tại (khách ghi sai/thiếu nội dung) → lưu `payment_receipts.risk_status = "unmatched"` và tạo phiếu `AP-xxxx` loại `receipt_review` **không gắn `order_code`** (payload `unmatched_transfer = true`, `transfer = {tx_ref, amount, content, received_at}`) để chủ shop đối chiếu rồi gán vào đúng đơn bằng `assign_order_code`. Phiếu này không bao giờ hiện trong phiên chat của khách.
 - Chỉ nhận giao dịch vào đúng `SHOP_ACCOUNT_NO` (so khớp phần chữ số của `accountNumber` / `subAccount`); giao dịch vào tài khoản khác trả `ignored = true`.
 - Các giao dịch của cùng một đơn được tuần tự hóa bằng `pg_advisory_xact_lock` trước khi khóa `tickets` → `orders`.
+- Khi `payload.id` có mặt cùng `referenceCode`, hệ thống lưu kèm `[REF:<referenceCode>]` vào `payment_receipts.content` để phục vụ đối soát 2 chiều với biên lai Vision.
+
+### `POST /api/chat/stream` — Tool `verify_payment_receipt` (Vision đọc biên lai)
+
+Khi khách gửi ảnh biên lai kèm mã `DH-xxxx`, Agent gọi `verify_payment_receipt(order_code, image_ref)` để trích xuất JSON (`tx_ref`, `amount`, `bank_name`, `receiver_account`, `transfer_time`, `memo`, `status`, `tamper_suspected`) qua Vision LLM, chèn nguyên tử `UNIQUE(tx_ref)` vào `payment_receipts`, phát `order` artifact (và `approval` artifact `AP-xxxx` nếu cần duyệt):
+- `risk_status = "valid"` → cập nhật `payment_status = "paid"`, `order_status = "confirmed"` (chỉ tự động xác nhận khi ảnh vượt qua đủ chốt kiểm tra và không bị chặn bởi chế độ đối soát bắt buộc webhook ngân hàng).
+- Khi đã cấu hình `PAYMENT_WEBHOOK_API_KEY` (đang bật SePay thật), ảnh người dùng tải lên (`img_...`) sẽ chuyển `review_required` (`risk_status = "pending_bank"`) + mở `AP-xxxx` (`awaiting_bank_webhook = true`) cho tới khi SePay báo tiền vào (và tự động duyệt đóng phiếu `AP-xxxx` khi tiền về đủ).
+- Các ca rủi ro (`duplicate_tx_ref`, `amount_mismatch`, `memo_mismatch`, `account_mismatch`, `unreadable`, `tampered`, `failed_transfer`) đều chuyển `review_required` và tạo/gộp phiếu `AP-xxxx` (`receipt_review`) trình chủ shop. Ảnh không phải biên lai trả `error = "NOT_A_RECEIPT"` (không đụng đơn).
 
 ### `GET /api/orders/{order_code}/payment-status?session_id={session_id}`
 

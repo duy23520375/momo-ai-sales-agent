@@ -108,11 +108,16 @@ async def handle_sepay_webhook(
     else:
         raise HTTPException(status_code=422, detail="Thiếu định danh giao dịch (id/referenceCode).")
 
-    combined_content = " ".join(
+    content_parts = [
         part.strip()
         for part in (payload.content, payload.description)
         if isinstance(part, str) and part.strip()
-    )
+    ]
+    if payload.id is not None and str(payload.id).strip() and payload.referenceCode:
+        ref_code = payload.referenceCode.strip()
+        if ref_code and ref_code not in " ".join(content_parts):
+            content_parts.append(f"[REF:{ref_code}]")
+    combined_content = " ".join(content_parts)
     result = await reconcile_incoming_transfer(
         tx_ref=tx_ref,
         transfer_amount=payload.transferAmount,

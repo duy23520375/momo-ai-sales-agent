@@ -141,19 +141,12 @@ class MockLLM:
             is_vision = _active_turn_has_image(messages)
             tool_name = str(getattr(last, "name", "") or "")
             if tool_name == "verify_payment_receipt":
-                if not payload.get("ok"):
-                    msg_detail = str(
-                        payload.get("message")
-                        or payload.get("error")
-                        or "Tính năng đối soát biên lai đang được hoàn thiện."
-                    )
-                    return AIMessage(content=f"[MOCK][VISION] {msg_detail}")
-                return AIMessage(
-                    content=(
-                        f"[MOCK][VISION] Đã kiểm tra biên lai cho đơn "
-                        f"{payload.get('order_code', '')}."
-                    )
+                msg_detail = str(
+                    payload.get("message")
+                    or payload.get("error")
+                    or f"Đã kiểm tra biên lai cho đơn {payload.get('order_code', '')}."
                 )
+                return AIMessage(content=f"[MOCK][VISION] {msg_detail}")
 
             items = payload.get("items") or []
             if items:
@@ -209,43 +202,63 @@ def get_llm(tools: list[Any]) -> Any:
     return candidates[0].with_fallbacks(candidates[1:])
 
 
-def get_vision_llm(tools: list[Any]) -> Any:
-    """Ưu tiên glm-5.3-flash đa phương thức; dự phòng Gemini Vision và glm-4.6v."""
-    if settings.llm_mode_effective == "mock":
-        return MockLLM()
-
+def _build_vision_candidates(
+    *,
+    tools: list[Any] | None = None,
+    temperature: float = 0.2,
+    disable_thinking: bool = False,
+) -> list[Any]:
     candidates: list[Any] = []
     primary_glm_vision = settings.glm_vision_model.strip() or settings.glm_model
+    thinking_enabled = False if disable_thinking else settings.glm_thinking
     if settings.glm_api_key.strip():
         glm_primary = ChatOpenAI(
             model=primary_glm_vision,
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
-            temperature=0.2,
-            extra_body={
-                "thinking": {"type": "enabled" if settings.glm_thinking else "disabled"}
-            },
-        ).bind_tools(tools)
-        candidates.append(glm_primary)
+            temperature=temperature,
+            extra_body={"thinking": {"type": "enabled" if thinking_enabled else "disabled"}},
+        )
+        candidates.append(glm_primary.bind_tools(tools) if tools is not None else glm_primary)
 
     if settings.google_api_key.strip():
         gemini = ChatGoogleGenerativeAI(
             model=settings.gemini_model,
             google_api_key=settings.google_api_key,
-            temperature=0.2,
-        ).bind_tools(tools)
-        candidates.append(gemini)
+            temperature=temperature,
+        )
+        candidates.append(gemini.bind_tools(tools) if tools is not None else gemini)
 
     if settings.glm_api_key.strip() and primary_glm_vision != "glm-4.6v":
         glm_backup = ChatOpenAI(
             model="glm-4.6v",
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
-            temperature=0.2,
+            temperature=temperature,
             extra_body={"thinking": {"type": "disabled"}},
-        ).bind_tools(tools)
-        candidates.append(glm_backup)
+        )
+        candidates.append(glm_backup.bind_tools(tools) if tools is not None else glm_backup)
 
+    return candidates
+
+
+def get_receipt_ocr_llm() -> Any | None:
+    """Chuỗi Vision LLM trích xuất JSON biên lai (không gắn tool, temperature=0)."""
+    if settings.llm_mode_effective == "mock":
+        return None
+    candidates = _build_vision_candidates(tools=None, temperature=0.0, disable_thinking=True)
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    return candidates[0].with_fallbacks(candidates[1:])
+
+
+def get_vision_llm(tools: list[Any]) -> Any:
+    """Ưu tiên glm-5.3-flash đa phương thức; dự phòng Gemini Vision và glm-4.6v."""
+    if settings.llm_mode_effective == "mock":
+        return MockLLM()
+    candidates = _build_vision_candidates(tools=tools, temperature=0.2, disable_thinking=False)
     if not candidates:
         return MockLLM()
     if len(candidates) == 1:
