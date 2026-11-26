@@ -164,10 +164,71 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
   "type": "qr",
   "order_code": "DH-0002",
   "amount": 1780000,
-  "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=1780000&addInfo=DH-0002&accountName=TECHDESK%20DEMO"
+  "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=1780000&addInfo=DH-0002&accountName=TECHDESK%20DEMO",
+  "bank_id": "970422",
+  "account_no": "0000000000",
+  "account_name": "TECHDESK DEMO",
+  "add_info": "DH-0002"
 }
 ```
 *(Nếu `create_order_with_qr` thất bại, tool trả `ok: false` với các mã lỗi `CONFIRMATION_REQUIRED`, `MISSING_CUSTOMER_INFO`, `INVALID_PHONE`, `INVALID_PAYMENT_METHOD`, `INVALID_ITEMS`, `UNKNOWN_SKU`, `OUT_OF_STOCK`, `INSUFFICIENT_STOCK`, `INSTALLMENT_NOT_ELIGIBLE`, `ORDER_CREATION_FAILED`; các ca hết/thiếu hàng kèm danh sách `related` sản phẩm thay thế còn kho.)*
+
+4. **`order`** — Thẻ trạng thái đơn hàng `DH-xxxx` (phát khi tạo đơn `create_order_with_qr` — với đơn VietQR/trả góp sẽ phát kèm cả `order` và `qr` — hoặc khi tra cứu xác thực đơn `verify_and_lookup_order` kèm bảo hành từng SKU):
+```json
+{
+  "type": "order",
+  "order_code": "DH-0001",
+  "order_status": "delivered",
+  "payment_status": "paid",
+  "payment_method": "vietqr",
+  "installment_months": null,
+  "subtotal": 1890000,
+  "discount": 0,
+  "total": 1890000,
+  "created_at": "2026-11-01T03:00:00+00:00",
+  "items_warranty": [
+    {
+      "sku": "KB-001",
+      "name": "Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)",
+      "qty": 1,
+      "warranty_months": 12,
+      "in_warranty": true,
+      "warranty_remaining_days": 340,
+      "exchange_1to1_eligible": false
+    }
+  ]
+}
+```
+
+5. **`ticket`** — Thẻ phiếu bảo hành / hỗ trợ `BH-xxxx` (phát khi `upsert_support_ticket` tạo mới hoặc gộp bình luận):
+```json
+{
+  "type": "ticket",
+  "action": "created",
+  "code": "BH-0001",
+  "order_code": "DH-0001",
+  "status": "open",
+  "priority": "normal",
+  "summary": "Bàn phím KB-001 bị chập chờn Bluetooth sau khi đã reset theo FAQ",
+  "comment_count": 1,
+  "latest_comment": null
+}
+```
+
+6. **`approval`** — Thẻ yêu cầu trình chủ shop duyệt `AP-xxxx` (phát khi `request_owner_approval` tạo/cập nhật yêu cầu vượt thẩm quyền; không phát lịch sử `comments` nội bộ ra SSE):
+```json
+{
+  "type": "approval",
+  "action": "created",
+  "code": "AP-0001",
+  "approval_kind": "b2b_discount",
+  "order_code": null,
+  "status": "pending",
+  "priority": "normal",
+  "summary": "Công ty ABC mua 15 bàn phím KB-001 xin giảm 15%",
+  "requested_discount_pct": 15
+}
+```
 
 ### `GET /api/chat/sessions/{session_id}`
 
@@ -257,7 +318,10 @@ Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `
           "created_at": "2026-11-24T13:00:00+00:00"
         }
       ],
-      "created_at": "2026-11-24T13:00:00+00:00"
+      "created_at": "2026-11-24T13:00:00+00:00",
+      "transfer": null,
+      "candidate_transfers": [],
+      "candidate_orders": []
     }
   ],
   "total": 1
@@ -274,10 +338,23 @@ Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `F
 ```json
 {
   "reviewer_note": "Đã đối chiếu sao kê VCB",
-  "approved_discount_pct": 12
+  "approved_discount_pct": 12,
+  "assign_order_code": null
 }
 ```
 *(Trường `approved_discount_pct` là tùy chọn `1..50`, chỉ dùng khi duyệt `b2b_discount` để chốt % khác với mức khách đề xuất.)*
+
+**Gán giao dịch chưa khớp (`transfer != null`):** khi **duyệt** phiếu giao dịch chưa khớp, bắt buộc truyền `"assign_order_code": "DH-0037"` (chấp nhận `dh0037`, `DH-37`). Hệ thống khóa tuần tự theo đơn, kiểm tra rồi mới ghi:
+- `400` nếu thiếu/sai định dạng mã đơn; `404` nếu đơn không tồn tại.
+- `409` nếu đơn đã `paid` (tiền chuyển dư → hãy từ chối và hoàn tiền), đơn `cancelled`/`refund_approved`, hoặc **số tiền giao dịch lệch tổng đơn** (chống gán nhầm đơn).
+- Thành công: đơn → `payment_status = "paid"` (`created` → `confirmed`), `payment_receipts` của giao dịch chuyển sang `order_code` mới với `risk_status = "valid"`, phiếu nhận `order_code`. Các phiếu `receipt_review` đang chờ của đơn đó (khách báo đã chuyển) được tự động đóng; riêng đơn đang `review_required` do khoản chuyển lệch trước đó thì giữ phiếu cũ mở để hoàn khoản đó.
+- **Từ chối** phiếu giao dịch chưa khớp (đã hoàn tiền cho khách) chỉ đóng phiếu, không đụng đơn nào (`assign_order_code` bị bỏ qua).
+- Gửi `assign_order_code` khi duyệt một phiếu **không phải** giao dịch chưa khớp → `400` (không âm thầm bỏ qua).
+- **Duyệt phiếu "khách báo đã chuyển"** (`receipt_review` gắn đơn) trong khi `candidate_transfers` của nó còn giao dịch chưa khớp **đang chờ** → `409`, chỉ dẫn duyệt phiếu giao dịch đó kèm `assign_order_code` để tiền luôn được gắn vào đơn. Nếu giao dịch đó không phải của đơn này, chủ shop xử lý (từ chối/hoàn tiền) phiếu giao dịch trước rồi mới duyệt phiếu khách.
+
+Phiếu `receipt_review` do Agent tạo khi khách báo đã chuyển mà đơn chưa ghi nhận sẽ kèm `candidate_transfers` = các giao dịch chưa khớp **cùng số tiền** để chủ shop đối chiếu (chỉ trả qua API này, không đưa vào lời thoại hay artifact của khách).
+
+Phiếu giao dịch chưa khớp kèm `candidate_orders` = tối đa 5 đơn **chuyển khoản đang chờ** (`pending`/`created`, không phải COD) có **đúng số tiền**, tạo trong 48 giờ, mới nhất trước — `{order_code, total, created_at, claim_code}`; `claim_code` là phiếu "khách báo đã chuyển" của đơn đó nếu có. Chủ shop gán được ngay mà không cần chờ khách báo. Ngược lại, nếu khách đã báo chuyển **trước** khi tiền về, giao dịch chưa khớp được tự động thêm vào `candidate_transfers` của phiếu khách (kèm bình luận). Đây chỉ là gợi ý: hệ thống không bao giờ tự gán theo số tiền. Khi đọc (`GET /api/approvals` và response duyệt), danh sách gợi ý được làm tươi: chỉ giữ giao dịch có phiếu còn đang chờ và đơn còn `pending`/`created`, đồng thời cập nhật `claim_code` theo phiếu khách hiện có (kể cả phiếu tạo sau thời điểm gợi ý).
 
 **Response `200 OK`:**
 ```json
@@ -302,3 +379,37 @@ Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `F
   "message": "Chủ shop đã duyệt yêu cầu AP-0001."
 }
 ```
+
+
+---
+
+## 6. Đối soát biến động số dư tự động & Trạng thái thanh toán thời gian thực
+
+### `POST /api/webhooks/sepay`
+
+Nhận Webhook biến động số dư chuẩn SePay (xác thực header `Authorization: Apikey <PAYMENT_WEBHOOK_API_KEY>` bằng `secrets.compare_digest`). Tự động trích xuất mã đơn `DH-xxxx` (chấp nhận cả khi ngân hàng xóa dấu gạch ngang như `DH0012` / `DH 0012` qua NAPAS 247), chèn chống trùng nguyên tử vào `payment_receipts` (`ON CONFLICT (tx_ref) DO NOTHING`) và khóa dòng `Order` (`FOR UPDATE`):
+- Tiền vào khớp đúng `Order.total` trên đơn chưa hủy/hoàn → tự động đổi `payment_status = "paid"`, `order_status = "confirmed"` (chuyển sang khâu đóng gói gửi hàng).
+- Lệch tiền / chuyển đúp / chuyển vào đơn đã hủy → chuyển `review_required` hoặc tạo phiếu `AP-xxxx` trình chủ shop xử lý.
+- Nội dung chuyển khoản không chứa mã đơn hợp lệ hoặc mã đơn không tồn tại (khách ghi sai/thiếu nội dung) → lưu `payment_receipts.risk_status = "unmatched"` và tạo phiếu `AP-xxxx` loại `receipt_review` **không gắn `order_code`** (payload `unmatched_transfer = true`, `transfer = {tx_ref, amount, content, received_at}`) để chủ shop đối chiếu rồi gán vào đúng đơn bằng `assign_order_code`. Phiếu này không bao giờ hiện trong phiên chat của khách.
+- Chỉ nhận giao dịch vào đúng `SHOP_ACCOUNT_NO` (so khớp phần chữ số của `accountNumber` / `subAccount`); giao dịch vào tài khoản khác trả `ignored = true`.
+- Các giao dịch của cùng một đơn được tuần tự hóa bằng `pg_advisory_xact_lock` trước khi khóa `tickets` → `orders`.
+
+### `GET /api/orders/{order_code}/payment-status?session_id={session_id}`
+
+Endpoint không chứa PII và gắn chặt với `session_id` sở hữu artifact đơn hàng (chống dò tuần tự `DH-xxxx`) để Frontend kiểm tra nhanh trạng thái thanh toán của đơn vừa tạo và tự động chuyển thẻ `QrBlock` / `OrderCard` sang trạng thái **Đã nhận thanh toán · Đang chuẩn bị giao hàng** ngay khi tiền về.
+
+**Response `200 OK`:**
+```json
+{
+  "order_code": "DH-0012",
+  "order_status": "confirmed",
+  "payment_status": "paid",
+  "payment_method": "vietqr",
+  "total": 1890000,
+  "allow_simulation": true
+}
+```
+
+### `POST /api/orders/{order_code}/simulate-payment`
+
+Giả lập ngân hàng báo có cho môi trường dev/demo (mặc định tắt `allow_payment_simulation = False` trên production, chỉ mở khi `ALLOW_PAYMENT_SIMULATION=true`; yêu cầu `session_id` sở hữu đơn hàng và luôn gán tiền tố `SIM-` cho `tx_ref`). Chạy qua cùng pipeline `reconcile_incoming_transfer` như Webhook thật.

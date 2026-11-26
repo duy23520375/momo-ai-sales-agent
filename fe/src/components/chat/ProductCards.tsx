@@ -78,7 +78,7 @@ function ProductThumbnail({
 }
 
 export function ProductCards({ artifact, onQuickQuote, disabled }: ProductCardsProps) {
-  if (!artifact.items.length) {
+  if (!Array.isArray(artifact.items) || !artifact.items.length) {
     return null;
   }
 
@@ -86,8 +86,10 @@ export function ProductCards({ artifact, onQuickQuote, disabled }: ProductCardsP
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {artifact.items.map((item) => {
         const outOfStock = item.stock <= 0;
-        const replacements = item.related.filter((rel) => rel.rel === "REPLACES");
-        const accessories = item.related.filter((rel) => rel.rel !== "REPLACES");
+        const related = Array.isArray(item.related) ? item.related : [];
+        const replacements = related.filter((rel) => rel.rel === "REPLACES");
+        const accessories = related.filter((rel) => rel.rel !== "REPLACES");
+        const safePrice = typeof item.price === "number" ? item.price : 0;
         return (
           <Card
             key={item.sku}
@@ -110,7 +112,7 @@ export function ProductCards({ artifact, onQuickQuote, disabled }: ProductCardsP
 
             <CardContent className="flex flex-1 flex-col justify-between gap-2.5 px-4 pb-3.5">
               <div className="text-[17px] font-bold tracking-tight text-[#A50064] tabular-nums">
-                {item.price.toLocaleString("vi-VN")}₫
+                {safePrice.toLocaleString("vi-VN")}₫
               </div>
 
               {replacements.length > 0 || accessories.length > 0 ? (

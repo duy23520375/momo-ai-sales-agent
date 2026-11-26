@@ -212,12 +212,16 @@ def _match_ticket_clause(ticket: Ticket, crit: object) -> bool:
         if op_name == "ne":
             return ticket.id != right_val
         return ticket.id == right_val
+    if left_name == "code" and isinstance(right_val, (list, tuple, set)):
+        return ticket.code in right_val
     if left_name == "code" and right_val is not None:
         return ticket.code == right_val
     if left_name == "status" and isinstance(right_val, str):
         return ticket.status == right_val
     if left_name == "status" and isinstance(right_val, (list, tuple, set)):
         return ticket.status in right_val
+    if left_name == "order_code" and isinstance(right_val, (list, tuple, set)):
+        return ticket.order_code in right_val
     if left_name == "order_code" and right_val is not None:
         return ticket.order_code == right_val
     if getattr(getattr(left, "left", None), "name", None) == "payload":
@@ -296,7 +300,9 @@ class _FakeApprovalSession:
             for crit in getattr(stmt, "_where_criteria", ()):
                 left_name = getattr(getattr(crit, "left", None), "name", None)
                 right_val = getattr(getattr(crit, "right", None), "value", None)
-                if left_name == "order_code" and right_val is not None:
+                if left_name == "order_code" and isinstance(right_val, (list, tuple, set)):
+                    rows = [o for o in rows if o.order_code in right_val]
+                elif left_name == "order_code" and right_val is not None:
                     rows = [o for o in rows if o.order_code == right_val]
             if first_col.get("name") == "id":
                 return _FakeResult([getattr(o, "id", idx + 1) for idx, o in enumerate(rows)])
@@ -842,3 +848,322 @@ async def test_b2b_discount_approval_does_not_mutate_refunded_or_cancelled_unpai
         assert resp2.json()["order_updated"] is False
         assert o8.discount == 0
         assert o8.total == 5_000_000
+
+
+@pytest.mark.asyncio
+async def test_excess_transfer_approval_or_rejection_never_mutates_paid_order_or_stock(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    t_over_approve = _make_approval_ticket(
+        40, "AP-0040", "receipt_review", "DH-0009", status="pending"
+    )
+    t_over_approve.payload["excess_transfer"] = True
+    t_over_reject = _make_approval_ticket(
+        41, "AP-0041", "receipt_review", "DH-0009", status="pending"
+    )
+    t_over_reject.payload["excess_transfer"] = True
+    o9 = SimpleNamespace(
+        id=9,
+        order_code="DH-0009",
+        payment_status="paid",
+        order_status="confirmed",
+        items=[{"sku": "KB-001", "qty": 2}],
+    )
+    p_kb = SimpleNamespace(sku="KB-001", stock=10)
+    session = _FakeApprovalSession(
+        tickets=[t_over_approve, t_over_reject],
+        orders=[o9],
+        products=[p_kb],
+    )
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_app = await client.post("/api/approvals/AP-0040/approve", json={})
+        assert r_app.status_code == 200
+        assert r_app.json()["order_updated"] is False
+        assert o9.payment_status == "paid"
+        assert o9.order_status == "confirmed"
+        assert p_kb.stock == 10
+
+        r_rej = await client.post("/api/approvals/AP-0041/reject", json={})
+        assert r_rej.status_code == 200
+        assert r_rej.json()["order_updated"] is False
+        assert o9.payment_status == "paid"
+        assert o9.order_status == "confirmed"
+        assert p_kb.stock == 10
+
+
+def _make_unmatched_ticket(tid: int, code: str, amount: int, tx_ref: str) -> Ticket:
+    ticket = _make_approval_ticket(tid, code, "receipt_review", None)
+    ticket.payload.update(
+        {
+            "unmatched_transfer": True,
+            "transfer": {
+                "tx_ref": tx_ref,
+                "amount": amount,
+                "content": "158705867080-DH-0039-CHUYEN TIEN",
+                "received_at": datetime.now(UTC).isoformat(),
+            },
+        }
+    )
+    return ticket
+
+
+def _pending_order(code: str, total: int, **kw: object) -> SimpleNamespace:
+    base: dict[str, object] = {
+        "id": 37,
+        "order_code": code,
+        "total": total,
+        "payment_status": "pending",
+        "order_status": "created",
+        "items": [{"sku": "TST-001", "qty": 1}],
+    }
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+def _executed_sql(session: _FakeApprovalSession) -> list[str]:
+    from sqlalchemy.dialects import postgresql
+
+    out = []
+    for stmt in session.executed_stmts:
+        try:
+            out.append(str(stmt.compile(dialect=postgresql.dialect())))
+        except Exception:
+            out.append("")
+    return out
+
+
+@pytest.mark.asyncio
+async def test_owner_assigns_unmatched_transfer_to_order(monkeypatch: pytest.MonkeyPatch):
+    unmatched = _make_unmatched_ticket(60, "AP-0060", 2_000, "SEPAY-9001")
+    claim = _make_approval_ticket(61, "AP-0061", "receipt_review", "DH-0037")
+    order = _pending_order("DH-0037", 2_000)
+    session = _FakeApprovalSession(tickets=[unmatched, claim], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/approvals/AP-0060/approve",
+            json={"assign_order_code": "dh0037", "reviewer_note": "Khớp sao kê MoMo"},
+        )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["order_updated"] is True
+    assert body["approval"]["order_code"] == "DH-0037"
+    assert body["approval"]["status"] == "approved"
+    assert body["approval"]["transfer"]["tx_ref"] == "SEPAY-9001"
+    assert order.payment_status == "paid"
+    assert order.order_status == "confirmed"
+    # The customer's own "I already paid" ticket for that order is closed automatically.
+    assert claim.status == "approved"
+    sqls = _executed_sql(session)
+    assert any("pg_advisory_xact_lock" in s for s in sqls)
+    assert any(s.startswith("UPDATE payment_receipts") for s in sqls)
+
+
+@pytest.mark.asyncio
+async def test_owner_assign_unmatched_transfer_guards(monkeypatch: pytest.MonkeyPatch):
+    unmatched = _make_unmatched_ticket(70, "AP-0070", 2_000, "SEPAY-9002")
+    wrong_total = _pending_order("DH-0040", 1_890_000, id=40)
+    paid = _pending_order(
+        "DH-0041", 2_000, id=41, payment_status="paid", order_status="confirmed"
+    )
+    cancelled = _pending_order("DH-0042", 2_000, id=42, order_status="cancelled")
+    session = _FakeApprovalSession(tickets=[unmatched], orders=[wrong_total, paid, cancelled])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_missing = await client.post("/api/approvals/AP-0070/approve", json={})
+        assert r_missing.status_code == 400
+        r_bad = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "abc"}
+        )
+        assert r_bad.status_code == 400
+        r_404 = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "DH-0999"}
+        )
+        assert r_404.status_code == 404
+        r_amount = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "DH-0040"}
+        )
+        assert r_amount.status_code == 409
+        assert "lệch" in r_amount.json()["detail"]
+        r_paid = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "DH-0041"}
+        )
+        assert r_paid.status_code == 409
+        r_cancel = await client.post(
+            "/api/approvals/AP-0070/approve", json={"assign_order_code": "DH-0042"}
+        )
+        assert r_cancel.status_code == 409
+
+    # Nothing was mutated by any rejected attempt.
+    assert unmatched.status == "pending"
+    assert unmatched.order_code is None
+    assert wrong_total.payment_status == "pending"
+    assert cancelled.payment_status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_owner_assign_keeps_earlier_mismatch_review_open(monkeypatch: pytest.MonkeyPatch):
+    """Order already in review_required from an earlier wrong-amount transfer: settling it with
+    the unmatched transfer must keep that earlier review open so the extra money is refunded."""
+    unmatched = _make_unmatched_ticket(80, "AP-0080", 2_000, "SEPAY-9003")
+    mismatch = _make_approval_ticket(81, "AP-0081", "receipt_review", "DH-0036")
+    order = _pending_order("DH-0036", 2_000, id=36, payment_status="review_required")
+    session = _FakeApprovalSession(tickets=[unmatched, mismatch], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/approvals/AP-0080/approve", json={"assign_order_code": "DH-0036"}
+        )
+    assert r.status_code == 200, r.text
+    assert order.payment_status == "paid"
+    assert mismatch.status == "pending"
+    assert any("SEPAY-9003" in c["text"] for c in mismatch.comments)
+
+
+@pytest.mark.asyncio
+async def test_owner_rejects_unmatched_transfer_touches_no_order(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    unmatched = _make_unmatched_ticket(90, "AP-0090", 2_000, "SEPAY-9004")
+    order = _pending_order("DH-0037", 2_000)
+    session = _FakeApprovalSession(tickets=[unmatched], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/approvals/AP-0090/reject",
+            json={"reviewer_note": "Đã hoàn tiền cho khách", "assign_order_code": "DH-0037"},
+        )
+    assert r.status_code == 200
+    assert r.json()["order_updated"] is False
+    assert unmatched.status == "rejected"
+    assert unmatched.order_code is None
+    assert order.payment_status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_customer_receipt_claim_records_unmatched_candidates_privately(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    unmatched = _make_unmatched_ticket(100, "AP-0100", 2_000, "SEPAY-9005")
+    other_amount = _make_unmatched_ticket(101, "AP-0101", 9_000, "SEPAY-9006")
+    order = _pending_order("DH-0037", 2_000)
+    session = _FakeApprovalSession(
+        tickets=[unmatched, other_amount], orders=[order], next_ticket_id=102
+    )
+    monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
+
+    out = await request_owner_approval.ainvoke(
+        {
+            "kind": "receipt_review",
+            "order_code": "DH-0037",
+            "summary": "Khách báo đã chuyển 2.000đ lúc 16:34 nhưng ghi nhầm nội dung DH-0039.",
+        }
+    )
+    assert out["ok"] is True
+    claim = next(t for t in session.tickets if t.order_code == "DH-0037")
+    assert [c["tx_ref"] for c in claim.payload["candidate_transfers"]] == ["SEPAY-9005"]
+    # Other customers' transfer details never reach the LLM / customer-facing artifact.
+    assert "SEPAY-9005" not in str(out)
+    assert "AP-0100" not in str(out)
+
+
+@pytest.mark.asyncio
+async def test_approvals_list_drops_stale_candidates(monkeypatch: pytest.MonkeyPatch):
+    """Suggestions are snapshots: a transfer already assigned/rejected (or deleted) and an order
+    already paid must not keep showing up as candidates on other tickets."""
+    open_transfer = _make_unmatched_ticket(200, "AP-0200", 2_000, "SEPAY-A")
+    decided_transfer = _make_unmatched_ticket(201, "AP-0201", 2_000, "SEPAY-B")
+    decided_transfer.status = "approved"
+    claim = _make_approval_ticket(210, "AP-0210", "receipt_review", "DH-0201")
+    claim.payload["candidate_transfers"] = [
+        {"approval_code": "AP-0200", "tx_ref": "SEPAY-A", "amount": 2_000, "received_at": None},
+        {"approval_code": "AP-0201", "tx_ref": "SEPAY-B", "amount": 2_000, "received_at": None},
+        {"approval_code": "AP-0299", "tx_ref": "GONE", "amount": 2_000, "received_at": None},
+    ]
+    open_transfer.payload["candidate_orders"] = [
+        {"order_code": "DH-0201", "total": 2_000, "created_at": None, "claim_code": None},
+        {"order_code": "DH-0202", "total": 2_000, "created_at": None, "claim_code": None},
+        {"order_code": "DH-0203", "total": 2_000, "created_at": None, "claim_code": None},
+    ]
+    session = _FakeApprovalSession(
+        tickets=[open_transfer, decided_transfer, claim],
+        orders=[
+            _pending_order("DH-0201", 2_000, id=201),
+            _pending_order("DH-0202", 2_000, id=202, payment_status="paid",
+                           order_status="confirmed"),
+        ],
+    )
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.get("/api/approvals", params={"status": "pending"})
+    assert r.status_code == 200
+    items = {i["code"]: i for i in r.json()["items"]}
+    assert [c["tx_ref"] for c in items["AP-0210"]["candidate_transfers"]] == ["SEPAY-A"]
+    assert [c["order_code"] for c in items["AP-0200"]["candidate_orders"]] == ["DH-0201"]
+    # Claim filed after the snapshot is reflected live.
+    assert items["AP-0200"]["candidate_orders"][0]["claim_code"] == "AP-0210"
+
+
+@pytest.mark.asyncio
+async def test_approving_claim_with_open_candidate_transfer_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Real test 2026-11-25: owner approved the customer's claim (AP-0111) instead of the
+    unmatched transfer (AP-0110). The order became paid while the money stayed unlinked.
+    While a candidate transfer is still open, the claim must be settled through it."""
+    unmatched = _make_unmatched_ticket(300, "AP-0300", 2_000, "SEPAY-300")
+    claim = _make_approval_ticket(301, "AP-0301", "receipt_review", "DH-0135")
+    claim.payload["candidate_transfers"] = [
+        {"approval_code": "AP-0300", "tx_ref": "SEPAY-300", "amount": 2_000, "received_at": None}
+    ]
+    order = _pending_order("DH-0135", 2_000, id=135)
+    session = _FakeApprovalSession(tickets=[unmatched, claim], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post("/api/approvals/AP-0301/approve", json={})
+        assert r.status_code == 409
+        assert "AP-0300" in r.json()["detail"]
+        assert claim.status == "pending"
+        assert order.payment_status == "pending"
+
+        # Owner decides the transfer is someone else's and refunds it -> claim can be approved.
+        r_rej = await client.post("/api/approvals/AP-0300/reject", json={})
+        assert r_rej.status_code == 200
+        r_ok = await client.post("/api/approvals/AP-0301/approve", json={})
+        assert r_ok.status_code == 200
+        assert order.payment_status == "paid"
+
+
+@pytest.mark.asyncio
+async def test_assign_order_code_only_for_unmatched_transfer_tickets(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    claim = _make_approval_ticket(310, "AP-0310", "receipt_review", "DH-0135")
+    order = _pending_order("DH-0135", 2_000, id=135)
+    session = _FakeApprovalSession(tickets=[claim], orders=[order])
+    monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post(
+            "/api/approvals/AP-0310/approve", json={"assign_order_code": "DH-0135"}
+        )
+    assert r.status_code == 400
+    assert "assign_order_code" in r.json()["detail"]
+    assert claim.status == "pending"
+    assert order.payment_status == "pending"

@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     shop_bank_id: str = "970422"
     shop_account_no: str = "0000000000"
     shop_account_name: str = "TECHDESK DEMO"
+    payment_webhook_api_key: str = ""
+    allow_payment_simulation: bool = False
 
     cors_origins_raw: str = Field(default="http://localhost:3000", validation_alias="CORS_ORIGINS")
 

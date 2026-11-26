@@ -40,13 +40,96 @@ export interface QuoteArtifact {
 }
 
 export interface QrArtifact {
-  type: "qr";
+  type: "qr" | "vietqr";
   order_code: string;
   amount: number;
   url: string;
+  bank_id?: string | null;
+  account_no?: string | null;
+  account_name?: string | null;
+  add_info?: string | null;
+  payment_status?: string | null;
+  order_status?: string | null;
+  allow_simulation?: boolean | null;
 }
 
-export type ChatArtifact = ProductsArtifact | QuoteArtifact | QrArtifact;
+export interface OrderPaymentStatusResponse {
+  order_code: string;
+  order_status: string;
+  payment_status: string;
+  payment_method: string;
+  total: number;
+  allow_simulation: boolean;
+}
+
+export interface SimulatePaymentResponse {
+  ok: boolean;
+  duplicate: boolean;
+  tx_ref: string;
+  order_code: string | null;
+  order_updated: boolean;
+  payment_status: string | null;
+  order_status: string | null;
+  risk_status: string;
+  message: string;
+}
+
+export interface OrderWarrantyItem {
+  sku: string;
+  name: string;
+  qty: number;
+  warranty_months?: number;
+  in_warranty: boolean;
+  warranty_remaining_days?: number;
+  exchange_1to1_eligible?: boolean;
+}
+
+export interface OrderArtifact {
+  type: "order";
+  order_code: string;
+  order_status: string;
+  payment_status: string;
+  payment_method: string;
+  installment_months?: number | null;
+  subtotal?: number | null;
+  discount?: number | null;
+  total: number;
+  created_at?: string | null;
+  items?: QuoteLine[];
+  items_warranty?: OrderWarrantyItem[];
+}
+
+export interface TicketArtifact {
+  type: "ticket";
+  action?: string;
+  code: string;
+  order_code?: string | null;
+  status: string;
+  priority: string;
+  summary: string;
+  comment_count?: number;
+  latest_comment?: string | null;
+}
+
+export interface ApprovalArtifact {
+  type: "approval";
+  action?: string;
+  code: string;
+  approval_kind: ApprovalKind | string;
+  order_code?: string | null;
+  status: ApprovalStatus | string;
+  priority: string;
+  summary: string;
+  requested_discount_pct?: number | null;
+}
+
+export type ChatArtifact =
+  | ProductsArtifact
+  | QuoteArtifact
+  | QrArtifact
+  | OrderArtifact
+  | TicketArtifact
+  | ApprovalArtifact;
 
 export interface ToolChipState {
   name: string;
@@ -112,6 +195,34 @@ export interface ApprovalItem {
   reviewed_at: string | null;
   comments: ApprovalComment[];
   created_at: string;
+  /** Unmatched bank transfer awaiting manual assignment to an order. */
+  transfer?: UnmatchedTransfer | null;
+  /** Same-amount unmatched transfers attached to a customer's "I already paid" claim. */
+  candidate_transfers?: CandidateTransfer[];
+  /** Pending bank-transfer orders with the same amount, suggested for an unmatched transfer. */
+  candidate_orders?: CandidateOrder[];
+}
+
+export interface CandidateOrder {
+  order_code: string;
+  total: number;
+  created_at: string | null;
+  /** Open "I already paid" ticket the customer filed for this order, if any. */
+  claim_code: string | null;
+}
+
+export interface UnmatchedTransfer {
+  tx_ref: string;
+  amount: number;
+  content: string;
+  received_at: string;
+}
+
+export interface CandidateTransfer {
+  approval_code: string;
+  tx_ref: string;
+  amount: number;
+  received_at: string | null;
 }
 
 export interface ApprovalsListResponse {
@@ -122,6 +233,8 @@ export interface ApprovalsListResponse {
 export interface ApprovalDecisionRequest {
   reviewer_note?: string | null;
   approved_discount_pct?: number | null;
+  /** Required when approving an unmatched transfer: the DH-xxxx order to settle. */
+  assign_order_code?: string | null;
 }
 
 export interface ApprovalDecisionResponse {

@@ -44,6 +44,12 @@ function formatQuoteWarning(warning: string): string {
 }
 
 export function QuoteTable({ artifact }: QuoteTableProps) {
+  const lines = Array.isArray(artifact.lines) ? artifact.lines : [];
+  const warnings = Array.isArray(artifact.warnings) ? artifact.warnings : [];
+  const subtotal = typeof artifact.subtotal === "number" ? artifact.subtotal : 0;
+  const discount = typeof artifact.discount === "number" ? artifact.discount : 0;
+  const total = typeof artifact.total === "number" ? artifact.total : 0;
+
   return (
     <Card className="gap-3 border border-[#E4E7EC] bg-white py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
       <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[#EAECF0] px-4 pb-3">
@@ -57,7 +63,7 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
       </CardHeader>
 
       <CardContent className="flex flex-col gap-3 px-4 text-xs">
-        {artifact.lines.length > 0 ? (
+        {lines.length > 0 ? (
           <div className="overflow-x-auto rounded-lg border border-[#EAECF0]">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -69,7 +75,7 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
                 </tr>
               </thead>
               <tbody>
-                {artifact.lines.map((line) => (
+                {lines.map((line) => (
                   <tr
                     key={line.sku}
                     className="border-b border-[#F2F4F7] transition-colors last:border-0 hover:bg-[#F9FAFB]"
@@ -84,10 +90,16 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
                       {line.qty}
                     </td>
                     <td className="px-2.5 py-2.5 text-right text-[#475467] tabular-nums">
-                      {line.unit_price.toLocaleString("vi-VN")}₫
+                      {(typeof line.unit_price === "number" ? line.unit_price : 0).toLocaleString(
+                        "vi-VN"
+                      )}
+                      ₫
                     </td>
                     <td className="px-3 py-2.5 text-right font-semibold text-[#101828] tabular-nums">
-                      {line.line_total.toLocaleString("vi-VN")}₫
+                      {(typeof line.line_total === "number" ? line.line_total : 0).toLocaleString(
+                        "vi-VN"
+                      )}
+                      ₫
                     </td>
                   </tr>
                 ))}
@@ -100,22 +112,22 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
           <div className="flex items-center justify-between text-[#475467]">
             <span>Tạm tính</span>
             <span className="font-medium tabular-nums">
-              {artifact.subtotal.toLocaleString("vi-VN")}₫
+              {subtotal.toLocaleString("vi-VN")}₫
             </span>
           </div>
 
-          {artifact.discount > 0 ? (
+          {discount > 0 ? (
             <div className="flex items-center justify-between text-emerald-700">
               <span>Chiết khấu đơn sỉ</span>
               <span className="font-semibold tabular-nums">
-                -{artifact.discount.toLocaleString("vi-VN")}₫
+                -{discount.toLocaleString("vi-VN")}₫
               </span>
             </div>
           ) : null}
 
           <div className="mt-1 flex items-center justify-between border-t border-[#E4E7EC] pt-2 text-[15px] font-bold text-[#A50064]">
             <span>Tổng thanh toán</span>
-            <span className="tabular-nums">{artifact.total.toLocaleString("vi-VN")}₫</span>
+            <span className="tabular-nums">{total.toLocaleString("vi-VN")}₫</span>
           </div>
 
           {artifact.installment ? (
@@ -124,17 +136,21 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
               <span>
                 Trả góp 0% ({artifact.installment.months} tháng):{" "}
                 <strong className="tabular-nums">
-                  {artifact.installment.monthly.toLocaleString("vi-VN")}₫/tháng
+                  {(typeof artifact.installment.monthly === "number"
+                    ? artifact.installment.monthly
+                    : 0
+                  ).toLocaleString("vi-VN")}
+                  ₫/tháng
                 </strong>
               </span>
             </div>
           ) : null}
         </div>
 
-        {artifact.warnings.length > 0 ? (
+        {warnings.length > 0 ? (
           <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-            <span>{artifact.warnings.map(formatQuoteWarning).join(" ")}</span>
+            <span>{warnings.map(formatQuoteWarning).join(" ")}</span>
           </div>
         ) : null}
       </CardContent>

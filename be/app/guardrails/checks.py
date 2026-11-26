@@ -12,9 +12,27 @@ CODE_RE = re.compile(r"\b(?:DH|BH|AP)-\d{4,}\b")
 ORDER_CLAIM_RE = re.compile(r"đã\s+(?:tạo|lên|chốt)\s+đơn", re.IGNORECASE)
 TICKET_CLAIM_RE = re.compile(r"đã\s+(?:tạo|mở|ghi\s+nhận)\s+phiếu", re.IGNORECASE)
 PAYMENT_CLAIM_RE = re.compile(
-    r"(?:đã\s+nhận\s+được|đã\s+xác\s+nhận)\s+thanh\s+toán|thanh\s+toán\s+thành\s+công",
+    r"(?:đã\s+nhận\s+được|đã\s+xác\s+nhận)\s+thanh\s+toán|thanh\s+toán\s+thành\s+công"
+    # Paraphrases: "đã nhận được tiền", "đã nhận đủ 2.000đ", "tiền đã về". A bare number only
+    # counts with a currency unit ("đã nhận được 2 yêu cầu/đơn" is not a payment claim).
+    r"|đã\s+nhận\s+(?:được\s+|đủ\s+)+(?:tiền|chuyển\s+khoản|khoản|thanh\s+toán"
+    r"|\d[\d.,]*\s*(?:đ|₫|vnđ|vnd|k|nghìn|ngàn|triệu)(?![A-Za-zÀ-ỹ0-9_]))"
+    r"|tiền\s+đã\s+về",
     re.IGNORECASE,
 )
+# Negated / conditional wording right before a claim ("chưa thấy tiền đã về",
+# "Khi tiền đã về", "Nếu shop đã nhận được tiền") describes a state, not a confirmation.
+_CLAIM_QUALIFIER_RE = re.compile(r"\b(?:chưa|khi|nếu|lúc|hễ)\b", re.IGNORECASE)
+_CLAIM_QUALIFIER_WINDOW_WORDS = 3
+
+
+def _has_payment_claim(reply: str) -> bool:
+    for m in PAYMENT_CLAIM_RE.finditer(reply):
+        clause = re.split(r"[.,;:!?\n]", reply[: m.start()])[-1]
+        preceding = " ".join(clause.split()[-_CLAIM_QUALIFIER_WINDOW_WORDS:])
+        if not _CLAIM_QUALIFIER_RE.search(preceding):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -30,7 +48,9 @@ class ToolRecord:
     output: dict[str, Any]
 
 
-_IGNORED_GROUND_TRUTH_KEYS = frozenset({"url", "vietqr_url", "image_url"})
+_IGNORED_GROUND_TRUTH_KEYS = frozenset(
+    {"url", "vietqr_url", "image_url", "bank_id", "account_no", "account_name"}
+)
 
 
 def _collect_ints_and_strings(value: Any, ints_out: set[int], strings_out: list[str]) -> None:
@@ -104,6 +124,8 @@ def check_action_claims(
     records: list[ToolRecord],
     user_codes: set[str] | None = None,
     session_records: list[ToolRecord] | None = None,
+    verified_paid_orders: set[str] | None = None,
+    verified_unpaid_orders: set[str] | None = None,
 ) -> Violation | None:
     ok_records = [r for r in records if r.ok]
     _, joined_strings = _extract_ground_truth(records)
@@ -137,17 +159,39 @@ def check_action_claims(
             ),
         )
 
-    if PAYMENT_CLAIM_RE.search(reply) and not any(
-        r.name == "verify_payment_receipt" and r.output.get("risk_status") == "valid"
-        for r in ok_records
-    ):
-        return Violation(
-            code="fabricated_action",
-            hint=(
-                "Không được xác nhận thanh toán thành công khi verify_payment_receipt "
-                "chưa trả về risk_status='valid' trong lượt này."
-            ),
-        )
+    if _has_payment_claim(reply):
+        paid_codes: set[str] = set(verified_paid_orders or set())
+        current_receipt_valid = False
+        for r in ok_records:
+            if r.name == "verify_payment_receipt" and r.output.get("risk_status") == "valid":
+                current_receipt_valid = True
+                if r.output.get("order_code"):
+                    paid_codes.add(str(r.output["order_code"]))
+            elif (
+                r.name == "verify_and_lookup_order"
+                and isinstance(r.output.get("order"), dict)
+                and r.output["order"].get("payment_status") == "paid"
+                and r.output.get("order_code")
+            ):
+                paid_codes.add(str(r.output["order_code"]))
+
+        mentioned_dh = {c for c in CODE_RE.findall(reply) if c.startswith("DH-")}
+        if mentioned_dh:
+            has_paid_proof = mentioned_dh.issubset(paid_codes) or (
+                current_receipt_valid and not paid_codes
+            )
+        else:
+            has_paid_proof = current_receipt_valid or (
+                bool(paid_codes) and not bool(verified_unpaid_orders)
+            )
+        if not has_paid_proof:
+            return Violation(
+                code="fabricated_action",
+                hint=(
+                    "Không được xác nhận thanh toán thành công cho đơn chưa ở trạng thái "
+                    "paid hoặc khi verify_payment_receipt chưa trả về valid."
+                ),
+            )
 
     for code in CODE_RE.findall(reply):
         if code not in known_codes:
@@ -174,6 +218,8 @@ def run_guardrails(
     records: list[ToolRecord],
     user_codes: set[str] | None = None,
     session_records: list[ToolRecord] | None = None,
+    verified_paid_orders: set[str] | None = None,
+    verified_unpaid_orders: set[str] | None = None,
 ) -> list[Violation]:
     # SKU and amounts can reference verified tool results from earlier turns in the same session,
     # whereas action claims (order/ticket/payment confirmation) MUST stay strictly current-turn.
@@ -186,6 +232,8 @@ def run_guardrails(
             records,
             user_codes=user_codes,
             session_records=session_records,
+            verified_paid_orders=verified_paid_orders,
+            verified_unpaid_orders=verified_unpaid_orders,
         ),
         check_receipt_replay(reply, records),
     )

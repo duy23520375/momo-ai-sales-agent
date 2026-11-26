@@ -11,7 +11,12 @@ from app.agent.graph import build_graph
 from app.agent.tools import orders as orders_tool_module
 from app.agent.tools.orders import create_order_with_qr
 from app.api import chat as chat_api_module
-from app.api.chat import _summarize_tool_output, stream_chat
+from app.api.chat import (
+    _artifact_dedup_key,
+    _extract_tool_artifacts,
+    _summarize_tool_output,
+    stream_chat,
+)
 from app.guardrails.checks import ToolRecord, run_guardrails
 from app.models import Order
 from app.schemas import ChatRequest
@@ -2426,3 +2431,216 @@ async def test_graph_blocks_omitted_payment_method_on_installment_summary():
     assert t2_recs[0]["output"]["error"] == "CONFIRMATION_REQUIRED"
     assert t2_recs[1]["ok"] is True
     assert created_methods == [("installment", 6)]
+
+
+def test_extract_tool_artifacts_supports_qr_order_ticket_approval_and_edge_types():
+    qr_art = {
+        "type": "qr",
+        "order_code": "DH-0002",
+        "amount": 1_890_000,
+        "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png",
+        "bank_id": "970422",
+        "account_no": "0000000000",
+        "account_name": "TECHDESK DEMO",
+        "add_info": "DH-0002",
+    }
+    # VietQR / installment order emits BOTH order card and qr card (unless already_created / !ok)
+    vietqr_arts = _extract_tool_artifacts(
+        "create_order_with_qr",
+        True,
+        {
+            "order_code": "DH-0002",
+            "order_status": "created",
+            "payment_status": "pending",
+            "payment_method": "vietqr",
+            "subtotal": 1_890_000,
+            "discount": 0,
+            "total": 1_890_000,
+            "items": [{"sku": "KB-001", "name": "KeyFlow", "qty": 1, "line_total": 1_890_000}],
+            "artifact": qr_art,
+        },
+    )
+    assert [a["type"] for a in vietqr_arts] == ["order", "qr"]
+    assert vietqr_arts[0]["order_code"] == "DH-0002"
+    assert vietqr_arts[0]["discount"] == 0
+    assert vietqr_arts[1] == qr_art
+
+    assert (
+        _extract_tool_artifacts(
+            "create_order_with_qr",
+            True,
+            {"order_code": "DH-0002", "artifact": qr_art, "already_created": True},
+        )
+        == []
+    )
+    assert _extract_tool_artifacts("create_order_with_qr", False, {"artifact": qr_art}) == []
+
+    # COD order produces order artifact only
+    cod_arts = _extract_tool_artifacts(
+        "create_order_with_qr",
+        True,
+        {
+            "order_code": "DH-0009",
+            "order_status": "created",
+            "payment_status": "pending",
+            "payment_method": "cod",
+            "total": 690_000,
+            "items": [{"sku": "CHG-001", "name": "Sạc GaN", "qty": 1, "line_total": 690_000}],
+        },
+    )
+    assert len(cod_arts) == 1
+    assert cod_arts[0]["type"] == "order"
+    assert cod_arts[0]["order_code"] == "DH-0009"
+    assert cod_arts[0]["payment_method"] == "cod"
+
+    # Lookup order produces order artifact with warranty items (including bool-as-int defense)
+    lookup_arts = _extract_tool_artifacts(
+        "verify_and_lookup_order",
+        True,
+        {
+            "order_code": "DH-0001",
+            "order": {
+                "order_code": "DH-0001",
+                "order_status": "delivered",
+                "payment_status": "paid",
+                "payment_method": "vietqr",
+                "installment_months": True,
+                "subtotal": 1_890_000,
+                "discount": 0,
+                "total": 1_890_000,
+            },
+            "items_warranty": [
+                {
+                    "sku": "KB-001",
+                    "name": "KeyFlow",
+                    "qty": 1,
+                    "in_warranty": True,
+                    "warranty_remaining_days": 0,
+                }
+            ],
+        },
+    )
+    assert len(lookup_arts) == 1
+    assert lookup_arts[0]["type"] == "order"
+    assert lookup_arts[0]["installment_months"] is None
+    assert lookup_arts[0]["discount"] == 0
+    assert lookup_arts[0]["items_warranty"][0]["warranty_remaining_days"] == 0
+
+    # Ticket & approval artifacts (including comment_count=0 and bool-as-int defense)
+    ticket_arts = _extract_tool_artifacts(
+        "upsert_support_ticket",
+        True,
+        {
+            "action": "updated",
+            "code": "BH-0001",
+            "ticket": {
+                "code": "BH-0001",
+                "order_code": "DH-0001",
+                "status": "open",
+                "priority": "high",
+                "summary": "Lỗi Bluetooth",
+                "comment_count": 2,
+                "comments": [
+                    {"text": "Lỗi Bluetooth"},
+                    {"text": "Đã reset theo FAQ vẫn chập chờn"},
+                ],
+            },
+        },
+    )
+    assert len(ticket_arts) == 1
+    assert ticket_arts[0]["type"] == "ticket"
+    assert ticket_arts[0]["code"] == "BH-0001"
+    assert ticket_arts[0]["action"] == "updated"
+    assert ticket_arts[0]["latest_comment"] == "Đã reset theo FAQ vẫn chập chờn"
+    assert "comments" not in ticket_arts[0]
+
+    zero_cc_ticket = _extract_tool_artifacts(
+        "upsert_support_ticket",
+        True,
+        {
+            "action": "created",
+            "code": "BH-0002",
+            "ticket": {"code": "BH-0002", "summary": "Mới", "comment_count": 0, "comments": []},
+        },
+    )
+    assert zero_cc_ticket[0]["comment_count"] == 0
+
+    approval_arts = _extract_tool_artifacts(
+        "request_owner_approval",
+        True,
+        {
+            "action": "created",
+            "code": "AP-0001",
+            "approval": {
+                "code": "AP-0001",
+                "approval_kind": "b2b_discount",
+                "order_code": None,
+                "status": "pending",
+                "priority": "normal",
+                "summary": "Xin giảm 15%",
+                "requested_discount_pct": 15,
+                "comments": [{"text": "Internal owner note"}],
+            },
+        },
+    )
+    assert len(approval_arts) == 1
+    assert approval_arts[0]["type"] == "approval"
+    assert approval_arts[0]["code"] == "AP-0001"
+    assert approval_arts[0]["requested_discount_pct"] == 15
+    assert "comments" not in approval_arts[0]
+
+    bool_pct_approval = _extract_tool_artifacts(
+        "request_owner_approval",
+        True,
+        {
+            "action": "updated",
+            "code": "AP-0002",
+            "approval": {
+                "code": "AP-0002",
+                "approval_kind": "receipt_review",
+                "order_code": "DH-0005",
+                "status": "pending",
+                "priority": "high",
+                "summary": "Bill mờ",
+                "requested_discount_pct": True,
+            },
+        },
+    )
+    assert bool_pct_approval[0]["requested_discount_pct"] is None
+    assert _summarize_tool_output("calculate_quote", True, {"total": True}) == "Hoàn tất"
+
+
+@pytest.mark.parametrize(
+    ("artifact", "expected_key"),
+    [
+        ({"type": "order", "order_code": "DH-0001"}, ("order", "DH-0001")),
+        ({"type": "qr", "order_code": "DH-0001"}, ("qr", "DH-0001")),
+        ({"type": "vietqr", "order_code": "DH-0001"}, ("qr", "DH-0001")),
+        ({"type": "ticket", "code": "BH-0001"}, ("ticket", "BH-0001")),
+        ({"type": "approval", "code": "AP-0001"}, ("approval", "AP-0001")),
+        ({"type": "products", "items": []}, None),
+        ({"type": "quote", "total": 100_000}, None),
+    ],
+)
+def test_artifact_dedup_key_matrix(
+    artifact: dict[str, Any], expected_key: tuple[str, str] | None
+):
+    assert _artifact_dedup_key(artifact) == expected_key
+
+
+async def test_stream_chat_error_event_hides_internal_exception_details(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    class _BrokenGraph:
+        async def astream(self, *args: Any, **kwargs: Any):
+            raise RuntimeError("sqlalchemy postgresql://secret:pass@db/sales failed")
+            yield {}  # pragma: no cover
+
+    monkeypatch.setattr(chat_api_module, "get_graph", lambda: _BrokenGraph())
+    resp = await stream_chat(ChatRequest(session_id="sess-err-safe", message="xin chào"))
+    events = [ev async for ev in resp.body_iterator]
+    error_events = [ev for ev in events if ev["event"] == "error"]
+    assert len(error_events) == 1
+    assert "postgresql://" not in error_events[0]["data"]
+    assert "sqlalchemy" not in error_events[0]["data"].lower()
+    assert "Thử lại" in error_events[0]["data"]

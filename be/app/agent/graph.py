@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import unicodedata
+from collections.abc import Awaitable, Callable
 from functools import lru_cache
 from typing import Any
 from uuid import uuid4
@@ -27,6 +28,7 @@ from app.services.upload_store import load_image_data_url
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS_PER_TURN = 6
+_LIVE_ORDER_CACHE_MAX = 64
 _GUARDRAIL_FALLBACK_TEXT = (
     "Dạ em xin phép kiểm tra lại thông tin chính xác rồi phản hồi anh/chị ngay ạ."
 )
@@ -474,12 +476,99 @@ def _prepare_prompt_messages(messages: list[Any]) -> tuple[list[Any], bool]:
     return prepared, use_vision
 
 
+def _extract_session_verified_order_codes(tool_records: list[dict[str, Any]]) -> set[str]:
+    codes: set[str] = set()
+    for rec in tool_records:
+        if rec.get("ok") is not True or rec.get("name") not in {
+            "create_order_with_qr",
+            "verify_and_lookup_order",
+        }:
+            continue
+        output = rec.get("output")
+        if not isinstance(output, dict):
+            continue
+        code = output.get("order_code")
+        if isinstance(code, str) and code.strip():
+            codes.add(code.strip().upper())
+    return codes
+
+
+def _format_live_order_context(live_orders: dict[str, dict[str, Any]]) -> str:
+    if not live_orders:
+        return ""
+    lines = [
+        "\n\n[TRẠNG THÁI ĐƠN HÀNG THỜI GIAN THỰC TỪ HỆ THỐNG "
+        "(ưu tiên tuyệt đối so với lịch sử tin nhắn cũ)]:"
+    ]
+    for code in sorted(live_orders):
+        info = live_orders[code]
+        p_status = info.get("payment_status", "pending")
+        o_status = info.get("order_status", "created")
+        total = info.get("total", 0)
+        total_fmt = f"{int(total):,}₫".replace(",", ".")
+        if p_status == "paid":
+            note = (
+                f"ĐÃ NHẬN ĐỦ {total_fmt} chuyển khoản thành công; "
+                f"trạng thái đơn={o_status} (đã xác nhận để đóng gói & sắp xếp gửi hàng). "
+                "Khi khách hỏi: xác nhận ngay shop đã nhận đủ tiền, "
+                "KHÔNG yêu cầu khách gửi biên lai."
+            )
+        elif p_status == "review_required":
+            note = "Đang chờ chủ shop rà soát giao dịch chuyển khoản lệch/nghi vấn."
+        elif o_status in {"refund_approved", "cancelled"}:
+            note = f"Đơn đã chuyển sang trạng thái {o_status}."
+        else:
+            note = (
+                f"Chưa ghi nhận tiền về tài khoản (payment_status={p_status}, đơn={o_status}). "
+                "Nếu khách báo đã chuyển: nói thật hệ thống chưa thấy tiền về, nhờ khách kiểm tra "
+                "số tiền & nội dung CK có đúng mã đơn, chờ ít phút hoặc gửi ảnh biên lai; khách "
+                "khẳng định đã chuyển/ghi nhầm nội dung thì gọi request_owner_approval "
+                "(kind=receipt_review) cho đơn này."
+            )
+        lines.append(f"- {code}: {note}")
+    return "\n".join(lines)
+
+
+async def _fetch_live_order_statuses(order_codes: set[str]) -> dict[str, dict[str, Any]]:
+    if not order_codes:
+        return {}
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import Order
+
+    try:
+        async with SessionLocal() as session:
+            rows = (
+                await session.execute(
+                    select(
+                        Order.order_code,
+                        Order.payment_status,
+                        Order.order_status,
+                        Order.total,
+                    ).where(Order.order_code.in_(sorted(order_codes)))
+                )
+            ).all()
+            return {
+                str(r.order_code): {
+                    "payment_status": str(r.payment_status),
+                    "order_status": str(r.order_status),
+                    "total": int(r.total),
+                }
+                for r in rows
+            }
+    except Exception:
+        logger.warning("Failed to fetch live order statuses for agent context", exc_info=True)
+        return {}
+
+
 def build_graph(
     llm: Any | None = None,
     tools_by_name: dict[str, Any] | None = None,
     checkpointer: Any | None = None,
     vision_llm: Any | None = None,
     graceful_live_error: bool = False,
+    order_status_fetcher: Callable[[set[str]], Awaitable[dict[str, dict[str, Any]]]] | None = None,
 ) -> Any:
     active_tools = tools_by_name if tools_by_name is not None else TOOLS_BY_NAME
     active_llm = llm if llm is not None else get_llm(list(active_tools.values()))
@@ -490,13 +579,32 @@ def build_graph(
     )
     active_checkpointer = checkpointer if checkpointer is not None else MemorySaver()
 
+    cached_live_orders: dict[tuple[str, tuple[str, ...]], dict[str, dict[str, Any]]] = {}
+
+    async def _get_session_live_orders(state: AgentState) -> dict[str, dict[str, Any]]:
+        if order_status_fetcher is None:
+            return {}
+        codes = _extract_session_verified_order_codes(state.get("tool_records", []))
+        if not codes:
+            return {}
+        cache_key = (state["turn_id"], tuple(sorted(codes)))
+        if cache_key not in cached_live_orders:
+            # The compiled graph is a process-wide singleton shared by all chat sessions:
+            # evict only the oldest entry so parallel sessions do not wipe each other's cache.
+            if len(cached_live_orders) >= _LIVE_ORDER_CACHE_MAX:
+                cached_live_orders.pop(next(iter(cached_live_orders)))
+            cached_live_orders[cache_key] = await order_status_fetcher(codes)
+        return cached_live_orders[cache_key]
+
     async def agent_node(state: AgentState) -> dict[str, Any]:
         turn_id = state["turn_id"]
         turn_tool_count = sum(
             1 for rec in state.get("tool_records", []) if rec.get("turn_id") == turn_id
         )
         prepared_history, use_vision = _prepare_prompt_messages(state["messages"])
-        prompt_messages = [SystemMessage(content=build_system_prompt()), *prepared_history]
+        live_orders = await _get_session_live_orders(state)
+        sys_prompt = build_system_prompt() + _format_live_order_context(live_orders)
+        prompt_messages = [SystemMessage(content=sys_prompt), *prepared_history]
         if turn_tool_count >= MAX_TOOL_CALLS_PER_TURN:
             prompt_messages.append(
                 HumanMessage(
@@ -632,12 +740,21 @@ def build_graph(
                 msg_text = _extract_text(msg.content)
                 if not msg_text.startswith("[HỆ THỐNG"):
                     user_codes.update(CODE_RE.findall(msg_text))
+        live_orders = await _get_session_live_orders(state)
+        verified_paid_orders = {
+            code for code, info in live_orders.items() if info.get("payment_status") == "paid"
+        }
+        verified_unpaid_orders = {
+            code for code, info in live_orders.items() if info.get("payment_status") != "paid"
+        }
         reply_text = _extract_text(state["messages"][-1].content)
         violations = run_guardrails(
             reply_text,
             records,
             user_codes=user_codes,
             session_records=prior_catalog_records,
+            verified_paid_orders=verified_paid_orders,
+            verified_unpaid_orders=verified_unpaid_orders,
         )
 
         if not violations:
@@ -713,4 +830,5 @@ def get_graph() -> Any:
         checkpointer=get_checkpointer(),
         vision_llm=get_vision_llm(ALL_TOOLS),
         graceful_live_error=True,
+        order_status_fetcher=_fetch_live_order_statuses,
     )

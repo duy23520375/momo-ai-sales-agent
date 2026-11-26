@@ -38,8 +38,9 @@ export function ToolChips({ tools, guardrail }: ToolChipsProps) {
             key={`${tool.name}-${idx}`}
             variant={isError ? "destructive" : "outline"}
             className={cn(
-              "h-auto gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium",
-              !isError && "border-[#E4E7EC] bg-white/90 text-[#475467] shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
+              "h-auto max-w-full flex-wrap gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium whitespace-normal",
+              !isError &&
+                "border-[#E4E7EC] bg-white/90 text-[#475467] shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
             )}
           >
             {isRunning ? <Loader2 className="size-3 animate-spin text-[#A50064]" /> : null}

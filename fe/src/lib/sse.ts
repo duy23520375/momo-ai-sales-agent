@@ -1,11 +1,36 @@
-import type { ChatSessionHistoryResponse, SseEvent, UploadImageResponse } from "./types";
+import type {
+  ChatSessionHistoryResponse,
+  OrderPaymentStatusResponse,
+  SimulatePaymentResponse,
+  SseEvent,
+  UploadImageResponse,
+} from "./types";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
+const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 40_000;
+const DEFAULT_STREAM_EVENT_TIMEOUT_MS = 120_000;
+const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
+
 function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
 }
+
+// ngrok free tunnels answer browser requests with an HTML warning page unless this header is
+// present. Only send it to ngrok hosts: on localhost/production the extra custom header would
+// force a CORS preflight on every polling GET.
+function apiFetch(path: string, init: RequestInit): Promise<Response> {
+  const base = getApiBaseUrl();
+  if (!/^https:\/\/[^/]*\.ngrok(?:-free)?\.(?:app|dev|io)(?:[:/]|$)/.test(base)) {
+    return fetch(`${base}${path}`, init);
+  }
+  const headers = new Headers(init.headers);
+  headers.set("ngrok-skip-browser-warning", "1");
+  return fetch(`${base}${path}`, { ...init, headers });
+}
+
+const DEFAULT_UPLOAD_TIMEOUT_MS = 30_000;
 
 export function resolveApiAssetUrl(urlOrPath: string): string {
   const trimmed = urlOrPath.trim();
@@ -37,9 +62,81 @@ async function readErrorDetail(response: Response, fallback: string): Promise<st
   return fallback;
 }
 
+function createLinkedAbortController(
+  externalSignal?: AbortSignal,
+  timeoutMs?: number
+): {
+  controller: AbortController;
+  didTimeout: () => boolean;
+  resetTimeout: () => void;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason);
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  const resetTimeout = () => {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+    if (typeof timeoutMs === "number" && timeoutMs > 0 && !controller.signal.aborted) {
+      timerId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+    }
+  };
+  resetTimeout();
+
+  return {
+    controller,
+    didTimeout: () => timedOut,
+    resetTimeout,
+    cleanup: () => {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      if (externalSignal) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+    },
+  };
+}
+
+export function formatFriendlyNetworkError(err: unknown): string {
+  if (err instanceof Error) {
+    const msg = err.message.trim();
+    if (
+      err.name === "TypeError" ||
+      /failed to fetch|networkerror|load failed|fetch failed/i.test(msg)
+    ) {
+      return "Không thể kết nối tới máy chủ TechDesk. Vui lòng kiểm tra kết nối mạng và thử lại.";
+    }
+    if (msg) {
+      return msg;
+    }
+  }
+  return "Đã có lỗi kết nối xảy ra. Vui lòng bấm Thử lại sau giây lát.";
+}
+
 export async function uploadChatImage(
   file: File,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_UPLOAD_TIMEOUT_MS
 ): Promise<UploadImageResponse> {
   if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
     throw new Error("Chỉ hỗ trợ ảnh định dạng PNG, JPEG hoặc WebP.");
@@ -54,36 +151,123 @@ export async function uploadChatImage(
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${getApiBaseUrl()}/api/uploads`, {
-    method: "POST",
-    body: formData,
-    signal,
-  });
-  if (!response.ok) {
-    const message = await readErrorDetail(
-      response,
-      `HTTP ${response.status}: Không tải được ảnh lên máy chủ.`
-    );
-    throw new Error(message);
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  try {
+    const response = await apiFetch(`/api/uploads`, {
+      method: "POST",
+      body: formData,
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const message = await readErrorDetail(
+        response,
+        `HTTP ${response.status}: Không tải được ảnh lên máy chủ.`
+      );
+      throw new Error(message);
+    }
+    return (await response.json()) as UploadImageResponse;
+  } catch (err) {
+    if (didTimeout()) {
+      throw new Error("Tải ảnh lên quá thời gian chờ. Vui lòng thử lại.");
+    }
+    if (err instanceof Error && err.name === "AbortError") {
+      throw err;
+    }
+    throw new Error(formatFriendlyNetworkError(err));
+  } finally {
+    cleanup();
   }
-  return (await response.json()) as UploadImageResponse;
 }
 
 export async function fetchChatSession(
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
 ): Promise<ChatSessionHistoryResponse> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/chat/sessions/${encodeURIComponent(sessionId)}`,
-    {
-      method: "GET",
-      signal,
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  try {
+    const response = await apiFetch(
+      `/api/chat/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        method: "GET",
+        signal: controller.signal,
+      }
+    );
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: Không tải được lịch sử phiên chat.`);
     }
-  );
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: Không tải được lịch sử phiên chat.`);
+    return (await response.json()) as ChatSessionHistoryResponse;
+  } catch (err) {
+    if (didTimeout()) {
+      throw new Error("Tải lịch sử phiên chat quá thời gian chờ.");
+    }
+    throw err;
+  } finally {
+    cleanup();
   }
-  return (await response.json()) as ChatSessionHistoryResponse;
+}
+
+export async function fetchOrderPaymentStatus(
+  orderCode: string,
+  sessionId: string,
+  signal?: AbortSignal,
+  timeoutMs = 10_000
+): Promise<OrderPaymentStatusResponse> {
+  const { controller, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  try {
+    const query = `session_id=${encodeURIComponent(sessionId)}`;
+    const response = await apiFetch(
+      `/api/orders/${encodeURIComponent(orderCode)}/payment-status?${query}`,
+      {
+        method: "GET",
+        signal: controller.signal,
+      }
+    );
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return (await response.json()) as OrderPaymentStatusResponse;
+  } finally {
+    cleanup();
+  }
+}
+
+export async function simulateOrderPayment(
+  orderCode: string,
+  sessionId: string,
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<SimulatePaymentResponse> {
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  try {
+    const response = await apiFetch(
+      `/api/orders/${encodeURIComponent(orderCode)}/simulate-payment`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId }),
+        signal: controller.signal,
+      }
+    );
+    if (!response.ok) {
+      const detail = await readErrorDetail(
+        response,
+        `HTTP ${response.status}: Không giả lập được giao dịch.`
+      );
+      throw new Error(detail);
+    }
+    return (await response.json()) as SimulatePaymentResponse;
+  } catch (err) {
+    if (didTimeout()) {
+      throw new Error("Giả lập thanh toán quá thời gian chờ.");
+    }
+    if (err instanceof Error && err.name === "AbortError") {
+      throw err;
+    }
+    throw new Error(formatFriendlyNetworkError(err));
+  } finally {
+    cleanup();
+  }
 }
 
 interface StreamChatParams {
@@ -92,6 +276,7 @@ interface StreamChatParams {
   imageRef?: string | null;
   onEvent: (evt: SseEvent) => void;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 function parseSseBlock(rawBlock: string): SseEvent | null {
@@ -129,59 +314,139 @@ export async function streamChat({
   imageRef,
   onEvent,
   signal,
+  timeoutMs = DEFAULT_STREAM_EVENT_TIMEOUT_MS,
 }: StreamChatParams): Promise<void> {
   const payload = imageRef
     ? { session_id: sessionId, message, image_ref: imageRef }
     : { session_id: sessionId, message };
 
-  const response = await fetch(`${getApiBaseUrl()}/api/chat/stream`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal,
-  });
+  const idleWindowMs = Math.min(timeoutMs, DEFAULT_STREAM_IDLE_TIMEOUT_MS);
+  const {
+    controller: eventController,
+    didTimeout: didEventTimeout,
+    resetTimeout: resetEventTimeout,
+    cleanup: cleanupEventTimer,
+  } = createLinkedAbortController(signal, timeoutMs);
+  const {
+    controller,
+    didTimeout: didSocketIdleTimeout,
+    resetTimeout: resetSocketIdleTimeout,
+    cleanup: cleanupSocketIdleTimer,
+  } = createLinkedAbortController(eventController.signal, idleWindowMs);
 
-  if (!response.ok) {
-    const errDetail = await readErrorDetail(
-      response,
-      `HTTP ${response.status}: Không kết nối được tới máy chủ.`
-    );
-    throw new Error(errDetail);
-  }
-  if (!response.body) {
-    throw new Error("Trình duyệt không nhận được luồng phản hồi SSE.");
-  }
+  let receivedMessage = false;
+  let receivedError = false;
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8");
-  let buffer = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) {
-      break;
+  const dispatchEvent = (evt: SseEvent) => {
+    resetEventTimeout();
+    resetSocketIdleTimeout();
+    if (evt.event === "message") {
+      receivedMessage = true;
+    } else if (evt.event === "error") {
+      receivedError = true;
     }
+    onEvent(evt);
+  };
 
-    buffer += decoder.decode(value, { stream: true });
-    buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  try {
+    const response = await apiFetch(`/api/chat/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    resetEventTimeout();
+    resetSocketIdleTimeout();
 
-    let boundaryIdx = buffer.indexOf("\n\n");
-    while (boundaryIdx !== -1) {
-      const rawBlock = buffer.slice(0, boundaryIdx);
-      buffer = buffer.slice(boundaryIdx + 2);
-      const evt = parseSseBlock(rawBlock);
-      if (evt) {
-        onEvent(evt);
+    if (!response.ok) {
+      if (response.status === 429) {
+        throw new Error("Hệ thống đang nhận nhiều yêu cầu. Vui lòng đợi vài giây rồi thử lại.");
       }
-      boundaryIdx = buffer.indexOf("\n\n");
+      if (response.status >= 500) {
+        throw new Error(
+          `Máy chủ đang tạm bận (HTTP ${response.status}). Vui lòng bấm Thử lại sau giây lát.`
+        );
+      }
+      const errDetail = await readErrorDetail(
+        response,
+        `Không gửi được yêu cầu (HTTP ${response.status}). Vui lòng thử lại.`
+      );
+      throw new Error(errDetail);
     }
-  }
+    if (!response.body) {
+      throw new Error("Trình duyệt không nhận được luồng phản hồi SSE từ máy chủ.");
+    }
 
-  const tail = buffer.trim();
-  if (tail) {
-    const evt = parseSseBlock(tail);
-    if (evt) {
-      onEvent(evt);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let pendingCR = false;
+
+    const appendDecodedChunk = (rawChunk: string) => {
+      if (!rawChunk) {
+        return;
+      }
+      let chunk = rawChunk;
+      if (pendingCR) {
+        if (chunk.startsWith("\n")) {
+          chunk = chunk.slice(1);
+        }
+        pendingCR = false;
+      }
+      if (chunk.endsWith("\r")) {
+        pendingCR = true;
+        chunk = `${chunk.slice(0, -1)}\n`;
+      }
+      buffer += chunk.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    };
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          appendDecodedChunk(decoder.decode());
+          break;
+        }
+        resetSocketIdleTimeout();
+
+        appendDecodedChunk(decoder.decode(value, { stream: true }));
+
+        let boundaryIdx = buffer.indexOf("\n\n");
+        while (boundaryIdx !== -1) {
+          const rawBlock = buffer.slice(0, boundaryIdx);
+          buffer = buffer.slice(boundaryIdx + 2);
+          const evt = parseSseBlock(rawBlock);
+          if (evt) {
+            dispatchEvent(evt);
+          }
+          boundaryIdx = buffer.indexOf("\n\n");
+        }
+      }
+
+      const tail = buffer.trim();
+      if (tail) {
+        const evt = parseSseBlock(tail);
+        if (evt) {
+          dispatchEvent(evt);
+        }
+      }
+    } finally {
+      reader.releaseLock();
     }
+
+    if (!receivedMessage && !receivedError && !controller.signal.aborted) {
+      throw new Error("Kết nối tới máy chủ bị gián đoạn trước khi hoàn tất phản hồi. Vui lòng thử lại.");
+    }
+  } catch (err) {
+    if (didEventTimeout() || didSocketIdleTimeout()) {
+      throw new Error("Máy chủ phản hồi quá lâu (hết thời gian chờ). Vui lòng bấm Thử lại.");
+    }
+    if (err instanceof Error && err.name === "AbortError") {
+      throw err;
+    }
+    throw new Error(formatFriendlyNetworkError(err));
+  } finally {
+    cleanupSocketIdleTimer();
+    cleanupEventTimer();
   }
 }

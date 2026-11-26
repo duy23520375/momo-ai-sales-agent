@@ -599,6 +599,10 @@ async def create_order_in_session(
             "order_code": order_code,
             "amount": quote["total"],
             "url": vietqr_url,
+            "bank_id": settings.shop_bank_id,
+            "account_no": settings.shop_account_no,
+            "account_name": settings.shop_account_name,
+            "add_info": order_code,
         }
 
     result: dict[str, Any] = {

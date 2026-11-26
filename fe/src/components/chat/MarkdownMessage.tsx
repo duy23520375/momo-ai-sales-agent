@@ -65,7 +65,7 @@ const markdownComponents: Components = {
   a: ({ href, children }) => {
     const cleanHref = href?.trim() ?? "";
     const isSafe =
-      cleanHref.startsWith("/") ||
+      (cleanHref.startsWith("/") && !cleanHref.startsWith("//")) ||
       cleanHref.startsWith("#") ||
       /^https?:\/\//i.test(cleanHref) ||
       /^mailto:/i.test(cleanHref) ||

@@ -13,6 +13,7 @@ from app.services.approval_core import (
     format_approval_code,
     prepare_approval_request,
 )
+from app.services.payment_webhook_core import list_unmatched_transfer_candidates
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,7 @@ async def request_owner_approval(
         async with SessionLocal() as session:
             async with session.begin():
                 ticket: Ticket | None = None
+                candidate_transfers: list[dict[str, Any]] | None = None
                 if data.order_code is not None:
                     existing_order = (
                         await session.execute(
@@ -68,6 +70,21 @@ async def request_owner_approval(
                                 "Anh/chị kiểm tra lại mã đơn giúp em ạ."
                             ),
                         }
+
+                    if data.approval_kind == "receipt_review":
+                        # Customer says they paid but the order is not settled (e.g. wrong
+                        # transfer content): attach same-amount unmatched bank transfers for the
+                        # owner. Kept in the ticket payload only, never returned to the LLM.
+                        claimed_order = (
+                            await session.execute(
+                                select(Order).where(Order.order_code == data.order_code).limit(1)
+                            )
+                        ).scalars().first()
+                        claimed_total = getattr(claimed_order, "total", None)
+                        if isinstance(claimed_total, int) and not isinstance(claimed_total, bool):
+                            candidate_transfers = await list_unmatched_transfer_candidates(
+                                session, amount=claimed_total
+                            )
 
                     kind_filter = (
                         or_(
@@ -98,6 +115,8 @@ async def request_owner_approval(
                     payload["approval_kind"] = data.approval_kind
                     if data.requested_discount_pct is not None:
                         payload["requested_discount_pct"] = data.requested_discount_pct
+                    if candidate_transfers is not None:
+                        payload["candidate_transfers"] = candidate_transfers
                     ticket.payload = payload
                     await session.flush()
                     action = "updated"
@@ -106,6 +125,8 @@ async def request_owner_approval(
                         "approval_kind": data.approval_kind,
                         "requested_discount_pct": data.requested_discount_pct,
                     }
+                    if candidate_transfers is not None:
+                        payload["candidate_transfers"] = candidate_transfers
                     ticket = Ticket(
                         code=f"PENDING-{uuid4().hex[:16]}",
                         kind="approval",

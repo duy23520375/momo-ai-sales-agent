@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
@@ -5,7 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import SessionLocal
-from app.models import ChatMessage, ChatSession, Customer
+from app.models import ChatMessage, ChatSession, Customer, Order, Ticket
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_tool_chips(
@@ -257,10 +260,84 @@ async def load_session_history(session: AsyncSession, session_id: str) -> dict[s
             "messages": [],
         }
 
+    messages = [serialize_chat_message(row) for row in rows]
+    await _overlay_live_artifact_statuses(session, messages)
     return {
         "session_id": clean_id,
         "exists": True,
         "stage": chat_session.stage if chat_session is not None else "consult",
         "slots": dict(chat_session.slots or {}) if chat_session is not None else {},
-        "messages": [serialize_chat_message(row) for row in rows],
+        "messages": messages,
     }
+
+
+async def _overlay_live_artifact_statuses(
+    session: AsyncSession,
+    messages: list[dict[str, Any]],
+) -> None:
+    """Đồng bộ trạng thái mới nhất từ bảng orders/tickets lên các thẻ artifact khi F5."""
+    order_codes: set[str] = set()
+    ticket_codes: set[str] = set()
+    for msg in messages:
+        for art in msg.get("artifacts") or []:
+            if not isinstance(art, dict):
+                continue
+            art_type = art.get("type")
+            if art_type in {"order", "qr", "vietqr"} and art.get("order_code"):
+                order_codes.add(str(art["order_code"]))
+            elif art_type in {"ticket", "approval"} and art.get("code"):
+                ticket_codes.add(str(art["code"]))
+
+    if not order_codes and not ticket_codes:
+        return
+
+    order_map: dict[str, tuple[str, str, int]] = {}
+    ticket_map: dict[str, str] = {}
+    try:
+        if order_codes:
+            order_rows = (
+                await session.execute(
+                    select(
+                        Order.order_code,
+                        Order.order_status,
+                        Order.payment_status,
+                        Order.total,
+                    ).where(Order.order_code.in_(sorted(order_codes)))
+                )
+            ).all()
+            order_map = {
+                str(r.order_code): (str(r.order_status), str(r.payment_status), int(r.total))
+                for r in order_rows
+            }
+        if ticket_codes:
+            ticket_rows = (
+                await session.execute(
+                    select(Ticket.code, Ticket.status).where(
+                        Ticket.code.in_(sorted(ticket_codes))
+                    )
+                )
+            ).all()
+            ticket_map = {str(r.code): str(r.status) for r in ticket_rows}
+    except Exception:
+        logger.warning("Failed to overlay live artifact statuses", exc_info=True)
+        return
+
+    for msg in messages:
+        if not msg.get("artifacts"):
+            continue
+        updated_arts: list[dict[str, Any]] = []
+        for art in msg["artifacts"]:
+            if not isinstance(art, dict):
+                continue
+            art_copy = dict(art)
+            art_type = art_copy.get("type")
+            if art_type in {"order", "qr", "vietqr"} and art_copy.get("order_code") in order_map:
+                o_status, p_status, o_total = order_map[str(art_copy["order_code"])]
+                art_copy["order_status"] = o_status
+                art_copy["payment_status"] = p_status
+                if art_type == "order":
+                    art_copy["total"] = o_total
+            elif art_type in {"ticket", "approval"} and art_copy.get("code") in ticket_map:
+                art_copy["status"] = ticket_map[str(art_copy["code"])]
+            updated_arts.append(art_copy)
+        msg["artifacts"] = updated_arts
