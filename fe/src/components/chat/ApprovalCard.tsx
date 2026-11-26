@@ -70,16 +70,16 @@ export function ApprovalCard({ artifact }: ApprovalCardProps) {
 
   const statusMeta = APPROVAL_STATUS_META[artifact.status] ?? {
     label: artifact.status,
-    className: "border-[#E4E7EC] bg-[#F8FAFC] text-[#344054]",
+    className: "border-[var(--line-strong)] bg-[var(--surface-warm)] text-[var(--ink-dim)]",
   };
   const kindLabel = APPROVAL_KIND_LABELS[artifact.approval_kind] ?? artifact.approval_kind;
   const priorityMeta = APPROVAL_PRIORITY_META[artifact.priority] ?? null;
 
   return (
-    <Card className="w-full max-w-md gap-3 border border-[#E4E7EC] bg-white py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[#EAECF0] px-4 pb-2.5">
-        <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[#101828]">
-          <ClipboardCheck className="size-4 shrink-0 text-[#A50064]" />
+    <Card className="w-full max-w-md gap-3 border border-[var(--line-strong)] bg-[var(--surface)] py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[var(--line-strong)] px-4 pb-2.5">
+        <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[var(--ink)]">
+          <ClipboardCheck className="size-4 shrink-0 text-[var(--plum)]" />
           <span className="truncate">Phê duyệt · {artifact.code}</span>
         </CardTitle>
         <Button
@@ -87,7 +87,7 @@ export function ApprovalCard({ artifact }: ApprovalCardProps) {
           variant="outline"
           size="xs"
           onClick={() => void handleCopyCode()}
-          className="shrink-0 gap-1 border-[#E4E7EC] text-[11px] text-[#344054]"
+          className="shrink-0 gap-1 border-[var(--line-strong)] text-[11px] text-[var(--ink-dim)]"
         >
           {copied ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
           <span>{copied ? "Đã chép" : "Chép mã"}</span>
@@ -101,7 +101,7 @@ export function ApprovalCard({ artifact }: ApprovalCardProps) {
           </Badge>
           <Badge
             variant="secondary"
-            className="bg-[#FDF2F8] text-[11px] font-medium text-[#A50064]"
+            className="bg-[var(--plum-soft)] text-[11px] font-medium text-[var(--plum)]"
           >
             {kindLabel}
           </Badge>
@@ -113,7 +113,7 @@ export function ApprovalCard({ artifact }: ApprovalCardProps) {
           {artifact.action === "updated" ? (
             <Badge
               variant="outline"
-              className="border-[#FBCFE8] bg-[#FDF2F8]/70 text-[11px] font-medium text-[#A50064]"
+              className="border-[var(--plum-border)] bg-[var(--plum-soft)]/70 text-[11px] font-medium text-[var(--plum)]"
             >
               Đã cập nhật yêu cầu
             </Badge>
@@ -121,7 +121,7 @@ export function ApprovalCard({ artifact }: ApprovalCardProps) {
           {artifact.order_code ? (
             <Badge
               variant="outline"
-              className="border-[#E4E7EC] bg-white font-mono text-[11px] text-[#344054]"
+              className="border-[var(--line-strong)] bg-[var(--surface)] font-mono text-[11px] text-[var(--ink-dim)]"
             >
               Đơn {artifact.order_code}
             </Badge>
@@ -137,7 +137,7 @@ export function ApprovalCard({ artifact }: ApprovalCardProps) {
           ) : null}
         </div>
 
-        <p className="rounded-lg border border-[#EAECF0] bg-[#F8FAFC] px-3 py-2 leading-relaxed text-[#344054]">
+        <p className="rounded-lg border border-[var(--line-strong)] bg-[var(--surface-warm)] px-3 py-2 leading-relaxed text-[var(--ink-dim)]">
           {artifact.summary}
         </p>
       </CardContent>

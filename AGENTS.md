@@ -54,8 +54,9 @@ pnpm build
 9. **Test offline & deterministic:** toàn bộ test trong `be/tests/` phải chạy xanh với `LLM_MODE=mock`, không gọi mạng hay LLM thật.
 10. **Style & ngôn ngữ:** Ruff giới hạn dòng 100 ký tự; toàn bộ nội dung giao diện và thông báo cho khách dùng tiếng Việt tự nhiên.
 11. **Next.js 16:** đọc `fe/AGENTS.md` trước khi viết hoặc sửa code trong `fe/`.
+12. **Tự xem giao diện trước khi báo xong:** sau khi tạo hoặc sửa bất kỳ trang/component giao diện nào, chạy ít nhất 1 vòng quy trình trong `.claude/commands/design-review.md` (lệnh `/design-review`: chụp màn hình 375/768/1440 bằng Playwright, tự review, sửa). Không báo "đã xong" khi chưa tự xem ảnh chụp. Ảnh lưu ở `screenshots/` (đã gitignore).
 
-## 5. Skills dự án (`.agents/skills/` — 22 skills)
+## 5. Skills dự án (`.agents/skills/` — 35 skills)
 
 ### A. 12 Skills chuyên biệt TechDesk
 | Skill | Dùng khi... |
@@ -73,7 +74,7 @@ pnpm build
 | `security-and-guardrails` | Kiểm soát upload ảnh, xác thực SĐT, chống trùng `tx_ref`, CORS, rate-limit |
 | `deploy-and-release` | Deploy Vercel / Docker / Neon Postgres, keep-alive và checklist nộp bài |
 
-### B. 10 Skills mã nguồn mở tuyển chọn (chi tiết nguồn tại `.agents/SOURCES.md`)
+### B. 23 Skills mã nguồn mở tuyển chọn (chi tiết nguồn tại `.agents/SOURCES.md`)
 | Skill | Dùng khi... |
 | :--- | :--- |
 | `ponytail` | Giữ thiết kế tối giản YAGNI, ưu tiên standard library và tính năng sẵn có |
@@ -86,6 +87,19 @@ pnpm build
 | `shadcn` | Thêm hoặc tùy biến component `shadcn/ui` (Base UI) đúng chuẩn |
 | `vercel-react-best-practices` | Tối ưu render, bundle và pattern React/Next.js |
 | `supabase-postgres-best-practices` | Thiết kế index, truy vấn, lock `FOR UPDATE` và hiệu năng Postgres |
+| `emil-design-eng` | Đánh bóng tương tác UI: press/hover, easing, popover origin, clip-path |
+| `animate` | Dựng một animation mới đúng chuẩn (gate → công cụ → easing → reduced-motion) |
+| `choreograph` | Điều phối hero entrance, stagger danh sách, crossfade nhiều phần tử |
+| `animation-performance` | Sửa animation giật/rớt khung hình, chọn CSS vs Motion |
+| `web-design-guidelines` | Review UI theo checklist a11y/focus/form/animation của Vercel |
+| `ui-ux-pro-max` | Chọn style/bảng màu/font/quy tắc UX từ kho dữ liệu offline (đọc `data/*.csv`) |
+| `gradient-border-flashlight` | Đèn pin theo con trỏ rọi viền cả nhóm thẻ (`useFlashlight` trong `fe/src/components/store/effects.tsx`) |
+| `css-border-gradient` | Viền gradient tinh tế cho thẻ, panel, nút (`.edge-glow`) |
+| `framed-tech-dark-border-gradient` | Hệ khung kỹ thuật tối với viền gradient và nhãn mono |
+| `ambient-section-particles` | Lớp hạt sáng trong một section (`ParticleField`) |
+| `scroll-scrubbed-word-reveal` | Chữ hiện dần theo cuộn (`ScrollWordReveal`) |
+| `marquee-loop` | Băng chạy vô tận liền mạch |
+| `mesh-gradient-dark-blue-clean` | Nền mesh/aurora tối cho hero và khối nổi bật |
 
 ## 6. MCP Servers & Kiểm tra DB
 - **`context7` (Plugin `techdesk-dev`):** tra tài liệu mới nhất của LangGraph, FastAPI, SQLAlchemy 2, Next.js 16, shadcn/Base UI — ưu tiên tra thay vì đoán theo trí nhớ.

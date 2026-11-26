@@ -40,15 +40,15 @@ export function ToolChips({ tools, guardrail }: ToolChipsProps) {
             className={cn(
               "h-auto max-w-full flex-wrap gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium whitespace-normal",
               !isError &&
-                "border-[#E4E7EC] bg-white/90 text-[#475467] shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
+                "border-[var(--line-strong)] bg-[var(--surface)]/90 text-[var(--ink-dim)] shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
             )}
           >
-            {isRunning ? <Loader2 className="size-3 animate-spin text-[#A50064]" /> : null}
+            {isRunning ? <Loader2 className="size-3 animate-spin text-[var(--plum)]" /> : null}
             {tool.status === "done" ? <Check className="size-3 text-emerald-600" /> : null}
             {isError ? <X className="size-3" /> : null}
-            <span className={cn(!isError && "text-[#101828]")}>{label}</span>
+            <span className={cn(!isError && "text-[var(--ink)]")}>{label}</span>
             {tool.summary ? (
-              <span className="font-normal text-[#667085]">· {tool.summary}</span>
+              <span className="font-normal text-[var(--ink-dim)]">· {tool.summary}</span>
             ) : null}
           </Badge>
         );

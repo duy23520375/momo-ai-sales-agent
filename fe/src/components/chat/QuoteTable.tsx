@@ -51,26 +51,26 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
   const total = typeof artifact.total === "number" ? artifact.total : 0;
 
   return (
-    <Card className="gap-3 border border-[#E4E7EC] bg-white py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[#EAECF0] px-4 pb-3">
-        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[#101828]">
-          <ReceiptText className="size-4 text-[#A50064]" />
+    <Card className="gap-3 border border-[var(--line-strong)] bg-[var(--surface)] py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[var(--line-strong)] px-4 pb-3">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
+          <ReceiptText className="size-4 text-[var(--plum)]" />
           <span>Bảng báo giá tạm tính</span>
         </CardTitle>
-        <Badge variant="secondary" className="bg-[#FDF2F8] text-[11px] font-medium text-[#A50064]">
+        <Badge variant="secondary" className="bg-[var(--plum-soft)] text-[11px] font-medium text-[var(--plum)]">
           Tính chuẩn từ hệ thống
         </Badge>
       </CardHeader>
 
       <CardContent className="flex flex-col gap-3 px-4 text-xs">
         {lines.length > 0 ? (
-          <div className="overflow-x-auto rounded-lg border border-[#EAECF0]">
+          <div className="overflow-x-auto rounded-lg border border-[var(--line-strong)]">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-[#EAECF0] bg-[#F8FAFC] text-[11.5px] text-[#667085]">
+                <tr className="border-b border-[var(--line-strong)] bg-[var(--surface-warm)] text-[11.5px] text-[var(--ink-dim)]">
                   <th className="px-3 py-2 font-semibold">Sản phẩm</th>
-                  <th className="px-2.5 py-2 text-right font-semibold">SL</th>
-                  <th className="px-2.5 py-2 text-right font-semibold">Đơn giá</th>
+                  <th className="hidden px-2.5 py-2 text-right font-semibold @lg:table-cell">SL</th>
+                  <th className="hidden px-2.5 py-2 text-right font-semibold @lg:table-cell">Đơn giá</th>
                   <th className="px-3 py-2 text-right font-semibold">Thành tiền</th>
                 </tr>
               </thead>
@@ -78,24 +78,32 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
                 {lines.map((line) => (
                   <tr
                     key={line.sku}
-                    className="border-b border-[#F2F4F7] transition-colors last:border-0 hover:bg-[#F9FAFB]"
+                    className="border-b border-[var(--surface-warm)] transition-colors last:border-0 hover:bg-[var(--surface-warm)]"
                   >
                     <td className="px-3 py-2.5">
-                      <div className="font-medium text-[#101828]">{line.name}</div>
-                      <div className="mt-0.5 font-mono text-[10.5px] text-[#667085]">
+                      <div className="font-medium text-[var(--ink)]">{line.name}</div>
+                      <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-dim)]">
                         {line.sku}
                       </div>
+                      {/* Khung hẹp (khung chat nổi): gộp SL × đơn giá xuống dưới tên thay cho 2 cột */}
+                      <div className="mt-1 text-[11.5px] text-[var(--ink-dim)] tabular-nums @lg:hidden">
+                        {line.qty} ×{" "}
+                        {(typeof line.unit_price === "number" ? line.unit_price : 0).toLocaleString(
+                          "vi-VN"
+                        )}
+                        ₫
+                      </div>
                     </td>
-                    <td className="px-2.5 py-2.5 text-right font-medium text-[#344054] tabular-nums">
+                    <td className="hidden px-2.5 py-2.5 text-right font-medium text-[var(--ink-dim)] tabular-nums @lg:table-cell">
                       {line.qty}
                     </td>
-                    <td className="px-2.5 py-2.5 text-right text-[#475467] tabular-nums">
+                    <td className="hidden px-2.5 py-2.5 text-right text-[var(--ink-dim)] tabular-nums @lg:table-cell">
                       {(typeof line.unit_price === "number" ? line.unit_price : 0).toLocaleString(
                         "vi-VN"
                       )}
                       ₫
                     </td>
-                    <td className="px-3 py-2.5 text-right font-semibold text-[#101828] tabular-nums">
+                    <td className="px-3 py-2.5 text-right align-top font-semibold whitespace-nowrap text-[var(--ink)] tabular-nums">
                       {(typeof line.line_total === "number" ? line.line_total : 0).toLocaleString(
                         "vi-VN"
                       )}
@@ -108,8 +116,8 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-1.5 rounded-xl border border-[#EAECF0] bg-[#F9FAFB] p-3">
-          <div className="flex items-center justify-between text-[#475467]">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface-warm)] p-3">
+          <div className="flex items-center justify-between text-[var(--ink-dim)]">
             <span>Tạm tính</span>
             <span className="font-medium tabular-nums">
               {subtotal.toLocaleString("vi-VN")}₫
@@ -125,14 +133,14 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
             </div>
           ) : null}
 
-          <div className="mt-1 flex items-center justify-between border-t border-[#E4E7EC] pt-2 text-[15px] font-bold text-[#A50064]">
+          <div className="mt-1 flex items-center justify-between border-t border-[var(--line-strong)] pt-2 text-[15px] font-bold text-[var(--plum)]">
             <span>Tổng thanh toán</span>
             <span className="tabular-nums">{total.toLocaleString("vi-VN")}₫</span>
           </div>
 
           {artifact.installment ? (
-            <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-[#FBCFE8] bg-[#FDF2F8] px-3 py-2 text-xs font-medium text-[#880052]">
-              <CreditCard className="size-4 shrink-0 text-[#A50064]" />
+            <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-[var(--plum-border)] bg-[var(--plum-soft)] px-3 py-2 text-xs font-medium text-[var(--plum-hover)]">
+              <CreditCard className="size-4 shrink-0 text-[var(--plum)]" />
               <span>
                 Trả góp 0% ({artifact.installment.months} tháng):{" "}
                 <strong className="tabular-nums">

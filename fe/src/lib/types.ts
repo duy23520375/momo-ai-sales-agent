@@ -268,3 +268,22 @@ export interface ChatSessionHistoryResponse {
   slots: Record<string, unknown>;
   messages: ChatHistoryMessageOut[];
 }
+
+/** Một sản phẩm trả về từ `GET /api/products` (xem docs/API_CONTRACT.md §2). */
+export interface CatalogProduct {
+  sku: string;
+  name: string;
+  category: string;
+  brand: string;
+  price: number;
+  stock: number;
+  warranty_months: number;
+  description: string;
+  specs: Record<string, unknown>;
+  image_url?: string | null;
+}
+
+export interface ProductsListResponse {
+  items: CatalogProduct[];
+  total: number;
+}

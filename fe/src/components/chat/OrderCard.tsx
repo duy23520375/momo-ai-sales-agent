@@ -104,18 +104,18 @@ export function OrderCard({ artifact }: OrderCardProps) {
 
   const orderStatus = ORDER_STATUS_META[artifact.order_status] ?? {
     label: artifact.order_status,
-    className: "border-[#E4E7EC] bg-[#F8FAFC] text-[#344054]",
+    className: "border-[var(--line-strong)] bg-[var(--surface-warm)] text-[var(--ink-dim)]",
   };
   const paymentStatus = PAYMENT_STATUS_META[artifact.payment_status] ?? {
     label: artifact.payment_status,
-    className: "border-[#E4E7EC] bg-[#F8FAFC] text-[#344054]",
+    className: "border-[var(--line-strong)] bg-[var(--surface-warm)] text-[var(--ink-dim)]",
   };
 
   return (
-    <Card className="w-full max-w-md gap-3 border border-[#E4E7EC] bg-white py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[#EAECF0] px-4 pb-2.5">
-        <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[#101828]">
-          <PackageCheck className="size-4 shrink-0 text-[#A50064]" />
+    <Card className="w-full max-w-md gap-3 border border-[var(--line-strong)] bg-[var(--surface)] py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[var(--line-strong)] px-4 pb-2.5">
+        <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[var(--ink)]">
+          <PackageCheck className="size-4 shrink-0 text-[var(--plum)]" />
           <span className="truncate">Đơn hàng · {artifact.order_code}</span>
         </CardTitle>
         <Button
@@ -123,7 +123,7 @@ export function OrderCard({ artifact }: OrderCardProps) {
           variant="outline"
           size="xs"
           onClick={() => void handleCopyCode()}
-          className="shrink-0 gap-1 border-[#E4E7EC] text-[11px] text-[#344054]"
+          className="shrink-0 gap-1 border-[var(--line-strong)] text-[11px] text-[var(--ink-dim)]"
         >
           {copied ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
           <span>{copied ? "Đã chép" : "Chép mã"}</span>
@@ -140,17 +140,17 @@ export function OrderCard({ artifact }: OrderCardProps) {
           </Badge>
         </div>
 
-        <div className="flex flex-col gap-1 rounded-xl border border-[#EAECF0] bg-[#F9FAFB] p-3">
-          <div className="flex items-center justify-between gap-2 text-[#475467]">
+        <div className="flex flex-col gap-1 rounded-xl border border-[var(--line-strong)] bg-[var(--surface-warm)] p-3">
+          <div className="flex items-center justify-between gap-2 text-[var(--ink-dim)]">
             <span>Phương thức</span>
-            <span className="text-right font-medium text-[#101828]">
+            <span className="text-right font-medium text-[var(--ink)]">
               {formatPaymentMethod(artifact.payment_method, artifact.installment_months)}
             </span>
           </div>
           {typeof artifact.subtotal === "number" &&
           typeof artifact.discount === "number" &&
           artifact.discount > 0 ? (
-            <div className="flex items-center justify-between gap-2 text-[#475467]">
+            <div className="flex items-center justify-between gap-2 text-[var(--ink-dim)]">
               <span>Tạm tính</span>
               <span className="font-medium tabular-nums">
                 {artifact.subtotal.toLocaleString("vi-VN")}₫
@@ -165,7 +165,7 @@ export function OrderCard({ artifact }: OrderCardProps) {
               </span>
             </div>
           ) : null}
-          <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-[#E4E7EC] pt-1.5 text-sm font-bold text-[#A50064]">
+          <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-[var(--line-strong)] pt-1.5 text-sm font-bold text-[var(--plum)]">
             <span>Tổng đơn hàng</span>
             <span className="tabular-nums">
               {(typeof artifact.total === "number" ? artifact.total : 0).toLocaleString("vi-VN")}₫
@@ -175,18 +175,18 @@ export function OrderCard({ artifact }: OrderCardProps) {
 
         {artifact.items_warranty && artifact.items_warranty.length > 0 ? (
           <div className="flex flex-col gap-1.5">
-            <div className="text-[11px] font-semibold text-[#475467]">
+            <div className="text-[11px] font-semibold text-[var(--ink-dim)]">
               Trạng thái bảo hành theo sản phẩm
             </div>
             {artifact.items_warranty.map((item, idx) => (
               <div
                 key={`${item.sku}-${idx}`}
-                className="flex flex-col gap-1 rounded-lg border border-[#EAECF0] bg-white px-3 py-2"
+                className="flex flex-col gap-1 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-medium text-[#101828]">{item.name}</div>
-                    <div className="font-mono text-[10.5px] text-[#667085]">
+                    <div className="font-medium text-[var(--ink)]">{item.name}</div>
+                    <div className="font-mono text-[10.5px] text-[var(--ink-dim)]">
                       {item.sku} · SL {item.qty}
                     </div>
                   </div>
@@ -212,7 +212,7 @@ export function OrderCard({ artifact }: OrderCardProps) {
                   </Badge>
                 </div>
                 {item.exchange_1to1_eligible ? (
-                  <span className="text-[11px] font-medium text-[#A50064]">
+                  <span className="text-[11px] font-medium text-[var(--plum)]">
                     Đủ điều kiện đổi mới 1-1 trong 7 ngày đầu
                   </span>
                 ) : null}
@@ -220,19 +220,19 @@ export function OrderCard({ artifact }: OrderCardProps) {
             ))}
           </div>
         ) : artifact.items && artifact.items.length > 0 ? (
-          <div className="flex flex-col gap-1 rounded-lg border border-[#EAECF0] bg-white px-3 py-2">
+          <div className="flex flex-col gap-1 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2">
             {artifact.items.map((line, idx) => {
               const lineTotal = typeof line.line_total === "number" ? line.line_total : 0;
               return (
                 <div
                   key={`${line.sku}-${idx}`}
-                  className="flex items-center justify-between gap-2 border-b border-[#F2F4F7] py-1 last:border-0"
+                  className="flex items-center justify-between gap-2 border-b border-[var(--surface-warm)] py-1 last:border-0"
                 >
-                  <span className="min-w-0 truncate text-[#344054]">
+                  <span className="min-w-0 truncate text-[var(--ink-dim)]">
                     {line.qty}x {line.name}{" "}
-                    <span className="font-mono text-[10.5px] text-[#667085]">({line.sku})</span>
+                    <span className="font-mono text-[10.5px] text-[var(--ink-dim)]">({line.sku})</span>
                   </span>
-                  <span className="shrink-0 font-semibold text-[#101828] tabular-nums">
+                  <span className="shrink-0 font-semibold text-[var(--ink)] tabular-nums">
                     {lineTotal.toLocaleString("vi-VN")}₫
                   </span>
                 </div>

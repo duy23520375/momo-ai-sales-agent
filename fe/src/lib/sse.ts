@@ -1,6 +1,7 @@
 import type {
   ApiErrorResponse,
   ChatSessionHistoryResponse,
+  ProductsListResponse,
   OrderPaymentStatusResponse,
   SimulatePaymentResponse,
   SseEvent,
@@ -192,6 +193,35 @@ export async function uploadChatImage(
       throw err;
     }
     throw new Error(formatFriendlyNetworkError(err));
+  } finally {
+    cleanup();
+  }
+}
+
+export async function fetchProducts(
+  params: { q?: string; limit?: number } = {},
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<ProductsListResponse> {
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  const query = new URLSearchParams({ limit: String(params.limit ?? 50) });
+  if (params.q?.trim()) {
+    query.set("q", params.q.trim());
+  }
+  try {
+    const response = await apiFetch(`/api/products?${query.toString()}`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: Không tải được danh sách sản phẩm.`);
+    }
+    return (await response.json()) as ProductsListResponse;
+  } catch (err) {
+    if (didTimeout()) {
+      throw new Error("Máy chủ phản hồi chậm, chưa tải được sản phẩm. Vui lòng thử lại.");
+    }
+    throw err;
   } finally {
     cleanup();
   }
