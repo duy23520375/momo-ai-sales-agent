@@ -206,10 +206,32 @@ def check_action_claims(
     return None
 
 
+_RECEIPT_VALID_CLAIM_RE = re.compile(
+    r"(?:biên\s+lai|bill|giao\s+dịch)\s+(?:đã\s+)?hợp\s+lệ",
+    re.IGNORECASE,
+)
+_RECEIPT_NEGATION_RE = re.compile(r"\b(?:chưa|không|chờ|nghi|trùng|lệch|sai)\b", re.IGNORECASE)
+
+
 def check_receipt_replay(reply: str, records: list[ToolRecord]) -> Violation | None:
-    """Enforced by unique constraint on payment_receipts.tx_ref inside verify_payment_receipt
-    (see issue #4). Returns None in v0.1 baseline.
-    """
+    """Guardrail #4: chặn khẳng định biên lai hợp lệ nếu verify_payment_receipt báo rủi ro."""
+    receipt_records = [r for r in records if r.ok and r.name == "verify_payment_receipt"]
+    if not receipt_records:
+        return None
+    if any(r.output.get("risk_status") == "valid" for r in receipt_records):
+        return None
+
+    for match in _RECEIPT_VALID_CLAIM_RE.finditer(reply):
+        clause = re.split(r"[.,;:!?\n]", reply[: match.start()])[-1]
+        preceding = " ".join(clause.split()[-3:])
+        if not _RECEIPT_NEGATION_RE.search(preceding):
+            return Violation(
+                code="replay_receipt",
+                hint=(
+                    "Kết quả verify_payment_receipt không phải valid. "
+                    "Không được khẳng định biên lai hợp lệ hoặc đã thanh toán."
+                ),
+            )
     return None
 
 

@@ -171,6 +171,41 @@ def _extract_tool_artifacts(
             }
         ]
 
+    if name == "verify_payment_receipt":
+        out_artifacts: list[dict[str, Any]] = []
+        order = output.get("order")
+        if isinstance(order, dict) and (order.get("order_code") or output.get("order_code")):
+            out_artifacts.append(
+                {
+                    "type": "order",
+                    "order_code": str(order.get("order_code") or output.get("order_code") or ""),
+                    "order_status": str(order.get("order_status") or "created"),
+                    "payment_status": str(order.get("payment_status") or "pending"),
+                    "payment_method": str(order.get("payment_method") or "vietqr"),
+                    "installment_months": _opt_int(order.get("installment_months")),
+                    "subtotal": _opt_int(order.get("subtotal")),
+                    "discount": _opt_int(order.get("discount")),
+                    "total": _safe_int(order.get("total"), 0),
+                    "items": _safe_list(order.get("items")),
+                }
+            )
+        approval = output.get("approval")
+        if isinstance(approval, dict) and approval.get("code"):
+            out_artifacts.append(
+                {
+                    "type": "approval",
+                    "action": str(output.get("approval_action") or "created"),
+                    "code": str(approval["code"]),
+                    "approval_kind": str(approval.get("approval_kind") or "receipt_review"),
+                    "order_code": approval.get("order_code"),
+                    "status": str(approval.get("status") or "pending"),
+                    "priority": str(approval.get("priority") or "high"),
+                    "summary": str(approval.get("summary") or ""),
+                    "requested_discount_pct": _opt_int(approval.get("requested_discount_pct")),
+                }
+            )
+        return out_artifacts
+
     if name == "request_owner_approval" and isinstance(output.get("approval"), dict):
         approval = output["approval"]
         return [

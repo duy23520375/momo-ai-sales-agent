@@ -37,7 +37,7 @@ def extract_order_code_from_transfer(
     return None
 
 
-async def _upsert_payment_approval_ticket(
+async def _upsert_payment_approval_ticket_row(
     session: AsyncSession,
     *,
     locked_tickets: list[Ticket],
@@ -45,7 +45,8 @@ async def _upsert_payment_approval_ticket(
     approval_kind: str,
     summary: str,
     excess_transfer: bool = False,
-) -> str:
+    extra_payload: dict[str, Any] | None = None,
+) -> tuple[Ticket, str]:
     new_comment = {
         "text": summary,
         "created_at": datetime.now(UTC).isoformat(),
@@ -63,8 +64,11 @@ async def _upsert_payment_approval_ticket(
     if existing is not None:
         existing.comments = [*list(existing.comments or []), new_comment]
         existing.priority = "high"
+        if extra_payload:
+            merged_payload = {**dict(existing.payload or {}), **extra_payload}
+            existing.payload = merged_payload
         await session.flush()
-        return str(existing.code)
+        return existing, "updated"
 
     payload: dict[str, Any] = {
         "approval_kind": approval_kind,
@@ -72,6 +76,8 @@ async def _upsert_payment_approval_ticket(
     }
     if excess_transfer:
         payload["excess_transfer"] = True
+    if extra_payload:
+        payload.update(extra_payload)
 
     ticket = Ticket(
         code=f"PENDING-{uuid4().hex[:16]}",
@@ -87,6 +93,28 @@ async def _upsert_payment_approval_ticket(
     await session.flush()
     ticket.code = format_approval_code(ticket.id)
     await session.flush()
+    return ticket, "created"
+
+
+async def _upsert_payment_approval_ticket(
+    session: AsyncSession,
+    *,
+    locked_tickets: list[Ticket],
+    order_code: str,
+    approval_kind: str,
+    summary: str,
+    excess_transfer: bool = False,
+    extra_payload: dict[str, Any] | None = None,
+) -> str:
+    ticket, _ = await _upsert_payment_approval_ticket_row(
+        session,
+        locked_tickets=locked_tickets,
+        order_code=order_code,
+        approval_kind=approval_kind,
+        summary=summary,
+        excess_transfer=excess_transfer,
+        extra_payload=extra_payload,
+    )
     return str(ticket.code)
 
 
@@ -452,7 +480,11 @@ async def reconcile_incoming_transfer_in_session(
                     and not bool((t.payload or {}).get("excess_transfer", False))
                 ]
                 now_iso = datetime.now(UTC).isoformat()
-                if prior_payment_status == "review_required" and open_reviews:
+                has_non_webhook_review = any(
+                    not bool((t.payload or {}).get("awaiting_bank_webhook", False))
+                    for t in open_reviews
+                )
+                if prior_payment_status == "review_required" and has_non_webhook_review:
                     for rev_ticket in open_reviews:
                         rev_ticket.comments = [
                             *list(rev_ticket.comments or []),

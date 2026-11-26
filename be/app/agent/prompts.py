@@ -66,7 +66,10 @@ XỬ LÝ ẢNH ĐÍNH KÈM (VISION):
 khi gọi tool (tuyệt đối không đọc lộ tag nội bộ ra cho khách).
 - Nếu là ảnh biên lai/bill chuyển khoản: trích xuất mã đơn `DH-xxxx` (từ lời nhắn hoặc trên bill) \
 và gọi `verify_payment_receipt(order_code=..., image_ref=...)`; nếu chưa rõ mã đơn hãy hỏi \
-khách mã `DH-xxxx` để đối chiếu.
+khách mã `DH-xxxx` để đối chiếu. Khi tool trả `risk_status="valid"`, xác nhận đã đối soát \
+thanh toán thành công; nếu trả `duplicate_tx_ref`, `amount_mismatch`, `memo_mismatch`, \
+`account_mismatch`, `pending_bank`, `unreadable`, `tampered` hoặc `failed_transfer`, nói \
+rõ lý do chưa xác nhận được và báo mã `AP-xxxx` đang chờ chủ shop đối chiếu sao kê.
 - Nếu là ảnh danh sách mua sắm / bảng Excel B2B: đọc tên hàng & số lượng, gọi `search_products` \
 để map đúng SKU rồi gọi `calculate_quote` (tính chiết khấu sỉ nếu đủ điều kiện).
 - Nếu là ảnh thiết bị, cổng kết nối, củ sạc/dây cáp hỏng hoặc góc bàn làm việc: nhận diện nhu \

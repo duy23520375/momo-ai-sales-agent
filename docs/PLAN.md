@@ -152,12 +152,12 @@ Khi chưa cấu hình API key (`LLM_MODE=auto` hoặc `LLM_MODE=mock`), `MockLLM
 | 1 | `search_products` | Tìm kiếm hybrid (vector 384d + ILIKE) + mở rộng 1-hop phụ kiện từ `kb_edges` | ✅ Baseline |
 | 2 | `search_faq` | Tìm kiếm chính sách bán hàng, bảo hành, trả góp & hướng dẫn sửa lỗi | ✅ Baseline |
 | 3 | `calculate_quote` | Tính tổng tiền, giảm giá sỉ, kiểm kho & lịch trả góp 0% bằng `Decimal` ở server | ✅ Baseline |
-| 4 | `save_customer_profile` | Lưu thông tin khách hàng & nhận diện khách quen qua SĐT | 🚧 Issue #2 |
+| 4 | `save_customer_profile` | Lưu thông tin khách hàng & nhận diện khách quen qua SĐT | ✅ Issue #2 |
 | 5 | `create_order_with_qr` | Tạo đơn hàng `DH-xxxx` trong transaction trừ kho & sinh link VietQR động | ✅ Issue #3 |
-| 6 | `verify_payment_receipt` | Dùng Vision đọc bill chuyển khoản, đối chiếu số tiền/nội dung & chặn trùng `tx_ref` | 🚧 Issue #4 |
-| 7 | `verify_and_lookup_order` | Xác thực khớp `Mã đơn + SĐT` trước khi trả thông tin đơn & bảo hành | 🚧 Issue #5 |
-| 8 | `upsert_support_ticket` | Tạo phiếu bảo hành `BH-xxxx` hoặc nối comment vào phiếu cùng sự cố | 🚧 Issue #5 |
-| 9 | `request_owner_approval` | Tạo yêu cầu chờ chủ shop duyệt (`AP-xxxx`: giảm sỉ >10%, bill nghi giả, đổi trả) | 🚧 Issue #6 |
+| 6 | `verify_payment_receipt` | Dùng Vision đọc bill chuyển khoản, đối chiếu số tiền/nội dung & chặn trùng `tx_ref` | ✅ Issue #4 |
+| 7 | `verify_and_lookup_order` | Xác thực khớp `Mã đơn + SĐT` trước khi trả thông tin đơn & bảo hành | ✅ Issue #5 |
+| 8 | `upsert_support_ticket` | Tạo phiếu bảo hành `BH-xxxx` hoặc nối comment vào phiếu cùng sự cố | ✅ Issue #5 |
+| 9 | `request_owner_approval` | Tạo yêu cầu chờ chủ shop duyệt (`AP-xxxx`: giảm sỉ >10%, bill nghi giả, đổi trả) | ✅ Issue #6 |
 
 ---
 

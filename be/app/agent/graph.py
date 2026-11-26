@@ -482,6 +482,7 @@ def _extract_session_verified_order_codes(tool_records: list[dict[str, Any]]) ->
         if rec.get("ok") is not True or rec.get("name") not in {
             "create_order_with_qr",
             "verify_and_lookup_order",
+            "verify_payment_receipt",
         }:
             continue
         output = rec.get("output")
