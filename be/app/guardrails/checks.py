@@ -2,8 +2,38 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from app.services.customer_core import normalize_vn_phone
+
 AMOUNT_RE = re.compile(
     r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|₫|vnđ|vnd)(?![A-Za-zÀ-ỹ0-9_])",
+    re.IGNORECASE,
+)
+_PHONE_CANDIDATE_RE = re.compile(
+    r"(?<!\d)(?:\+?84|0)[.\-\s()]*(?:3|5|7|8|9)(?:[.\-\s()]*\d){8}(?!\d)"
+)
+_MILLION_SHORTHAND_RE = re.compile(
+    r"(?<![\dA-Za-zÀ-ỹ])"
+    r"(?:(\d{1,3})\s*tr\s*(\d{1,2})"
+    r"|(\d+(?:[.,]\d+)?)\s*(?:triệu|tr)(?:\s+(rưỡi))?)"
+    r"(?![\dA-Za-zÀ-ỹ])",
+    re.IGNORECASE,
+)
+_THOUSAND_SHORTHAND_RE = re.compile(
+    r"(?<![\dA-Za-zÀ-ỹ])(\d+(?:[.,]\d+)?)\s*(?:k|nghìn|ngàn)(?![A-Za-zÀ-ỹ0-9_])",
+    re.IGNORECASE,
+)
+_BUDGET_PREFIX_CLEAN_RE = re.compile(
+    r"\b(?:tầm|mức|khoảng|ngân\s+sách|dưới|trên|quanh)\s+giá\b",
+    re.IGNORECASE,
+)
+_BUDGET_DELIMITER_RE = re.compile(
+    r"(?:,|\b(?:hơn|dưới|trên|vượt|so\s+với|ngân\s+sách|tầm|khoảng)\b)",
+    re.IGNORECASE,
+)
+_PRICE_KEYWORD_RE = re.compile(
+    r"\b(?:giá|giảm\s+(?:còn|xuống)|khuyến\s+mãi|ưu\s+đãi|"
+    r"tổng(?:\s+(?:đơn|tiền|cộng|thanh\s+toán))?|thành\s+tiền|tạm\s+tính|"
+    r"góp|mỗi\s+(?:tháng|kỳ))\b",
     re.IGNORECASE,
 )
 SKU_RE = re.compile(r"\b[A-Z]{2,4}-\d{3}\b")
@@ -85,22 +115,71 @@ def _extract_ground_truth(records: list[ToolRecord]) -> tuple[set[int], str]:
     return ints, "\n".join(strings)
 
 
-def check_amounts_grounded(reply: str, records: list[ToolRecord]) -> Violation | None:
+def extract_vn_phones(text: str) -> set[str]:
+    """Trích xuất và chuẩn hóa SĐT di động Việt Nam trong văn bản."""
+    phones: set[str] = set()
+    for match in _PHONE_CANDIDATE_RE.finditer(text or ""):
+        norm = normalize_vn_phone(match.group(0))
+        if norm is not None:
+            phones.add(norm)
+    return phones
+
+
+def extract_user_amounts_vnd(text: str) -> set[int]:
+    """Trích xuất các mốc ngân sách / số tiền VND khách vừa nêu (vd 1.200.000đ, 1tr8, 850k)."""
+    amounts: set[int] = set()
+    content = text or ""
+    for match in AMOUNT_RE.finditer(content):
+        amounts.add(int(match.group(1).replace(".", "").replace(",", "")))
+    for match in _MILLION_SHORTHAND_RE.finditer(content):
+        tr_whole, tr_tail, num_str, half = match.groups()
+        if tr_whole is not None and tr_tail is not None:
+            val = int(tr_whole) * 1_000_000 + int(tr_tail) * (10 ** max(0, 6 - len(tr_tail)))
+            amounts.add(val)
+        elif num_str is not None:
+            base = float(num_str.replace(",", "."))
+            val = int(round(base * 1_000_000))
+            if half and "." not in num_str and "," not in num_str:
+                val += 500_000
+            amounts.add(val)
+    for match in _THOUSAND_SHORTHAND_RE.finditer(content):
+        val = int(round(float(match.group(1).replace(",", ".")) * 1_000))
+        if val > 0:
+            amounts.add(val)
+    return amounts
+
+
+def _is_safe_user_budget_echo(reply: str, amount_start: int) -> bool:
+    clause = re.split(r"[.;:!?\n()]", reply[:amount_start])[-1]
+    cleaned = _BUDGET_PREFIX_CLEAN_RE.sub(" ", clause)
+    tail = _BUDGET_DELIMITER_RE.split(cleaned)[-1]
+    return not _PRICE_KEYWORD_RE.search(tail)
+
+
+def check_amounts_grounded(
+    reply: str,
+    records: list[ToolRecord],
+    user_amounts: set[int] | None = None,
+) -> Violation | None:
     allowed_ints, joined_strings = _extract_ground_truth(records)
+    budget_amounts = user_amounts or set()
     for m in AMOUNT_RE.finditer(reply):
         raw_num = m.group(1)
         normalized = int(raw_num.replace(".", "").replace(",", ""))
         whole_num_in_text = bool(
             re.search(rf"(?<!\d){re.escape(raw_num)}(?!\d)", joined_strings)
         )
-        if normalized not in allowed_ints and not whole_num_in_text:
-            return Violation(
-                code="ungrounded_amount",
-                hint=(
-                    f"Số tiền '{m.group(0)}' chưa có trong kết quả tool của lượt này. "
-                    "Hãy gọi search_products hoặc calculate_quote để lấy giá và tổng tiền thật."
-                ),
-            )
+        if normalized in allowed_ints or whole_num_in_text:
+            continue
+        if normalized in budget_amounts and _is_safe_user_budget_echo(reply, m.start()):
+            continue
+        return Violation(
+            code="ungrounded_amount",
+            hint=(
+                f"Số tiền '{m.group(0)}' chưa có trong kết quả tool của lượt này. "
+                "Hãy gọi search_products, search_faq hoặc calculate_quote để lấy số tiền thật."
+            ),
+        )
     return None
 
 
@@ -235,6 +314,26 @@ def check_receipt_replay(reply: str, records: list[ToolRecord]) -> Violation | N
     return None
 
 
+def check_phone_grounded(
+    reply: str,
+    records: list[ToolRecord],
+    user_phones: set[str] | None = None,
+) -> Violation | None:
+    """Guardrail #5: chặn tự bịa hoặc đoán số điện thoại không có trong tin nhắn/tool."""
+    _, joined_strings = _extract_ground_truth(records)
+    known_phones = extract_vn_phones(joined_strings) | (user_phones or set())
+    for phone in extract_vn_phones(reply):
+        if phone not in known_phones:
+            return Violation(
+                code="ungrounded_phone",
+                hint=(
+                    f"SĐT '{phone}' không có trong tin nhắn khách hay kết quả tool lượt này. "
+                    "Tuyệt đối không tự bịa hoặc suy đoán số điện thoại."
+                ),
+            )
+    return None
+
+
 def run_guardrails(
     reply: str,
     records: list[ToolRecord],
@@ -242,13 +341,16 @@ def run_guardrails(
     session_records: list[ToolRecord] | None = None,
     verified_paid_orders: set[str] | None = None,
     verified_unpaid_orders: set[str] | None = None,
+    user_phones: set[str] | None = None,
+    user_amounts: set[int] | None = None,
 ) -> list[Violation]:
-    # SKU and amounts can reference verified tool results from earlier turns in the same session,
+    # SKU, amounts and phones can reference verified tool outputs / user inputs in this session,
     # whereas action claims (order/ticket/payment confirmation) MUST stay strictly current-turn.
     catalog_records = [*records, *(session_records or [])]
     results = (
-        check_amounts_grounded(reply, catalog_records),
+        check_amounts_grounded(reply, catalog_records, user_amounts=user_amounts),
         check_sku_grounded(reply, catalog_records),
+        check_phone_grounded(reply, catalog_records, user_phones=user_phones),
         check_action_claims(
             reply,
             records,

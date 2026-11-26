@@ -122,7 +122,7 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
 | 1 | `session` | `{"session_id": "...", "turn_id": "..."}` | Định danh phiên và mã lượt (`turn_id`) |
 | 2 | `tool_start` | `{"name": "search_products", "args": {...}}` | Phát ngay khi Agent chuẩn bị gọi tool *(có thể lặp 0..N lần)* |
 | 3 | `tool_end` | `{"name": "search_products", "ok": true, "summary": "Tìm thấy 3 sản phẩm"}` | Kết quả tóm tắt sau khi tool chạy xong |
-| 4 | `guardrail` | `{"passed": true, "violations": [], "retried": false}` | Kết quả 4 chốt chặn kiểm duyệt |
+| 4 | `guardrail` | `{"passed": true, "violations": [], "retried": false}` | Kết quả 5 chốt chặn kiểm duyệt (`ungrounded_amount`, `unknown_sku`, `fabricated_action`, `replay_receipt`, `ungrounded_phone`) |
 | 5 | `message` | `{"text": "...", "artifacts": [...]}` | Câu trả lời cuối cùng đã qua Guardrail kèm thẻ UI (`artifacts`) |
 | * | `error` | `{"message": "..."}` | Chỉ phát nếu phát sinh lỗi hệ thống trong lượt |
 | 6 | `done` | `{}` | Kết thúc luồng SSE |

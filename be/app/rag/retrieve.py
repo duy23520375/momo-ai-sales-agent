@@ -1,3 +1,4 @@
+import unicodedata
 from collections import defaultdict
 from typing import Any
 
@@ -7,6 +8,83 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import FAQ, KBEdge, Product
 from app.rag.embedder_client import embed
+
+_CATEGORY_ALIASES: dict[str, str] = {
+    "keyboard": "Bàn phím cơ",
+    "keyboards": "Bàn phím cơ",
+    "mechanical keyboard": "Bàn phím cơ",
+    "ban phim": "Bàn phím cơ",
+    "ban phim co": "Bàn phím cơ",
+    "mouse": "Chuột máy tính",
+    "mice": "Chuột máy tính",
+    "chuot": "Chuột máy tính",
+    "chuot may tinh": "Chuột máy tính",
+    "hub": "Hub & Cáp chuyển",
+    "usb hub": "Hub & Cáp chuyển",
+    "dock": "Hub & Cáp chuyển",
+    "cable": "Hub & Cáp chuyển",
+    "adapter": "Hub & Cáp chuyển",
+    "cap": "Hub & Cáp chuyển",
+    "hub & cap chuyen": "Hub & Cáp chuyển",
+    "charger": "Sạc & Nguồn",
+    "chargers": "Sạc & Nguồn",
+    "power": "Sạc & Nguồn",
+    "gan": "Sạc & Nguồn",
+    "sac": "Sạc & Nguồn",
+    "cu sac": "Sạc & Nguồn",
+    "sac & nguon": "Sạc & Nguồn",
+    "headphone": "Tai nghe",
+    "headphones": "Tai nghe",
+    "headset": "Tai nghe",
+    "earphone": "Tai nghe",
+    "audio": "Tai nghe",
+    "tai nghe": "Tai nghe",
+    "stand": "Giá đỡ & Arm màn hình",
+    "arm": "Giá đỡ & Arm màn hình",
+    "monitor arm": "Giá đỡ & Arm màn hình",
+    "mount": "Giá đỡ & Arm màn hình",
+    "gia do": "Giá đỡ & Arm màn hình",
+    "tay nang": "Giá đỡ & Arm màn hình",
+    "webcam": "Webcam & Micro",
+    "camera": "Webcam & Micro",
+    "mic": "Webcam & Micro",
+    "microphone": "Webcam & Micro",
+    "webcam & micro": "Webcam & Micro",
+    "lamp": "Phụ kiện bàn làm việc",
+    "light": "Phụ kiện bàn làm việc",
+    "lightbar": "Phụ kiện bàn làm việc",
+    "deskmat": "Phụ kiện bàn làm việc",
+    "wrist rest": "Phụ kiện bàn làm việc",
+    "accessory": "Phụ kiện bàn làm việc",
+    "accessories": "Phụ kiện bàn làm việc",
+    "ke tay": "Phụ kiện bàn làm việc",
+    "lot ban": "Phụ kiện bàn làm việc",
+    "den man hinh": "Phụ kiện bàn làm việc",
+    "phu kien ban lam viec": "Phụ kiện bàn làm việc",
+    "organizer": "Tổ chức & Vệ sinh",
+    "cleaning": "Tổ chức & Vệ sinh",
+    "ve sinh": "Tổ chức & Vệ sinh",
+    "gon cap": "Tổ chức & Vệ sinh",
+    "to chuc & ve sinh": "Tổ chức & Vệ sinh",
+}
+
+
+def _fold_category_key(text: str) -> str:
+    lowered = text.strip().lower().replace("đ", "d")
+    decomposed = unicodedata.normalize("NFD", lowered)
+    ascii_text = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    return " ".join(ascii_text.split())
+
+
+def normalize_category_filter(category: str | None) -> str | None:
+    """Chuẩn hóa alias danh mục (vd 'keyboard' -> 'Bàn phím cơ') để khớp DB tiếng Việt."""
+    if not category or not category.strip():
+        return None
+    clean = category.strip()
+    folded = _fold_category_key(clean)
+    if folded in _CATEGORY_ALIASES:
+        return _CATEGORY_ALIASES[folded]
+    return clean
 
 
 def _serialize_product(
@@ -30,23 +108,16 @@ def _serialize_product(
     }
 
 
-async def search_products(
+async def _query_merged_products(
     session: AsyncSession,
-    query: str,
-    category: str | None = None,
-    max_price: int | None = None,
-    k: int = 5,
-) -> list[dict[str, Any]]:
-    filters = []
-    if category and category.strip():
-        filters.append(Product.category.ilike(f"%{category.strip()}%"))
-    if max_price is not None:
-        filters.append(Product.price <= max_price)
-
+    q_clean: str,
+    filters: list[Any],
+    k: int,
+) -> list[Product]:
     vector_hits: list[Product] = []
-    if query.strip():
+    if q_clean:
         try:
-            q_vec = (await embed([query.strip()], kind="query"))[0]
+            q_vec = (await embed([q_clean], kind="query"))[0]
             stmt = (
                 select(Product)
                 .where(Product.embedding.is_not(None), *filters)
@@ -58,7 +129,6 @@ async def search_products(
             vector_hits = []
 
     keyword_hits: list[Product] = []
-    q_clean = query.strip()
     if q_clean:
         tokens = [t for t in q_clean.split() if len(t) >= 2]
         terms = [q_clean] + tokens[:4]
@@ -89,6 +159,27 @@ async def search_products(
             merged.append(p)
         if len(merged) >= k:
             break
+    return merged
+
+
+async def search_products(
+    session: AsyncSession,
+    query: str,
+    category: str | None = None,
+    max_price: int | None = None,
+    k: int = 5,
+) -> list[dict[str, Any]]:
+    norm_category = normalize_category_filter(category)
+    price_filters = [Product.price <= max_price] if max_price is not None else []
+    filters = [*price_filters]
+    if norm_category is not None:
+        filters.append(Product.category.ilike(f"%{norm_category}%"))
+
+    q_clean = query.strip()
+    merged = await _query_merged_products(session, q_clean, filters, k)
+    if not merged and norm_category is not None and q_clean:
+        # Fallback when caller passes an unknown category tag while query itself is informative.
+        merged = await _query_merged_products(session, q_clean, price_filters, k)
 
     if not merged:
         return []

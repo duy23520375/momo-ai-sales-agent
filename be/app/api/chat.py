@@ -236,6 +236,15 @@ def _artifact_dedup_key(artifact: dict[str, Any]) -> tuple[str, str] | None:
     return None
 
 
+def _dedup_turn_artifacts(artifacts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    has_non_empty_products = any(
+        a.get("type") == "products" and bool(a.get("items")) for a in artifacts
+    )
+    if not has_non_empty_products:
+        return artifacts
+    return [a for a in artifacts if not (a.get("type") == "products" and not a.get("items"))]
+
+
 @router.post("/stream", dependencies=[Depends(limit_chat_session)])
 async def stream_chat(req: ChatRequest) -> EventSourceResponse:
     turn_id = uuid4().hex
@@ -366,15 +375,17 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                                 "violations": list(gr.get("violations", [])),
                                 "retried": bool(gr.get("retried", False)),
                             }
+                            artifacts_out = _dedup_turn_artifacts(turn_artifacts)
                             yield _sse("guardrail", guardrail_payload)
                             yield _sse(
                                 "message",
                                 {
                                     "text": final_text,
-                                    "artifacts": turn_artifacts,
+                                    "artifacts": artifacts_out,
                                 },
                             )
-                if final_text or turn_artifacts or guardrail_payload is not None:
+                final_artifacts = _dedup_turn_artifacts(turn_artifacts)
+                if final_text or final_artifacts or guardrail_payload is not None:
                     latency_ms = max(0, round((time.perf_counter() - turn_started) * 1000))
                     try:
                         await save_chat_turn(
@@ -385,7 +396,7 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                             latency_ms=latency_ms,
                             tool_calls=completed_tools,
                             guardrail=guardrail_payload,
-                            artifacts=turn_artifacts,
+                            artifacts=final_artifacts,
                             user_image_ref=clean_image_ref,
                             customer_id=customer_id,
                         )
