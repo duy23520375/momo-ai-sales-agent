@@ -161,18 +161,19 @@ Khi chưa cấu hình API key (`LLM_MODE=auto` hoặc `LLM_MODE=mock`), `MockLLM
 
 ---
 
-## 9. 4 Chốt Chặn Guardrails (`be/app/guardrails/checks.py`)
+## 9. 5 Chốt Chặn Guardrails (`be/app/guardrails/checks.py`)
 
 Mọi câu trả lời cuối cùng của Agent đều đi qua kiểm tra thuần Python (không I/O, dễ viết unit test):
 
-1. **Tính tiền & Số tiền có căn cứ (`ungrounded_amount`):** Mọi số tiền kèm đơn vị tiền tệ (`đ`, `₫`, `VNĐ`, `VND`) xuất hiện trong câu trả lời phải khớp giá trị số nguyên xuất hiện trong kết quả tool thành công của chính lượt đó.
-2. **Ràng buộc SKU thật (`unknown_sku`):** Mọi mã SKU dạng `[A-Z]{2,4}-\d{3}` được nhắc tới phải tồn tại trong kết quả tool của lượt hiện tại.
+1. **Tính tiền & Số tiền có căn cứ (`ungrounded_amount`):** Mọi số tiền kèm đơn vị tiền tệ (`đ`, `₫`, `VNĐ`, `VND`) xuất hiện trong câu trả lời phải khớp giá trị số nguyên xuất hiện trong kết quả tool thành công của phiên (cho phép nhắc lại mốc ngân sách do chính khách nêu ở ngữ cảnh ngân sách, vẫn chặn bịa giá/tổng đơn/kỳ góp).
+2. **Ràng buộc SKU thật (`unknown_sku`):** Mọi mã SKU dạng `[A-Z]{2,4}-\d{3}` được nhắc tới phải tồn tại trong kết quả tool của phiên.
 3. **Chống bịa hành động (`fabricated_action`):**
    - Nói *"đã tạo/lên/chốt đơn"* chỉ hợp lệ khi có `create_order_with_qr` thành công.
    - Nói *"đã tạo/mở/ghi nhận phiếu"* chỉ hợp lệ khi có `upsert_support_ticket` thành công.
-   - Nói *"đã nhận/xác nhận thanh toán thành công"* chỉ hợp lệ khi `verify_payment_receipt` thành công với `risk_status == "valid"`.
-   - Mọi mã `DH-xxxx`, `BH-xxxx`, `AP-xxxx` được nhắc phải có trong output tool.
-4. **Chống gian lận Bill chuyển khoản (`replay_receipt` / `tx_ref UNIQUE`):** Cưỡng chế ở tầng DB (`UNIQUE` trên `payment_receipts.tx_ref`) kết hợp kiểm tra trùng/lệch số tiền trong `verify_payment_receipt`.
+   - Nói *"đã nhận/xác nhận thanh toán thành công"* chỉ hợp lệ khi `verify_payment_receipt` thành công với `risk_status == "valid"` hoặc đơn được xác nhận `paid` từ DB thời gian thực.
+   - Mọi mã `DH-xxxx`, `BH-xxxx`, `AP-xxxx` được nhắc phải có trong output tool hoặc do khách nhắc tới.
+4. **Chống gian lận Bill chuyển khoản (`replay_receipt` / `tx_ref UNIQUE`):** Cưỡng chế ở tầng DB (`UNIQUE` trên `payment_receipts.tx_ref`), kiểm tra trùng/lệch số tiền/tài khoản trong `verify_payment_receipt` và chặn LLM khẳng định biên lai hợp lệ khi `risk_status != "valid"`.
+5. **Chống bịa số điện thoại (`ungrounded_phone`):** Mọi SĐT di động Việt Nam xuất hiện trong câu trả lời phải khớp với SĐT khách đã nhắn hoặc dữ liệu trả về từ tool thành công.
 
 ---
 

@@ -15,7 +15,15 @@ from app.agent.llm import _extract_text, get_llm, get_vision_llm, has_image_cont
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
 from app.agent.tools import ALL_TOOLS, TOOLS_BY_NAME
-from app.guardrails.checks import AMOUNT_RE, CODE_RE, SKU_RE, ToolRecord, run_guardrails
+from app.guardrails.checks import (
+    AMOUNT_RE,
+    CODE_RE,
+    SKU_RE,
+    ToolRecord,
+    extract_user_amounts_vnd,
+    extract_vn_phones,
+    run_guardrails,
+)
 from app.services.customer_core import normalize_vn_phone
 from app.services.order_core import (
     CONFIRMATION_REQUIRED_RESULT,
@@ -736,11 +744,15 @@ def build_graph(
             }
         ]
         user_codes: set[str] = set()
+        user_phones: set[str] = set()
+        user_amounts: set[int] = set()
         for msg in state["messages"]:
             if isinstance(msg, HumanMessage):
                 msg_text = _extract_text(msg.content)
                 if not msg_text.startswith("[HỆ THỐNG"):
                     user_codes.update(CODE_RE.findall(msg_text))
+                    user_phones.update(extract_vn_phones(msg_text))
+                    user_amounts.update(extract_user_amounts_vnd(msg_text))
         live_orders = await _get_session_live_orders(state)
         verified_paid_orders = {
             code for code, info in live_orders.items() if info.get("payment_status") == "paid"
@@ -756,6 +768,8 @@ def build_graph(
             session_records=prior_catalog_records,
             verified_paid_orders=verified_paid_orders,
             verified_unpaid_orders=verified_unpaid_orders,
+            user_phones=user_phones,
+            user_amounts=user_amounts,
         )
 
         if not violations:

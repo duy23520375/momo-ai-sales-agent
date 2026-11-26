@@ -18,6 +18,9 @@ async def search_products(
 ) -> dict[str, Any]:
     """Tìm kiếm sản phẩm công nghệ trong kho bằng GraphRAG (vector + từ khóa + 1-hop phụ kiện).
     Luôn gọi tool này trước khi tư vấn tên sản phẩm, thông số, giá bán hoặc tồn kho.
+    Các nhóm `category` hợp lệ: 'Bàn phím cơ', 'Chuột máy tính', 'Hub & Cáp chuyển',
+    'Sạc & Nguồn', 'Tai nghe', 'Phụ kiện bàn làm việc', 'Giá đỡ & Arm màn hình',
+    'Webcam & Micro', 'Tổ chức & Vệ sinh' (để None nếu không chắc nhóm).
     """
     try:
         async with SessionLocal() as session:
