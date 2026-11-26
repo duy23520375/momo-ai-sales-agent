@@ -64,7 +64,7 @@ Lấy danh sách sản phẩm trong DB (phục vụ kiểm tra dữ liệu và d
 
 ### `POST /api/uploads`
 
-Nhận `multipart/form-data` với trường `file` để kiểm tra dung lượng (tối đa **5 MB**) và **magic bytes** thực tế của ảnh (`image/png`, `image/jpeg`, `image/webp`). Không tin vào phần mở rộng tên file do client gửi; ảnh hợp lệ được lưu bằng tên ngẫu nhiên an toàn `img_<24hex>`.
+Nhận `multipart/form-data` với trường `file`. File tối đa **5 MiB**, toàn bộ body multipart tối đa **5 MiB + 64 KiB**. Backend kiểm tra magic bytes và MIME thực tế (`image/png`, `image/jpeg`, `image/webp`). Ảnh hợp lệ được lưu bằng tên ngẫu nhiên `img_<24hex>`. Client có thể gửi `X-Chat-Session-Id` tối đa 128 ký tự để áp thêm giới hạn theo phiên. Backend luôn áp giới hạn theo IP.
 
 **Response `200 OK`:**
 ```json
@@ -76,7 +76,7 @@ Nhận `multipart/form-data` với trường `file` để kiểm tra dung lượ
   "url": "/api/uploads/img_4e9a1c8b7f024d6a9c3e12ab"
 }
 ```
-- **Mã lỗi kiểm duyệt:** `400` (file rỗng), `413` (vượt quá 5 MB), `415` (sai magic bytes hoặc MIME khai báo không khớp thực tế).
+- **Mã lỗi kiểm duyệt:** `400` (file rỗng), `413` (file hoặc body vượt giới hạn), `415` (sai magic bytes hoặc MIME khai báo không khớp), `422` (mã phiên không hợp lệ). Áp dụng cùng quy tắc truy cập demo và `429` như chat bên dưới.
 
 ### `GET /api/uploads/{image_ref}`
 
@@ -97,6 +97,17 @@ Gửi một lượt hội thoại (văn bản và/hoặc `image_ref`) và nhận
 }
 ```
 *(Trường `image_ref` tùy chọn; `message` có thể để trống khi đã đính kèm `image_ref`, khi đó Backend dùng lời nhắc mặc định tiếng Việt.)*
+
+Giới hạn `message` là **4.000 ký tự**, `session_id` và `image_ref` tối đa **128 ký tự**, toàn bộ JSON tối đa **64 KiB**. Gửi mã demo qua header `X-Demo-Access-Code` khi Backend đã bật `DEMO_ACCESS_CODE`. Mã chỉ dùng cho POST chat và upload. Các lỗi bảo vệ được trả bằng HTTP với JSON `{"detail": "..."}` trước khi mở SSE.
+
+| HTTP | Khi nào |
+| ---: | --- |
+| `401` | Thiếu hoặc sai mã truy cập demo khi đã cấu hình và còn lượt nhập mã |
+| `413` | Tổng body vượt giới hạn, kể cả upload gửi theo từng chunk |
+| `422` | Input không thỏa schema, ví dụ tin nhắn quá dài |
+| `429` | Hết lượt chat/tải ảnh theo IP hoặc phiên, hoặc hết lượt nhập mã sai theo IP. `Retry-After` cho biết số giây nên chờ. |
+
+Chat dùng `session_id` để áp giới hạn theo phiên. Upload dùng `X-Chat-Session-Id` nếu có. Cả hai có bộ đếm riêng theo IP và phiên. Khi bật mã demo, yêu cầu thiếu hoặc sai mã chỉ tính vào giới hạn 10 lượt/phút theo IP, dùng chung giữa chat và tải ảnh. Yêu cầu có mã đúng vẫn được xét theo quota chat/tải ảnh dù đã hết lượt nhập mã sai. CORS preflight và các lượt `GET` ngoài hai route POST không tiêu tốn token.
 
 ### Thứ tự các SSE Events
 

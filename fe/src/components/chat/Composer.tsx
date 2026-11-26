@@ -286,6 +286,7 @@ export function Composer({
             <textarea
               ref={textareaRef}
               rows={1}
+              maxLength={4000}
               value={value}
               onChange={(e) => {
                 onChange(e.target.value);

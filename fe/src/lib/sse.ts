@@ -1,4 +1,5 @@
 import type {
+  ApiErrorResponse,
   ChatSessionHistoryResponse,
   OrderPaymentStatusResponse,
   SimulatePaymentResponse,
@@ -52,7 +53,7 @@ export function resolveApiAssetUrl(urlOrPath: string): string {
 
 async function readErrorDetail(response: Response, fallback: string): Promise<string> {
   try {
-    const data = (await response.json()) as { detail?: unknown };
+    const data = (await response.json()) as ApiErrorResponse;
     if (typeof data.detail === "string" && data.detail.trim()) {
       return data.detail;
     }
@@ -60,6 +61,12 @@ async function readErrorDetail(response: Response, fallback: string): Promise<st
     // Ignore non-JSON error bodies
   }
   return fallback;
+}
+
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
 }
 
 function createLinkedAbortController(
@@ -136,7 +143,11 @@ export function formatFriendlyNetworkError(err: unknown): string {
 export async function uploadChatImage(
   file: File,
   signal?: AbortSignal,
-  timeoutMs = DEFAULT_UPLOAD_TIMEOUT_MS
+  {
+    sessionId,
+    demoAccessCode,
+    timeoutMs = DEFAULT_UPLOAD_TIMEOUT_MS,
+  }: { sessionId?: string; demoAccessCode?: string; timeoutMs?: number } = {}
 ): Promise<UploadImageResponse> {
   if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
     throw new Error("Chỉ hỗ trợ ảnh định dạng PNG, JPEG hoặc WebP.");
@@ -150,11 +161,15 @@ export async function uploadChatImage(
 
   const formData = new FormData();
   formData.append("file", file);
+  const headers = new Headers();
+  if (sessionId) headers.set("X-Chat-Session-Id", sessionId);
+  if (demoAccessCode) headers.set("X-Demo-Access-Code", demoAccessCode);
 
   const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
   try {
     const response = await apiFetch(`/api/uploads`, {
       method: "POST",
+      headers,
       body: formData,
       signal: controller.signal,
     });
@@ -163,10 +178,13 @@ export async function uploadChatImage(
         response,
         `HTTP ${response.status}: Không tải được ảnh lên máy chủ.`
       );
-      throw new Error(message);
+      throw new ApiRequestError(message, response.status);
     }
     return (await response.json()) as UploadImageResponse;
   } catch (err) {
+    if (err instanceof ApiRequestError) {
+      throw err;
+    }
     if (didTimeout()) {
       throw new Error("Tải ảnh lên quá thời gian chờ. Vui lòng thử lại.");
     }
@@ -274,6 +292,7 @@ interface StreamChatParams {
   sessionId: string;
   message: string;
   imageRef?: string | null;
+  demoAccessCode?: string;
   onEvent: (evt: SseEvent) => void;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -312,6 +331,7 @@ export async function streamChat({
   sessionId,
   message,
   imageRef,
+  demoAccessCode,
   onEvent,
   signal,
   timeoutMs = DEFAULT_STREAM_EVENT_TIMEOUT_MS,
@@ -319,6 +339,8 @@ export async function streamChat({
   const payload = imageRef
     ? { session_id: sessionId, message, image_ref: imageRef }
     : { session_id: sessionId, message };
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (demoAccessCode) headers.set("X-Demo-Access-Code", demoAccessCode);
 
   const idleWindowMs = Math.min(timeoutMs, DEFAULT_STREAM_IDLE_TIMEOUT_MS);
   const {
@@ -351,7 +373,7 @@ export async function streamChat({
   try {
     const response = await apiFetch(`/api/chat/stream`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
@@ -360,18 +382,23 @@ export async function streamChat({
 
     if (!response.ok) {
       if (response.status === 429) {
-        throw new Error("Hệ thống đang nhận nhiều yêu cầu. Vui lòng đợi vài giây rồi thử lại.");
+        const detail = await readErrorDetail(
+          response,
+          "Hệ thống đang nhận nhiều yêu cầu. Vui lòng đợi vài giây rồi thử lại."
+        );
+        throw new ApiRequestError(detail, response.status);
       }
       if (response.status >= 500) {
-        throw new Error(
-          `Máy chủ đang tạm bận (HTTP ${response.status}). Vui lòng bấm Thử lại sau giây lát.`
+        throw new ApiRequestError(
+          `Máy chủ đang tạm bận (HTTP ${response.status}). Vui lòng bấm Thử lại sau giây lát.`,
+          response.status
         );
       }
       const errDetail = await readErrorDetail(
         response,
         `Không gửi được yêu cầu (HTTP ${response.status}). Vui lòng thử lại.`
       );
-      throw new Error(errDetail);
+      throw new ApiRequestError(errDetail, response.status);
     }
     if (!response.body) {
       throw new Error("Trình duyệt không nhận được luồng phản hồi SSE từ máy chủ.");
@@ -438,6 +465,9 @@ export async function streamChat({
       throw new Error("Kết nối tới máy chủ bị gián đoạn trước khi hoàn tất phản hồi. Vui lòng thử lại.");
     }
   } catch (err) {
+    if (err instanceof ApiRequestError) {
+      throw err;
+    }
     if (didEventTimeout() || didSocketIdleTimeout()) {
       throw new Error("Máy chủ phản hồi quá lâu (hết thời gian chờ). Vui lòng bấm Thử lại.");
     }

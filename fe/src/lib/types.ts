@@ -1,3 +1,7 @@
+export interface ApiErrorResponse {
+  detail?: unknown;
+}
+
 export interface RelatedProduct {
   sku: string;
   name: string;

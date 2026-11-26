@@ -50,6 +50,27 @@ Mở trình duyệt tại **http://localhost:3000** để bắt đầu chat th�
 
 ---
 
+## Mở demo cho ban giám khảo
+
+Rate limit áp dụng mặc định cho chat và tải ảnh. Để mở demo bằng mã truy cập, đặt `DEMO_ACCESS_CODE` trong môi trường **Backend** và đặt `NEXT_PUBLIC_DEMO_ACCESS_REQUIRED=true` trước khi build **Frontend**. Chọn mã ngẫu nhiên gồm các ký tự ASCII in được, không có khoảng trắng, tối đa 128 ký tự. Chia sẻ mã riêng cùng đường dẫn HTTPS. Để trống `DEMO_ACCESS_CODE` và dùng cờ Frontend `false` nếu muốn mở demo tự do.
+
+Ban giám khảo mở đường dẫn demo, nhập mã nếu giao diện yêu cầu, rồi bấm **Tiếp tục**. Mã được giữ trong phiên của tab khi tải lại trang và được xóa khi máy chủ từ chối mã. Nếu đang tải ảnh khi mã bị từ chối, nhập lại mã rồi đính kèm lại ảnh. Khi nhận thông báo gửi quá nhanh, chờ số giây hiển thị rồi thử lại.
+
+| Cấu hình Backend | Mặc định | Phạm vi |
+| --- | ---: | --- |
+| `CHAT_RATE_PER_IP` | 30 | Lượt chat trên mỗi IP |
+| `CHAT_RATE_PER_SESSION` | 12 | Lượt chat trên mỗi phiên |
+| `UPLOAD_RATE_PER_IP` | 20 | Lượt tải ảnh trên mỗi IP |
+| `UPLOAD_RATE_PER_SESSION` | 6 | Lượt tải ảnh trên mỗi phiên khi client gửi mã phiên |
+
+Mỗi giới hạn là số token ban đầu và số token được nạp lại mỗi phút. Khi bật mã demo, mỗi IP có thêm 10 lượt nhập thiếu hoặc sai mã mỗi phút, dùng chung cho chat và tải ảnh. Các lượt này dùng bộ đếm riêng. Bộ đếm nằm trong RAM của từng worker. Dùng một worker nếu muốn một bộ đếm chung cho bản demo.
+
+Khi đặt Backend sau reverse proxy, đặt `FORWARDED_ALLOW_IPS` thành danh sách IP hoặc CIDR của các proxy tin cậy cung cấp IP khách qua `X-Forwarded-For`. Ví dụ, dùng `FORWARDED_ALLOW_IPS=127.0.0.1` nếu ngrok agent kết nối trực tiếp với Uvicorn qua loopback trên cùng máy. Với Docker hoặc cloud, dùng địa chỉ proxy mà Uvicorn thực sự thấy trên kết nối và chỉ tin dải mạng dành cho proxy. Để trống nếu không xác định được proxy đáng tin cậy. Khi đó rate limit dùng IP kết nối trực tiếp. [Cấu hình proxy Uvicorn](https://github.com/Kludex/uvicorn/blob/main/docs/settings.md#http)
+
+Tin nhắn tối đa 4.000 ký tự, body chat tối đa 64 KiB và ảnh PNG/JPEG/WebP tối đa 5 MiB. [Đặc tả API](./docs/API_CONTRACT.md)
+
+---
+
 ## Chạy kiểm thử & Lint cục bộ
 
 ### Backend (`be/`)

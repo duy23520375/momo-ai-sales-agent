@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 
 import { Composer, type PendingImageAttachment } from "@/components/chat/Composer";
 import { MessageList } from "@/components/chat/MessageList";
 import { Button } from "@/components/ui/button";
 import {
+  ApiRequestError,
   fetchChatSession,
   fetchOrderPaymentStatus,
   formatFriendlyNetworkError,
@@ -18,7 +19,22 @@ import {
 import type { ChatArtifact, ChatMessageItem, SseEvent, ToolChipState } from "@/lib/types";
 
 const SESSION_KEY = "techdesk_session_id";
+const DEMO_CODE_KEY = "techdesk_demo_access_code";
 const DEFAULT_IMAGE_PROMPT = "Nhờ shop xem giúp mình ảnh đính kèm này ạ.";
+const DEMO_ACCESS_REQUIRED = process.env.NEXT_PUBLIC_DEMO_ACCESS_REQUIRED === "true";
+
+function readStoredDemoCode() {
+  try {
+    return window.sessionStorage.getItem(DEMO_CODE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function subscribeToStoredDemoCode(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
 
 function settleRunningTools(
   tools: ToolChipState[] | undefined,
@@ -40,6 +56,12 @@ export default function HomePage() {
   const [input, setInput] = useState<string>("");
   const [attachment, setAttachment] = useState<PendingImageAttachment | null>(null);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
+  const [enteredDemoCode, setEnteredDemoCode] = useState<string | null>(null);
+  const storedDemoCode = useSyncExternalStore(subscribeToStoredDemoCode, readStoredDemoCode, () => "");
+  const demoAccessCode = enteredDemoCode ?? storedDemoCode;
+  const [demoAccessError, setDemoAccessError] = useState<string | null>(null);
+  const needsDemoCode = (DEMO_ACCESS_REQUIRED || demoAccessError !== null) && !demoAccessCode;
+  const demoCodeInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const blobUrlRef = useRef<string | null>(null);
 
@@ -151,8 +173,30 @@ export default function HomePage() {
     setIsStreaming(false);
   }
 
+  function updateDemoCode(code: string) {
+    setEnteredDemoCode(code);
+    try {
+      if (code) {
+        window.sessionStorage.setItem(DEMO_CODE_KEY, code);
+      } else {
+        window.sessionStorage.removeItem(DEMO_CODE_KEY);
+      }
+    } catch {
+      // The current page can still use the code when browser storage is blocked.
+    }
+  }
+
+  function handleDemoAccessError(error: unknown) {
+    if (!(error instanceof ApiRequestError) || error.status !== 401) {
+      return false;
+    }
+    updateDemoCode("");
+    setDemoAccessError(error.message);
+    return true;
+  }
+
   async function handleAttachFile(file: File) {
-    if (isStreaming) {
+    if (isStreaming || needsDemoCode) {
       return;
     }
     const previewUrl = URL.createObjectURL(file);
@@ -168,7 +212,10 @@ export default function HomePage() {
     });
 
     try {
-      const uploaded = await uploadChatImage(file);
+      const uploaded = await uploadChatImage(file, undefined, {
+        sessionId: ensureSessionId(),
+        demoAccessCode,
+      });
       if (blobUrlRef.current !== previewUrl) {
         return;
       }
@@ -182,6 +229,10 @@ export default function HomePage() {
       });
     } catch (err) {
       if (blobUrlRef.current !== previewUrl) {
+        return;
+      }
+      if (handleDemoAccessError(err)) {
+        handleRemoveAttachment();
         return;
       }
       const message = err instanceof Error ? err.message : "Không tải ảnh lên được.";
@@ -202,7 +253,7 @@ export default function HomePage() {
   }
 
   function handleSelectSample(sampleRef: string, label: string, prompt: string) {
-    if (isStreaming) {
+    if (isStreaming || needsDemoCode) {
       return;
     }
     revokeTrackedBlobUrl();
@@ -271,6 +322,7 @@ export default function HomePage() {
         sessionId: activeSessionId,
         message: text,
         imageRef,
+        demoAccessCode,
         signal: controller.signal,
         onEvent: (evt: SseEvent) => {
           if (evt.event === "tool_start") {
@@ -323,6 +375,7 @@ export default function HomePage() {
       if (abortRef.current !== controller) {
         return;
       }
+      handleDemoAccessError(err);
       if ((err as Error).name === "AbortError") {
         updateAssistant((m) =>
           m.text
@@ -350,14 +403,14 @@ export default function HomePage() {
 
   function handleSendPrompt(rawText: string) {
     const text = rawText.trim();
-    if (!text || isStreaming) {
+    if (!text || isStreaming || needsDemoCode) {
       return;
     }
     void runTurn({ text });
   }
 
   function handleSubmitComposer() {
-    if (isStreaming || attachment?.uploading || attachment?.error) {
+    if (isStreaming || needsDemoCode || attachment?.uploading || attachment?.error) {
       return;
     }
     const trimmed = input.trim();
@@ -374,7 +427,7 @@ export default function HomePage() {
   }
 
   function handleRetryLast() {
-    if (isStreaming || messages.length < 2) {
+    if (isStreaming || needsDemoCode || messages.length < 2) {
       return;
     }
     const lastMsg = messages[messages.length - 1];
@@ -590,14 +643,47 @@ export default function HomePage() {
         onSimulatePayment={handleSimulateOrderPayment}
       />
 
+      {needsDemoCode && (
+        <form
+          className="mx-auto w-full max-w-3xl px-3 py-2 sm:px-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const code = demoCodeInputRef.current?.value.trim();
+            if (code) {
+              updateDemoCode(code);
+              setDemoAccessError(null);
+            }
+          }}
+        >
+          <label htmlFor="demo-code" className="mb-1 block text-sm font-medium text-[#344054]">
+            Mã truy cập demo
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="demo-code"
+              ref={demoCodeInputRef}
+              type="password"
+              autoComplete="off"
+              required
+              pattern="[!-~]{1,128}"
+              maxLength={128}
+              placeholder="Mã được gửi cùng đường dẫn demo"
+              className="min-w-0 flex-1 rounded-xl border border-[#D0D5DD] bg-white px-3 text-sm"
+            />
+            <Button type="submit" className="rounded-xl">Tiếp tục</Button>
+          </div>
+          {demoAccessError && <p role="alert" className="mt-1 text-sm text-red-700">{demoAccessError}</p>}
+        </form>
+      )}
+
       <Composer
         value={input}
         onChange={setInput}
         onSubmit={handleSubmitComposer}
-        onStop={handleStopStream}
+        onStop={isStreaming ? handleStopStream : undefined}
         onQuickSend={handleSendPrompt}
         showQuickChips={messages.length > 0}
-        disabled={isStreaming}
+        disabled={isStreaming || needsDemoCode}
         attachment={attachment}
         onAttachFile={handleAttachFile}
         onRemoveAttachment={handleRemoveAttachment}
