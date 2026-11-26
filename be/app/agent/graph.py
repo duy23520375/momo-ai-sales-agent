@@ -8,6 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
@@ -24,6 +25,7 @@ from app.guardrails.checks import (
     extract_vn_phones,
     run_guardrails,
 )
+from app.services.account_store import load_customer_context
 from app.services.customer_core import normalize_vn_phone
 from app.services.order_core import (
     CONFIRMATION_REQUIRED_RESULT,
@@ -538,6 +540,73 @@ def _format_live_order_context(live_orders: dict[str, dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _format_customer_context(profile: dict[str, Any] | None) -> str:
+    """Khối ngữ cảnh hồ sơ khách đã đăng nhập (xác thực bằng mật khẩu) cho system prompt."""
+    if not profile:
+        return ""
+
+    def _field(label: str, key: str) -> str:
+        value = str(profile.get(key) or "").strip()
+        return f"- {label}: {value if value else '(chưa có)'}"
+
+    customer_type = "doanh nghiệp (B2B)" if profile.get("customer_type") == "b2b" else "cá nhân"
+    given_name = str(profile.get("name") or "").strip().split(" ")[-1] or "Khách"
+    lines = [
+        "\n\n[KHÁCH HÀNG ĐÃ ĐĂNG NHẬP — hồ sơ tài khoản của chính người đang chat]:",
+        "XƯNG HÔ (BẮT BUỘC, ưu tiên cao nhất): hồ sơ KHÔNG có giới tính. Luôn gọi khách là "
+        f"\"anh/chị\" kèm tên, ví dụ \"Dạ chào anh/chị {given_name}\", \"anh/chị xác nhận "
+        "giúp em\". TUYỆT ĐỐI KHÔNG gọi riêng \"anh\" hay \"chị\" khi khách chưa tự xưng.",
+        _field("Họ tên", "name"),
+        _field("SĐT", "phone"),
+        _field("Email", "email"),
+        _field("Địa chỉ giao hàng mặc định", "address"),
+        f"- Loại khách: {customer_type}",
+        _field("Công ty", "company"),
+        _field("Mã số thuế", "tax_id"),
+        _field("Thiết bị đang dùng", "device"),
+    ]
+    orders = [o for o in profile.get("recent_orders") or [] if isinstance(o, dict)]
+    if orders:
+        lines.append("- Đơn gần đây:")
+        for order in orders:
+            total_fmt = f"{int(order.get('total') or 0):,}₫".replace(",", ".")
+            lines.append(
+                f"  · {order.get('order_code')}: {total_fmt}, "
+                f"đơn={order.get('order_status')}, thanh toán={order.get('payment_status')}"
+            )
+    lines.append(
+        "CÁCH DÙNG HỒ SƠ (BẮT BUỘC): Chào khách bằng tên theo quy tắc XƯNG HÔ ở trên. "
+        "KHÔNG hỏi lại họ tên, SĐT, email hay "
+        "địa chỉ đã có ở trên; dùng thiết bị trong hồ sơ để tư vấn tương thích. Khi chốt đơn, "
+        "vẫn PHẢI ghi đủ họ tên, SĐT, địa chỉ giao hàng lấy từ hồ sơ vào bản tóm tắt và hỏi khách "
+        "xác nhận đúng thông tin nhận hàng (hoặc muốn đổi địa chỉ khác) trước khi tạo đơn; mục nào "
+        "ghi (chưa có) thì mới hỏi khách. Khách hỏi về đơn của mình: dùng SĐT hồ sơ để gọi "
+        "`verify_and_lookup_order`, không đòi khách nhập lại SĐT. Chỉ gọi `save_customer_profile` "
+        "(với SĐT hồ sơ) khi khách cung cấp thông tin MỚI chưa có ở trên."
+    )
+    return "\n".join(lines)
+
+
+def _profile_grounding(
+    profile: dict[str, Any] | None,
+) -> tuple[set[str], set[str], set[int]]:
+    """SĐT, mã đơn và số tiền lấy từ hồ sơ của chính khách được coi là có căn cứ."""
+    if not profile:
+        return set(), set(), set()
+    phones = {p for p in [normalize_vn_phone(str(profile.get("phone") or ""))] if p}
+    codes: set[str] = set()
+    amounts: set[int] = set()
+    for order in profile.get("recent_orders") or []:
+        if not isinstance(order, dict):
+            continue
+        if order.get("order_code"):
+            codes.add(str(order["order_code"]))
+        total = order.get("total")
+        if isinstance(total, int) and not isinstance(total, bool):
+            amounts.add(total)
+    return phones, codes, amounts
+
+
 async def _fetch_live_order_statuses(order_codes: set[str]) -> dict[str, dict[str, Any]]:
     if not order_codes:
         return {}
@@ -578,6 +647,7 @@ def build_graph(
     vision_llm: Any | None = None,
     graceful_live_error: bool = False,
     order_status_fetcher: Callable[[set[str]], Awaitable[dict[str, dict[str, Any]]]] | None = None,
+    customer_fetcher: Callable[[int], Awaitable[dict[str, Any] | None]] | None = None,
 ) -> Any:
     active_tools = tools_by_name if tools_by_name is not None else TOOLS_BY_NAME
     active_llm = llm if llm is not None else get_llm(list(active_tools.values()))
@@ -605,14 +675,35 @@ def build_graph(
             cached_live_orders[cache_key] = await order_status_fetcher(codes)
         return cached_live_orders[cache_key]
 
-    async def agent_node(state: AgentState) -> dict[str, Any]:
+    cached_profiles: dict[tuple[str, int], dict[str, Any] | None] = {}
+
+    async def _get_customer_profile(
+        state: AgentState, config: RunnableConfig | None
+    ) -> dict[str, Any] | None:
+        # customer_id chỉ do API đặt sau khi xác thực token, không lấy từ nội dung chat.
+        raw_id = ((config or {}).get("configurable") or {}).get("customer_id")
+        if customer_fetcher is None or not isinstance(raw_id, int) or isinstance(raw_id, bool):
+            return None
+        cache_key = (state["turn_id"], raw_id)
+        if cache_key not in cached_profiles:
+            if len(cached_profiles) >= _LIVE_ORDER_CACHE_MAX:
+                cached_profiles.pop(next(iter(cached_profiles)))
+            cached_profiles[cache_key] = await customer_fetcher(raw_id)
+        return cached_profiles[cache_key]
+
+    async def agent_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         turn_id = state["turn_id"]
         turn_tool_count = sum(
             1 for rec in state.get("tool_records", []) if rec.get("turn_id") == turn_id
         )
         prepared_history, use_vision = _prepare_prompt_messages(state["messages"])
         live_orders = await _get_session_live_orders(state)
-        sys_prompt = build_system_prompt() + _format_live_order_context(live_orders)
+        profile = await _get_customer_profile(state, config)
+        sys_prompt = (
+            build_system_prompt()
+            + _format_customer_context(profile)
+            + _format_live_order_context(live_orders)
+        )
         prompt_messages = [SystemMessage(content=sys_prompt), *prepared_history]
         if turn_tool_count >= MAX_TOOL_CALLS_PER_TURN:
             prompt_messages.append(
@@ -711,7 +802,7 @@ def build_graph(
 
         return {"messages": tool_messages, "tool_records": new_records}
 
-    async def guardrail_node(state: AgentState) -> dict[str, Any]:
+    async def guardrail_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         turn_id = state["turn_id"]
         retries = int(state.get("guard_retries", 0))
         all_records = state.get("tool_records", [])
@@ -753,6 +844,12 @@ def build_graph(
                     user_codes.update(CODE_RE.findall(msg_text))
                     user_phones.update(extract_vn_phones(msg_text))
                     user_amounts.update(extract_user_amounts_vnd(msg_text))
+        profile_phones, profile_codes, profile_amounts = _profile_grounding(
+            await _get_customer_profile(state, config)
+        )
+        user_phones |= profile_phones
+        user_codes |= profile_codes
+        user_amounts |= profile_amounts
         live_orders = await _get_session_live_orders(state)
         verified_paid_orders = {
             code for code, info in live_orders.items() if info.get("payment_status") == "paid"
@@ -846,4 +943,5 @@ def get_graph() -> Any:
         vision_llm=get_vision_llm(ALL_TOOLS),
         graceful_live_error=True,
         order_status_fetcher=_fetch_live_order_statuses,
+        customer_fetcher=load_customer_context,
     )

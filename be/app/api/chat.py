@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from uuid import uuid4
 from weakref import WeakValueDictionary
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from langchain_core.messages import HumanMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
@@ -16,6 +16,7 @@ from app.agent.graph import get_graph
 from app.agent.llm import _extract_text
 from app.db import get_session
 from app.schemas import ChatRequest, ChatSessionHistoryResponse
+from app.services.auth_core import customer_id_from_header
 from app.services.demo_protection import limit_chat_session
 from app.services.session_store import load_session_history, save_chat_turn
 from app.services.upload_store import resolve_image_ref
@@ -246,8 +247,13 @@ def _dedup_turn_artifacts(artifacts: list[dict[str, Any]]) -> list[dict[str, Any
 
 
 @router.post("/stream", dependencies=[Depends(limit_chat_session)])
-async def stream_chat(req: ChatRequest) -> EventSourceResponse:
+async def stream_chat(
+    req: ChatRequest,
+    authorization: Annotated[str | None, Header()] = None,
+) -> EventSourceResponse:
     turn_id = uuid4().hex
+    # Khách đã đăng nhập: Agent nhận hồ sơ qua config; token sai/hết hạn → chat như khách vãng lai.
+    logged_in_customer_id = customer_id_from_header(authorization)
     clean_image_ref = (req.image_ref or "").strip() or None
     if clean_image_ref is not None and resolve_image_ref(clean_image_ref) is None:
         raise HTTPException(
@@ -277,13 +283,19 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                 "turn_id": turn_id,
                 "guard_retries": 0,
             }
-            config = {"configurable": {"thread_id": req.session_id}, "recursion_limit": 25}
+            config = {
+                "configurable": {
+                    "thread_id": req.session_id,
+                    "customer_id": logged_in_customer_id,
+                },
+                "recursion_limit": 25,
+            }
 
             turn_started = time.perf_counter()
             pending_tools: list[dict[str, Any]] = []
             completed_tools: list[dict[str, Any]] = []
             guardrail_payload: dict[str, Any] | None = None
-            customer_id: int | None = None
+            customer_id: int | None = logged_in_customer_id
             turn_artifacts: list[dict[str, Any]] = []
             final_text = ""
 
@@ -349,7 +361,12 @@ async def stream_chat(req: ChatRequest) -> EventSourceResponse:
                                     "duration_ms": duration_ms,
                                 }
                             )
-                            if ok and isinstance(output.get("customer"), dict):
+                            # Phiên của khách đã đăng nhập luôn gắn với tài khoản đó.
+                            if (
+                                ok
+                                and logged_in_customer_id is None
+                                and isinstance(output.get("customer"), dict)
+                            ):
                                 raw_cid = output["customer"].get("id")
                                 if isinstance(raw_cid, int) and not isinstance(raw_cid, bool):
                                     customer_id = raw_cid

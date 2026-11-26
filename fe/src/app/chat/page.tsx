@@ -9,10 +9,11 @@ import { MessageList } from "@/components/chat/MessageList";
 import { useChatSession } from "@/components/chat/use-chat-session";
 import { StoreMotion } from "@/components/store/Reveal";
 import { ShortlistDrawer } from "@/components/store/ShortlistDrawer";
-import { Logo, ShortlistCountBadge } from "@/components/store/SiteHeader";
+import { AccountAvatar, Logo, ShortlistCountBadge } from "@/components/store/SiteHeader";
 import { shortlist, useShortlist } from "@/components/store/shortlist";
 import { ThemeToggle } from "@/components/store/ThemeToggle";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth";
 
 /** Đọc câu hỏi gửi sẵn từ cửa hàng (/chat?q=...) rồi xoá khỏi URL để tải lại không gửi lại. */
 function takeUrlPrompt(): string {
@@ -27,6 +28,7 @@ function takeUrlPrompt(): string {
 
 export default function ChatPage() {
   const chat = useChatSession({ getInitialPrompt: takeUrlPrompt });
+  const session = useAuth();
   const { items: shortlistItems } = useShortlist();
   const shortlistCount = shortlistItems.reduce((n, it) => n + it.qty, 0);
 
@@ -60,7 +62,9 @@ export default function ChatPage() {
                 </span>
               </div>
               <p className="truncate text-xs text-[var(--ink-dim)]">
-                Hỏi về sản phẩm, giá, trả góp và bảo hành
+                {session.status === "authed"
+                  ? `Đang hỗ trợ ${session.customer.name} · đã nhớ thông tin giao hàng`
+                  : "Hỏi về sản phẩm, giá, trả góp và bảo hành"}
               </p>
             </div>
           </div>
@@ -74,6 +78,24 @@ export default function ChatPage() {
               <LayoutGrid className="size-3.5 text-[var(--ink-dim)]" aria-hidden="true" />
               <span>Sản phẩm</span>
             </Link>
+
+            {session.status === "authed" ? (
+              <Link
+                href="/tai-khoan"
+                aria-label={`Tài khoản của ${session.customer.name}`}
+                title={session.customer.name}
+                className="press hidden size-9 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5 hover:border-[var(--plum-border)] focus-visible:outline-2 focus-visible:outline-[var(--plum)] sm:flex"
+              >
+                <AccountAvatar name={session.customer.name} className="size-full text-[11px]" />
+              </Link>
+            ) : session.status === "guest" ? (
+              <Link
+                href="/dang-nhap?next=%2Fchat"
+                className="press hidden h-9 items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--plum)] sm:inline-flex"
+              >
+                Đăng nhập
+              </Link>
+            ) : null}
 
             <button
               type="button"

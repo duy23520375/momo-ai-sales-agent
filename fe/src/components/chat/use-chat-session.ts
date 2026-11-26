@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { PendingImageAttachment } from "@/components/chat/Composer";
+import { CHAT_SESSION_KEY, onIdentityChange } from "@/lib/auth";
 import {
   ApiRequestError,
   fetchChatSession,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/sse";
 import type { ChatArtifact, ChatMessageItem, SseEvent, ToolChipState } from "@/lib/types";
 
-const SESSION_KEY = "techdesk_session_id";
+const SESSION_KEY = CHAT_SESSION_KEY;
 const DEMO_CODE_KEY = "techdesk_demo_access_code";
 const DEFAULT_IMAGE_PROMPT = "Nhờ shop xem giúp mình ảnh đính kèm này ạ.";
 const DEMO_ACCESS_REQUIRED = process.env.NEXT_PUBLIC_DEMO_ACCESS_REQUIRED === "true";
@@ -159,6 +160,22 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
       controller.abort();
     };
   }, []);
+
+  // Đăng xuất hoặc đổi sang tài khoản khác: mở phiên chat mới để người sau không thấy hội thoại
+  // (và hồ sơ) của người trước. Khách vãng lai vừa đăng nhập thì giữ nguyên cuộc trò chuyện.
+  const resetSessionRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    resetSessionRef.current = handleResetSession;
+  });
+  useEffect(
+    () =>
+      onIdentityChange((previousId, nextId) => {
+        if (previousId !== null && previousId !== nextId) {
+          resetSessionRef.current();
+        }
+      }),
+    []
+  );
 
   function ensureSessionId(): string {
     if (!sessionIdRef.current) {

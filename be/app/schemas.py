@@ -192,3 +192,69 @@ class OrderPaymentStatusResponse(BaseModel):
     payment_method: str
     total: int
     allow_simulation: bool = False
+
+
+class RegisterRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    phone: str = Field(..., min_length=9, max_length=20)
+    password: str = Field(..., min_length=1, max_length=256)
+    email: str | None = Field(default=None, max_length=255)
+    address: str | None = Field(default=None, max_length=500)
+
+
+class LoginRequest(BaseModel):
+    phone: str = Field(..., min_length=1, max_length=20)
+    password: str = Field(..., min_length=1, max_length=256)
+
+
+class ProfileUpdateRequest(BaseModel):
+    """Chỉ cập nhật trường được gửi lên; chuỗi rỗng = xóa trường tùy chọn."""
+
+    name: str | None = Field(default=None, max_length=120)
+    email: str | None = Field(default=None, max_length=255)
+    address: str | None = Field(default=None, max_length=500)
+    customer_type: str | None = Field(default=None, max_length=32)
+    company: str | None = Field(default=None, max_length=255)
+    tax_id: str | None = Field(default=None, max_length=32)
+    device: str | None = Field(default=None, max_length=255)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=256)
+    new_password: str = Field(..., min_length=1, max_length=256)
+
+
+class CustomerOut(BaseModel):
+    id: int
+    name: str
+    phone: str
+    email: str | None = None
+    customer_type: str
+    address: str | None = None
+    company: str | None = None
+    tax_id: str | None = None
+    device: str | None = None
+    created_at: str | None = None
+
+
+class AuthResponse(BaseModel):
+    token: str
+    customer: CustomerOut
+
+
+class CustomerOrderOut(BaseModel):
+    order_code: str
+    items: list[dict[str, Any]]
+    subtotal: int
+    discount: int
+    total: int
+    payment_method: str
+    installment_months: int | None = None
+    payment_status: str
+    order_status: str
+    shipping_address: str
+    created_at: str | None = None
+
+
+class CustomerOrdersResponse(BaseModel):
+    items: list[CustomerOrderOut]

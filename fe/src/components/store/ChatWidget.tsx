@@ -14,6 +14,7 @@ import {
 
 import { Composer } from "@/components/chat/Composer";
 import { DemoCodeForm } from "@/components/chat/DemoCodeForm";
+import { useAuth } from "@/lib/auth";
 import { MessageList } from "@/components/chat/MessageList";
 import { useChatSession } from "@/components/chat/use-chat-session";
 
@@ -43,6 +44,7 @@ function ChatPanel({ open }: { open: boolean }) {
   const { nonce } = useChatWidget();
   const panelRef = useRef<HTMLDivElement>(null);
   const chat = useChatSession({ getInitialPrompt: () => chatWidget.takePending() ?? "" });
+  const session = useAuth();
   const { isStreaming, sendPrompt, setInput } = chat;
 
   // Câu hỏi mới từ nút "Hỏi AI" khi khung đã mở sẵn: gửi luôn, hoặc điền sẵn nếu đang trả lời.
@@ -105,7 +107,11 @@ function ChatPanel({ open }: { open: boolean }) {
           <div className="min-w-0">
             <p className="font-display truncate text-[15px] font-bold tracking-tight">Trợ lý TechDesk</p>
             <p className="truncate text-xs text-[var(--ink-dim)]">
-              {isStreaming ? "Đang soạn câu trả lời…" : "Thường trả lời trong vài giây"}
+              {isStreaming
+                ? "Đang soạn câu trả lời…"
+                : session.status === "authed"
+                  ? `Đang hỗ trợ ${session.customer.name}`
+                  : "Thường trả lời trong vài giây"}
             </p>
           </div>
         </div>
@@ -228,7 +234,10 @@ function ChatWidgetInner() {
     }
   }, [listOpen]);
 
-  const showLauncher = !open && !listOpen && (pathname !== "/" || pastHero);
+  // Trang đăng nhập/đăng ký: ẩn nút nổi để không đè lên nút gửi form trên mobile.
+  const onAuthPage = pathname === "/dang-nhap" || pathname === "/dang-ky";
+  const showLauncher =
+    !open && !listOpen && !onAuthPage && (pathname !== "/" || pastHero);
 
   return (
     <>

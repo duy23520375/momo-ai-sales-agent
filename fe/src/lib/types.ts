@@ -287,3 +287,49 @@ export interface ProductsListResponse {
   items: CatalogProduct[];
   total: number;
 }
+
+/** Hồ sơ tài khoản khách hàng (`/api/auth/*`, xem docs/API_CONTRACT.md §7). */
+export interface Customer {
+  id: number;
+  name: string;
+  phone: string;
+  email: string | null;
+  customer_type: "retail" | "b2b" | string;
+  address: string | null;
+  company: string | null;
+  tax_id: string | null;
+  device: string | null;
+  created_at: string | null;
+}
+
+export interface AuthResponse {
+  token: string;
+  customer: Customer;
+}
+
+export interface RegisterPayload {
+  name: string;
+  phone: string;
+  password: string;
+  email?: string;
+  address?: string;
+}
+
+/** Chỉ gửi trường cần đổi; chuỗi rỗng = xóa trường tùy chọn. */
+export type ProfileUpdatePayload = Partial<
+  Pick<Customer, "name" | "email" | "address" | "customer_type" | "company" | "tax_id" | "device">
+>;
+
+export interface CustomerOrder {
+  order_code: string;
+  items: Array<{ sku: string; name?: string; qty: number; unit_price?: number; line_total?: number }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment_method: string;
+  installment_months: number | null;
+  payment_status: string;
+  order_status: string;
+  shipping_address: string;
+  created_at: string | null;
+}

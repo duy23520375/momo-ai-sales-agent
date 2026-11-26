@@ -111,6 +111,8 @@ Giới hạn `message` là **4.000 ký tự**, `session_id` và `image_ref` tố
 | `422` | Input không thỏa schema, ví dụ tin nhắn quá dài |
 | `429` | Hết lượt chat/tải ảnh theo IP hoặc phiên, hoặc hết lượt nhập mã sai theo IP. `Retry-After` cho biết số giây nên chờ. |
 
+**Khách đã đăng nhập (tùy chọn):** gửi thêm header `Authorization: Bearer <token>` (token từ §7). Backend đưa hồ sơ khách (họ tên, SĐT, email, địa chỉ mặc định, loại khách, công ty/MST, thiết bị, 3 đơn gần nhất) vào ngữ cảnh Agent qua `configurable.customer_id`: trợ lý chào bằng tên và không hỏi lại thông tin đã có, nhưng **vẫn phải ghi đủ họ tên, SĐT, địa chỉ trong bản tóm tắt đơn và chờ khách xác nhận** trước khi gọi `create_order_with_qr`. Phiên chat được gắn vào tài khoản (`chat_sessions.customer_id`). Token sai/hết hạn không làm lỗi request — lượt chat chạy như khách vãng lai.
+
 Chat dùng `session_id` để áp giới hạn theo phiên. Upload dùng `X-Chat-Session-Id` nếu có. Cả hai có bộ đếm riêng theo IP và phiên. Khi bật mã demo, yêu cầu thiếu hoặc sai mã chỉ tính vào giới hạn 10 lượt/phút theo IP, dùng chung giữa chat và tải ảnh. Yêu cầu có mã đúng vẫn được xét theo quota chat/tải ảnh dù đã hết lượt nhập mã sai. CORS preflight và các lượt `GET` ngoài hai route POST không tiêu tốn token.
 
 ### Thứ tự các SSE Events
@@ -436,3 +438,35 @@ Endpoint không chứa PII và gắn chặt với `session_id` sở hữu artifa
 ### `POST /api/orders/{order_code}/simulate-payment`
 
 Giả lập ngân hàng báo có cho môi trường dev/demo (mặc định tắt `allow_payment_simulation = False` trên production, chỉ mở khi `ALLOW_PAYMENT_SIMULATION=true`; yêu cầu `session_id` sở hữu đơn hàng và luôn gán tiền tố `SIM-` cho `tx_ref`). Chạy qua cùng pipeline `reconcile_incoming_transfer` như Webhook thật.
+
+## 7. Tài khoản khách hàng (`/api/auth`)
+
+Đăng nhập bằng **SĐT di động Việt Nam + mật khẩu** (băm `scrypt`, tối thiểu 8 ký tự). Thành công trả token Bearer ký HMAC-SHA256 bằng `AUTH_SECRET`, hạn **30 ngày**; Frontend lưu token ở `localStorage` và gửi qua header `Authorization: Bearer <token>`. Không cấu hình `AUTH_SECRET` thì Backend dùng khóa tạm theo tiến trình (mọi token mất hiệu lực khi khởi động lại) — bắt buộc đặt khi deploy. `register`, `login` và `me/password` bị giới hạn `AUTH_RATE_PER_IP` lượt/phút theo IP (mặc định 10, quá giới hạn trả `429` kèm `Retry-After`). Lỗi trả `{"detail": "<tiếng Việt>"}`.
+
+Đối tượng `customer` (dùng chung cho mọi endpoint bên dưới):
+```json
+{
+  "id": 13,
+  "name": "Trần Thử Nghiệm",
+  "phone": "0938765432",
+  "email": "thu.nghiem@example.com",
+  "customer_type": "retail",
+  "address": "45 Nguyễn Huệ, Quận 1, TP.HCM",
+  "company": null,
+  "tax_id": null,
+  "device": "MacBook Pro M3",
+  "created_at": "2026-11-26T17:22:20.102030+00:00"
+}
+```
+*(`address`, `company`, `tax_id`, `device` lưu trong cột JSONB `customers.profile`, cùng khóa với tool `save_customer_profile`.)*
+
+| Endpoint | Body | Kết quả |
+| --- | --- | --- |
+| `POST /api/auth/register` | `{"name", "phone", "password", "email"?, "address"?}` | `201 {"token", "customer"}`. `409` nếu SĐT đã có tài khoản. Hồ sơ do chat tạo trước đó (chưa có mật khẩu) được nhận lại, giữ nguyên lịch sử đơn. `422` nếu SĐT/email/mật khẩu sai định dạng. |
+| `POST /api/auth/login` | `{"phone", "password"}` | `200 {"token", "customer"}`. `401` "Số điện thoại hoặc mật khẩu chưa đúng." (không tiết lộ SĐT có tồn tại hay không). |
+| `GET /api/auth/me` | — | `200 customer`. `401` khi thiếu/sai/hết hạn token. |
+| `PATCH /api/auth/me` | Bất kỳ trường nào trong `name`, `email`, `address`, `customer_type` (`retail`/`b2b`), `company`, `tax_id`, `device` | `200 customer`. Chỉ đổi trường được gửi; chuỗi rỗng xóa trường tùy chọn. Không đổi được `phone`. |
+| `POST /api/auth/me/password` | `{"current_password", "new_password"}` | `204`. `400` nếu mật khẩu hiện tại sai. |
+| `GET /api/auth/me/orders` | — | `200 {"items": [order]}` — tối đa 20 đơn mới nhất gắn với khách: `order_code`, `items[]` (`sku`, `name`, `qty`, `unit_price`, `line_total`), `subtotal`, `discount`, `total`, `payment_method`, `installment_months`, `payment_status`, `order_status`, `shipping_address`, `created_at`. |
+
+Đăng xuất chỉ cần xóa token ở Frontend (token là stateless); Frontend đồng thời mở `session_id` chat mới để người dùng sau trên cùng thiết bị không thấy hội thoại cũ.

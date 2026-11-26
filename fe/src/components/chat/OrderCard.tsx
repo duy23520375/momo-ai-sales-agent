@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { OrderArtifact } from "@/lib/types";
 
-const ORDER_STATUS_META: Record<string, { label: string; className: string }> = {
+export const ORDER_STATUS_META: Record<string, { label: string; className: string }> = {
   created: {
     label: "Đã tạo đơn",
     className: "border-sky-200 bg-sky-50 text-sky-800",
@@ -36,7 +36,7 @@ const ORDER_STATUS_META: Record<string, { label: string; className: string }> = 
   },
 };
 
-const PAYMENT_STATUS_META: Record<string, { label: string; className: string }> = {
+export const PAYMENT_STATUS_META: Record<string, { label: string; className: string }> = {
   pending: {
     label: "Chờ thanh toán",
     className: "border-amber-200 bg-amber-50 text-amber-800",
@@ -63,7 +63,7 @@ const PAYMENT_STATUS_META: Record<string, { label: string; className: string }> 
   },
 };
 
-function formatPaymentMethod(method: string, installmentMonths?: number | null): string {
+export function formatPaymentMethod(method: string, installmentMonths?: number | null): string {
   if (method === "installment") {
     return installmentMonths ? `Trả góp 0% (${installmentMonths} tháng)` : "Trả góp 0%";
   }

@@ -10,6 +10,8 @@ import {
   Bot,
   Building2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Search,
   ShieldCheck,
   Sparkles,
@@ -69,40 +71,93 @@ function CategoryRail({
       count: counts[c.name] ?? 0,
     })),
   ];
+  const railRef = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+
+  // Cập nhật nút mũi tên theo vị trí cuộn (gọi trong callback sự kiện, không setState trong effect).
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) {
+      return;
+    }
+    const update = () => {
+      const start = rail.scrollLeft <= 4;
+      const end = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 4;
+      setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+    };
+    const ro = new ResizeObserver(update);
+    ro.observe(rail);
+    rail.addEventListener("scroll", update, { passive: true });
+    return () => {
+      ro.disconnect();
+      rail.removeEventListener("scroll", update);
+    };
+  }, []);
+
+  function scrollByPage(direction: 1 | -1) {
+    const rail = railRef.current;
+    if (rail) {
+      rail.scrollBy({ left: direction * rail.clientWidth * 0.8, behavior: "smooth" });
+    }
+  }
+
+  const arrowClass =
+    "press absolute top-1/2 z-10 hidden size-10 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] shadow-[0_8px_20px_-10px_rgb(0_0_0/0.5)] hover:border-[var(--plum)] hover:text-[var(--plum)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:flex";
+
   return (
-    <div
-      role="group"
-      aria-label="Chọn nhóm thiết bị"
-      className="-mx-4 mt-8 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pt-1 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-1 [&::-webkit-scrollbar]:hidden"
-    >
-      {tiles.map((t) => {
-        const on = t.name === active;
-        return (
-          <button
-            key={t.name || "all"}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onPick(t.name)}
-            className={cn(
-              "press theme-dark group/tile relative h-24 w-36 shrink-0 snap-start overflow-hidden rounded-2xl border text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:w-40",
-              on ? "border-[var(--plum)] ring-2 ring-[var(--plum)]/40" : "border-[var(--line)]"
-            )}
-          >
-            <Image
-              src={t.cover}
-              alt=""
-              fill
-              sizes="160px"
-              className="object-cover opacity-60 transition-[transform,opacity] duration-500 ease-[var(--ease-out)] group-hover/tile:scale-[1.06] group-hover/tile:opacity-80"
-            />
-            <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-            <span className="absolute inset-x-3 bottom-2.5">
-              <span className="block truncate text-sm font-semibold text-white">{t.label}</span>
-              <span className="block text-xs text-white/75 tabular-nums">{t.count} món</span>
-            </span>
+    <div className="relative mt-8">
+      {!edges.start ? (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-16 bg-gradient-to-r from-[var(--paper)] to-transparent sm:block" />
+          <button type="button" aria-label="Xem nhóm trước" onClick={() => scrollByPage(-1)} className={cn(arrowClass, "-left-2")}>
+            <ChevronLeft className="size-5" aria-hidden="true" />
           </button>
-        );
-      })}
+        </>
+      ) : null}
+      {!edges.end ? (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-[5] hidden w-16 bg-gradient-to-l from-[var(--paper)] to-transparent sm:block" />
+          <button type="button" aria-label="Xem thêm nhóm" onClick={() => scrollByPage(1)} className={cn(arrowClass, "-right-2")}>
+            <ChevronRight className="size-5" aria-hidden="true" />
+          </button>
+        </>
+      ) : null}
+      <div
+        ref={railRef}
+        role="group"
+        aria-label="Chọn nhóm thiết bị"
+        className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto scroll-smooth px-4 pt-1 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-1 [&::-webkit-scrollbar]:hidden"
+      >
+        {tiles.map((t) => {
+          const on = t.name === active;
+          return (
+            <button
+              key={t.name || "all"}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onPick(t.name)}
+              className={cn(
+                "press theme-dark group/tile relative h-24 w-36 shrink-0 snap-start overflow-hidden rounded-2xl border text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:w-40",
+                on ? "border-[var(--plum)] ring-2 ring-[var(--plum)]/40" : "border-[var(--line)]"
+              )}
+            >
+              <Image
+                src={t.cover}
+                alt=""
+                fill
+                sizes="160px"
+                loading="eager"
+                className="object-cover opacity-60 transition-[transform,opacity] duration-500 ease-[var(--ease-out)] group-hover/tile:scale-[1.06] group-hover/tile:opacity-80"
+              />
+              <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+              <span className="absolute inset-x-3 bottom-2.5">
+                <span className="block truncate text-sm font-semibold text-white">{t.label}</span>
+                <span className="block text-xs text-white/75 tabular-nums">{t.count} món</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

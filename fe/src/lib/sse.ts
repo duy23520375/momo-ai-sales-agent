@@ -7,6 +7,7 @@ import type {
   SseEvent,
   UploadImageResponse,
 } from "./types";
+import { readAuthToken } from "./auth-token";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -22,7 +23,7 @@ function getApiBaseUrl(): string {
 // ngrok free tunnels answer browser requests with an HTML warning page unless this header is
 // present. Only send it to ngrok hosts: on localhost/production the extra custom header would
 // force a CORS preflight on every polling GET.
-function apiFetch(path: string, init: RequestInit): Promise<Response> {
+export function apiFetch(path: string, init: RequestInit): Promise<Response> {
   const base = getApiBaseUrl();
   if (!/^https:\/\/[^/]*\.ngrok(?:-free)?\.(?:app|dev|io)(?:[:/]|$)/.test(base)) {
     return fetch(`${base}${path}`, init);
@@ -52,7 +53,7 @@ export function resolveApiAssetUrl(urlOrPath: string): string {
   return "";
 }
 
-async function readErrorDetail(response: Response, fallback: string): Promise<string> {
+export async function readErrorDetail(response: Response, fallback: string): Promise<string> {
   try {
     const data = (await response.json()) as ApiErrorResponse;
     if (typeof data.detail === "string" && data.detail.trim()) {
@@ -371,6 +372,9 @@ export async function streamChat({
     : { session_id: sessionId, message };
   const headers = new Headers({ "Content-Type": "application/json" });
   if (demoAccessCode) headers.set("X-Demo-Access-Code", demoAccessCode);
+  // Khách đã đăng nhập: trợ lý AI nhận hồ sơ (tên, SĐT, địa chỉ) mà không cần hỏi lại.
+  const authToken = readAuthToken();
+  if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
 
   const idleWindowMs = Math.min(timeoutMs, DEFAULT_STREAM_IDLE_TIMEOUT_MS);
   const {

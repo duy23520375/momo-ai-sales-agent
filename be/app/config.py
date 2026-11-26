@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     upload_dir: str = ".uploads"
     demo_access_code: SecretStr = SecretStr("")
+    auth_secret: SecretStr = SecretStr("")
+    auth_rate_per_ip: int = Field(default=10, ge=1)
     chat_rate_per_ip: int = Field(default=30, ge=1)
     chat_rate_per_session: int = Field(default=12, ge=1)
     upload_rate_per_ip: int = Field(default=20, ge=1)

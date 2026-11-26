@@ -79,7 +79,7 @@ export function SiteFooter() {
         </div>
       </div>
 
-      <div className="border-t border-[var(--line)] py-5 text-center text-xs text-[var(--ink-faint)]">
+      <div className="border-t border-[var(--line)] px-5 py-5 text-center text-xs text-balance text-[var(--ink-faint)]">
         © 2026 <span translate="no">TechDesk</span> · Thiết kế cho MoMo Tech Contest 2026 (Dữ liệu cửa hàng giả lập phục vụ trình diễn)
       </div>
     </footer>

@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Drawer } from "@base-ui/react/drawer";
-import { ArrowUpRight, Bot, ListChecks, Menu, X } from "lucide-react";
+import { ArrowUpRight, Bot, ListChecks, LogIn, Menu, UserRound, X } from "lucide-react";
 import { motion, useAnimate, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "motion/react";
 
+import { initialsOf, useAuth } from "@/lib/auth";
 import { CATEGORIES } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 
@@ -123,6 +124,90 @@ export function ShortlistCountBadge({ count }: { count: number }) {
   );
 }
 
+/** Avatar chữ cái đầu dùng chung cho header, menu di động và trang chat. */
+export function AccountAvatar({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#ff2d95] to-[#7c5cff] font-display text-[13px] font-extrabold text-white",
+        className
+      )}
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+function AccountButton() {
+  const session = useAuth();
+  if (session.status === "loading") {
+    return <span aria-hidden="true" className="hidden size-10 rounded-full sm:block" />;
+  }
+  if (session.status === "authed") {
+    return (
+      <Link
+        href="/tai-khoan"
+        aria-label={`Tài khoản của ${session.customer.name}`}
+        title={session.customer.name}
+        className="press tap-target hidden size-10 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5 hover:border-[var(--plum-border)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:flex"
+      >
+        <AccountAvatar name={session.customer.name} className="size-full" />
+      </Link>
+    );
+  }
+  return (
+    <Link
+      href="/dang-nhap"
+      className="press hidden h-10 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-[13.5px] font-semibold text-[var(--ink)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:inline-flex"
+    >
+      <UserRound className="size-4" aria-hidden="true" />
+      Đăng nhập
+    </Link>
+  );
+}
+
+function MobileAccountCard({ onNavigate }: { onNavigate: () => void }) {
+  const session = useAuth();
+  if (session.status === "authed") {
+    return (
+      <Link
+        href="/tai-khoan"
+        onClick={onNavigate}
+        className="mt-5 flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3.5 transition-colors hover:border-[var(--plum-border)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+      >
+        <AccountAvatar name={session.customer.name} className="size-11" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold text-[var(--ink)]">
+            {session.customer.name}
+          </span>
+          <span className="block text-[13px] text-[var(--ink-dim)]">Tài khoản & đơn hàng</span>
+        </span>
+        <ArrowUpRight className="size-4 text-[var(--ink-faint)]" aria-hidden="true" />
+      </Link>
+    );
+  }
+  return (
+    <div className="mt-5 grid grid-cols-2 gap-2">
+      <Link
+        href="/dang-nhap"
+        onClick={onNavigate}
+        className="press flex h-11 items-center justify-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-sm font-semibold text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+      >
+        <LogIn className="size-4" aria-hidden="true" />
+        Đăng nhập
+      </Link>
+      <Link
+        href="/dang-ky"
+        onClick={onNavigate}
+        className="press flex h-11 items-center justify-center rounded-full bg-[var(--carbon)] text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)]"
+      >
+        Đăng ký
+      </Link>
+    </div>
+  );
+}
+
 export function SiteHeader() {
   const { items } = useShortlist();
   const count = items.reduce((n, it) => n + it.qty, 0);
@@ -168,6 +253,7 @@ export function SiteHeader() {
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <ThemeToggle className="hidden sm:flex" />
+          <AccountButton />
           <button
             type="button"
             onClick={() => shortlist.setOpen(true)}
@@ -214,6 +300,8 @@ export function SiteHeader() {
                   <X className="size-4" aria-hidden="true" />
                 </Drawer.Close>
               </div>
+
+              <MobileAccountCard onNavigate={() => setMobileOpen(false)} />
 
               <nav aria-label="Menu di động" className="mt-5 flex flex-col gap-1">
                 {NAV.map((item) => (
