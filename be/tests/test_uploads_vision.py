@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -6,6 +7,7 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import tool
+from PIL import Image
 from pydantic import ValidationError
 
 from app.agent import llm as llm_module
@@ -18,9 +20,16 @@ from app.schemas import ChatRequest
 from app.services.session_store import load_session_history, persist_chat_turn_in_session
 from app.services.upload_store import MAX_UPLOAD_BYTES
 
-_PNG_BYTES = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
-_JPEG_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-_WEBP_BYTES = b"RIFF\x24\x00\x00\x00WEBPVP8 \x18\x00\x00\x00"
+
+def _make_image_bytes(format_name: str, size: tuple[int, int] = (8, 8)) -> bytes:
+    with BytesIO() as buffer, Image.new("RGB", size, "white") as image:
+        image.save(buffer, format=format_name)
+        return buffer.getvalue()
+
+
+_PNG_BYTES = _make_image_bytes("PNG")
+_JPEG_BYTES = _make_image_bytes("JPEG")
+_WEBP_BYTES = _make_image_bytes("WEBP")
 
 
 @pytest.mark.parametrize(
@@ -94,6 +103,105 @@ async def test_upload_rejects_empty_fake_mime_and_oversize(
         assert oversize.status_code == 413
 
 
+@pytest.mark.parametrize(
+    ("filename", "payload", "content_type"),
+    [
+        ("photo.png", _PNG_BYTES[:8], "image/png"),
+        ("photo.png", _PNG_BYTES[:24], "image/png"),
+        ("photo.png", _PNG_BYTES[:33] + _PNG_BYTES[-12:-4], "image/png"),
+        ("photo.png", _PNG_BYTES[:-1] + b"\x00", "image/png"),
+        ("photo.jpg", _JPEG_BYTES[:-2], "image/jpeg"),
+        ("photo.webp", _WEBP_BYTES[:-8], "image/webp"),
+    ],
+    ids=[
+        "png-signature-only",
+        "png-header-only",
+        "png-missing-image-data-with-end-chunk",
+        "png-wrong-end-crc",
+        "jpeg-truncated",
+        "webp-truncated",
+    ],
+)
+async def test_upload_rejects_corrupt_image_before_storing_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    payload: bytes,
+    content_type: str,
+):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/uploads",
+            files={"file": (filename, payload, content_type)},
+        )
+
+    assert response.status_code == 415
+    assert "image_ref" not in response.json()
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("missing_crc_bytes", [1, 2, 3, 4])
+async def test_upload_repairs_missing_png_end_crc(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    missing_crc_bytes: int,
+):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    original = Path(__file__).resolve().parents[1] / "data/test_images/desk_setup_sample.png"
+    complete_png = original.read_bytes()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        uploaded = await client.post(
+            "/api/uploads",
+            files={"file": ("desk.png", complete_png[:-missing_crc_bytes], "image/png")},
+        )
+        assert uploaded.status_code == 200
+        result = uploaded.json()
+        assert result["size_bytes"] == len(complete_png)
+
+        fetched = await client.get(result["url"])
+        assert fetched.status_code == 200
+        assert fetched.content == complete_png
+
+
+async def test_upload_rechecks_size_after_png_repair(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    incoming = _PNG_BYTES[:-4]
+    monkeypatch.setattr("app.services.upload_store.MAX_UPLOAD_BYTES", len(incoming))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/uploads",
+            files={"file": ("photo.png", incoming, "image/png")},
+        )
+
+    assert response.status_code == 413
+    assert list(tmp_path.iterdir()) == []
+
+
+async def test_upload_rejects_image_over_pixel_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    payload = _make_image_bytes("PNG", size=(5001, 5000))
+    assert len(payload) < MAX_UPLOAD_BYTES
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/uploads",
+            files={"file": ("large.png", payload, "image/png")},
+        )
+
+    assert response.status_code == 413
+    assert list(tmp_path.iterdir()) == []
+
+
 async def test_get_upload_allows_whitelisted_samples_and_blocks_traversal(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -126,9 +234,11 @@ def test_chat_request_requires_message_or_image_ref():
     assert req_img_only.image_ref == "sample:desk_setup_sample.png"
 
 
+@pytest.mark.parametrize("image_source", ["sample", "uploaded", "repaired"])
 async def test_stream_chat_with_image_ref_mock_and_missing_ref(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    image_source: str,
 ):
     monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
     monkeypatch.setattr(settings, "llm_mode", "mock")
@@ -164,12 +274,22 @@ async def test_stream_chat_with_image_ref_mock_and_missing_ref(
         )
         assert missing.status_code == 404
 
+        image_ref = "sample:b2b_shopping_list.png"
+        if image_source != "sample":
+            payload = _PNG_BYTES[:-4] if image_source == "repaired" else _PNG_BYTES
+            uploaded = await client.post(
+                "/api/uploads",
+                files={"file": ("photo.png", payload, "image/png")},
+            )
+            assert uploaded.status_code == 200
+            image_ref = uploaded.json()["image_ref"]
+
         ok_resp = await client.post(
             "/api/chat/stream",
             json={
                 "session_id": "s-vis-1",
                 "message": "",
-                "image_ref": "sample:b2b_shopping_list.png",
+                "image_ref": image_ref,
             },
         )
         assert ok_resp.status_code == 200
@@ -179,7 +299,7 @@ async def test_stream_chat_with_image_ref_mock_and_missing_ref(
         assert "event: done" in ok_resp.text
 
     assert len(saved_calls) == 1
-    assert saved_calls[0]["user_image_ref"] == "sample:b2b_shopping_list.png"
+    assert saved_calls[0]["user_image_ref"] == image_ref
     assert saved_calls[0]["user_text"] == "Nhờ shop xem giúp mình ảnh đính kèm này ạ."
 
 
@@ -414,9 +534,7 @@ async def test_graph_graceful_live_error_never_returns_mock_prefix():
         {
             "messages": [
                 HumanMessage(
-                    content=(
-                        "Xem ảnh này\n[ĐÍNH KÈM ẢNH: image_ref=sample:b2b_shopping_list.png]"
-                    ),
+                    content="Xem ảnh này\n[ĐÍNH KÈM ẢNH: image_ref=sample:b2b_shopping_list.png]",
                     additional_kwargs={"image_ref": "sample:b2b_shopping_list.png"},
                 )
             ],

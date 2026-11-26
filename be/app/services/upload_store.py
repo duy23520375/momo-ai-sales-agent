@@ -1,12 +1,18 @@
 import base64
 import re
+import struct
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
+
+from PIL import Image
 
 from app.config import settings
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_IMAGE_PIXELS = 25_000_000
+_PNG_END_CHUNK = b"\x00\x00\x00\x00IEND\xaeB\x60\x82"
 BE_DIR = Path(__file__).resolve().parents[2]
 SAMPLE_IMAGES_DIR = (BE_DIR / "data" / "test_images").resolve()
 IMAGE_REF_RE = re.compile(r"^img_[0-9a-f]{24}$")
@@ -58,17 +64,55 @@ def _normalize_declared_mime(declared_content_type: str | None) -> str:
     return declared_content_type.split(";", 1)[0].strip().lower()
 
 
+def _complete_png_end_crc(data: bytes) -> bytes:
+    """Restore missing bytes only when the PNG ends with an IEND chunk prefix."""
+    for missing_crc_bytes in range(1, 5):
+        if data.endswith(_PNG_END_CHUNK[:-missing_crc_bytes]):
+            return data + _PNG_END_CHUNK[-missing_crc_bytes:]
+    return data
+
+
+def _validate_image_content(data: bytes, mime_type: str) -> None:
+    formats = (mime_type.removeprefix("image/").upper(),)
+    try:
+        # Pillow verifies PNG chunks up to IEND without checking that chunk's CRC.
+        if mime_type == "image/png" and not data.endswith(_PNG_END_CHUNK):
+            raise ValueError("Missing or invalid PNG end chunk")
+        with Image.open(BytesIO(data), formats=formats) as image:
+            frame_count = getattr(image, "n_frames", 1)
+            if image.width * image.height * frame_count > MAX_IMAGE_PIXELS:
+                raise Image.DecompressionBombError("Upload exceeds total pixel limit")
+            image.verify()
+        # Reopen after verify() to check that the pixel data decodes as well.
+        with Image.open(BytesIO(data), formats=formats) as image:
+            for frame_index in range(frame_count):
+                image.seek(frame_index)
+                image.load()
+    except Image.DecompressionBombError as exc:
+        raise UploadValidationError(
+            413, "Ảnh vượt quá giới hạn 25 megapixel. Vui lòng chọn ảnh nhỏ hơn."
+        ) from exc
+    # Pillow can raise IndexError while verifying a PNG with no image data chunks.
+    except (EOFError, IndexError, OSError, SyntaxError, ValueError, struct.error) as exc:
+        raise UploadValidationError(
+            415, "Ảnh bị hỏng hoặc không đầy đủ. Vui lòng chọn ảnh khác."
+        ) from exc
+
+
 def save_uploaded_image(data: bytes, declared_content_type: str | None = None) -> StoredImage:
-    """Xác thực dung lượng, magic bytes và lưu ảnh dưới tên ngẫu nhiên an toàn."""
+    """Xác thực dung lượng, định dạng và nội dung trước khi lưu ảnh."""
     if not data:
         raise UploadValidationError(400, "File ảnh trống, vui lòng chọn ảnh hợp lệ.")
+
+    detected = detect_image_mime(data)
+    if detected is not None and detected[0] == "image/png":
+        data = _complete_png_end_crc(data)
     if len(data) > MAX_UPLOAD_BYTES:
         raise UploadValidationError(
             413,
             "Ảnh vượt quá giới hạn 5MB. Vui lòng chọn ảnh có dung lượng nhỏ hơn.",
         )
 
-    detected = detect_image_mime(data)
     if detected is None:
         raise UploadValidationError(
             415,
@@ -85,6 +129,8 @@ def save_uploaded_image(data: bytes, declared_content_type: str | None = None) -
             415,
             "Kiểu MIME khai báo không khớp với dữ liệu thực của ảnh.",
         )
+
+    _validate_image_content(data, detected_mime)
 
     upload_dir = get_upload_dir()
     upload_dir.mkdir(parents=True, exist_ok=True)
