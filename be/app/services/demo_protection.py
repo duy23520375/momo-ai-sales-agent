@@ -1,5 +1,5 @@
 import hmac
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 from collections.abc import Callable
 from ipaddress import IPv6Address, ip_address
 from math import ceil
@@ -18,37 +18,44 @@ CHAT_BODY_BYTES = 64 * 1024
 UPLOAD_BODY_BYTES = MAX_UPLOAD_BYTES + 64 * 1024
 SESSION_ID_LENGTH = 128
 DEMO_CODE_LENGTH = 128
+DEMO_AUTH_FAILURES_PER_MINUTE = 10
 WINDOW_SECONDS = 60
 
 
 class RateLimiter:
-    """Per-worker token buckets with idle expiry and bounded RAM usage."""
+    """Per-worker token buckets with idle expiry and separate capacity per scope."""
 
     def __init__(self, *, max_buckets: int = 4096, clock: Callable[[], float] = monotonic):
         self.max_buckets = max_buckets
         self.clock = clock
-        self.buckets: OrderedDict[tuple[str, str, str], tuple[float, float]] = OrderedDict()
+        self.buckets: defaultdict[str, OrderedDict[tuple[str, str, str], tuple[float, float]]]
+        self.buckets = defaultdict(OrderedDict)
 
     def consume(self, key: tuple[str, str, str], per_minute: int) -> int | None:
         now = self.clock()
-        while self.buckets:
-            oldest = next(iter(self.buckets.values()))[1]
+        scope = key[1]
+        buckets = self.buckets[scope]
+        while buckets:
+            oldest = next(iter(buckets.values()))[1]
             if now - oldest < WINDOW_SECONDS:
                 break
-            self.buckets.popitem(last=False)
+            buckets.popitem(last=False)
 
-        bucket = self.buckets.pop(key, None)
-        if bucket is None and len(self.buckets) >= self.max_buckets:
-            oldest = next(iter(self.buckets.values()))[1]
-            return max(1, ceil(WINDOW_SECONDS - (now - oldest)))
+        bucket = buckets.pop(key, None)
+        if bucket is None and len(buckets) >= self.max_buckets:
+            if scope != "session":
+                oldest = next(iter(buckets.values()))[1]
+                return max(1, ceil(WINDOW_SECONDS - (now - oldest)))
+            # Session IDs are client-chosen. Reclaim room without evicting IP limits.
+            buckets.popitem(last=False)
 
         rate = per_minute / WINDOW_SECONDS
         tokens, updated = bucket if bucket is not None else (float(per_minute), now)
         tokens = min(per_minute, tokens + (now - updated) * rate)
         if tokens < 1:
-            self.buckets[key] = (tokens, now)
+            buckets[key] = (tokens, now)
             return max(1, ceil((1 - tokens) / rate))
-        self.buckets[key] = (tokens - 1, now)
+        buckets[key] = (tokens - 1, now)
         return None
 
 
@@ -109,7 +116,7 @@ class DemoProtectionMiddleware:
             return
 
         try:
-            enforce_rate(self.limiter, (route, "ip", client_ip(scope)), budget)
+            ip = client_ip(scope)
             headers = Headers(scope=scope)
             expected = settings.demo_access_code.get_secret_value()
             if expected:
@@ -119,8 +126,12 @@ class DemoProtectionMiddleware:
                     or len(codes[0]) > DEMO_CODE_LENGTH
                     or not hmac.compare_digest(codes[0].encode(), expected.encode())
                 ):
+                    enforce_rate(
+                        self.limiter, ("demo", "auth_fail", ip), DEMO_AUTH_FAILURES_PER_MINUTE
+                    )
                     raise HTTPException(401, "Vui lòng nhập mã truy cập demo hợp lệ.")
 
+            enforce_rate(self.limiter, (route, "ip", ip), budget)
             if route == "upload":
                 session = headers.get("X-Chat-Session-Id", "").strip()
                 if len(session) > SESSION_ID_LENGTH:

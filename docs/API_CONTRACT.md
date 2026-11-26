@@ -102,12 +102,12 @@ Giới hạn `message` là **4.000 ký tự**, `session_id` và `image_ref` tố
 
 | HTTP | Khi nào |
 | ---: | --- |
-| `401` | Thiếu hoặc sai mã truy cập demo khi đã cấu hình |
+| `401` | Thiếu hoặc sai mã truy cập demo khi đã cấu hình và còn lượt nhập mã |
 | `413` | Tổng body vượt giới hạn, kể cả upload gửi theo từng chunk |
 | `422` | Input không thỏa schema, ví dụ tin nhắn quá dài |
-| `429` | Hết lượt theo IP hoặc phiên. `Retry-After` cho biết số giây nên chờ. |
+| `429` | Hết lượt chat/tải ảnh theo IP hoặc phiên, hoặc hết lượt nhập mã sai theo IP. `Retry-After` cho biết số giây nên chờ. |
 
-Chat dùng `session_id` để áp giới hạn theo phiên. Upload dùng `X-Chat-Session-Id` nếu có. Cả hai có bộ đếm riêng theo IP và phiên. CORS preflight và các lượt `GET` ngoài hai route POST không tiêu tốn token.
+Chat dùng `session_id` để áp giới hạn theo phiên. Upload dùng `X-Chat-Session-Id` nếu có. Cả hai có bộ đếm riêng theo IP và phiên. Khi bật mã demo, yêu cầu thiếu hoặc sai mã chỉ tính vào giới hạn 10 lượt/phút theo IP, dùng chung giữa chat và tải ảnh. Yêu cầu có mã đúng vẫn được xét theo quota chat/tải ảnh dù đã hết lượt nhập mã sai. CORS preflight và các lượt `GET` ngoài hai route POST không tiêu tốn token.
 
 ### Thứ tự các SSE Events
 

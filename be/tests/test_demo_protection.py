@@ -77,22 +77,36 @@ async def test_upload_rate_limits_ip_and_optional_session(limits):
         ).status_code == 429
 
 
-async def test_demo_access_code_is_optional_and_attempts_are_rate_limited(limits):
+async def test_failed_demo_codes_share_a_separate_budget_across_routes(limits):
     limits("demo_access_code", SecretStr("fixture-local-demo"))
-    limits("chat_rate_per_ip", 2)
+    limits("chat_rate_per_ip", 1)
+    limits("upload_rate_per_ip", 1)
     data = {**IMAGE_MISSING, "session_id": "demo-auth"}
-    async with client_for("192.0.2.7") as first, client_for("192.0.2.8") as second:
+    files = {"file": ("a.png", b"fake", "image/png")}
+    async with client_for("192.0.2.7") as first:
         assert (await first.post(CHAT, json=data)).status_code == 401
-        invalid = await first.post(CHAT, json=data, headers={"X-Demo-Access-Code": "wrong"})
+        invalid = await first.post(UPLOAD, files=files, headers={"X-Demo-Access-Code": "wrong"})
         assert invalid.status_code == 401
         assert "fixture-local-demo" not in invalid.text
+
+        for _ in range(8):
+            assert (await first.post(CHAT, json=data)).status_code == 401
+        throttled = await first.post(UPLOAD, files=files)
+        assert throttled.status_code == 429
+        assert int(throttled.headers["retry-after"]) > 0
+
         valid_headers = {"X-Demo-Access-Code": "fixture-local-demo"}
+        assert (await first.post(CHAT, json=data, headers=valid_headers)).status_code == 404
+        assert (await first.post(UPLOAD, files=files, headers=valid_headers)).status_code == 415
         assert (await first.post(CHAT, json=data, headers=valid_headers)).status_code == 429
-        assert (await second.post(CHAT, json=data, headers=valid_headers)).status_code == 404
-        assert (await second.post(UPLOAD, files={"file": ("a.png", b"fake")})).status_code == 401
-        assert (await second.get("/openapi.json")).status_code == 200
+        assert (await first.post(UPLOAD, files=files, headers=valid_headers)).status_code == 429
+        assert (await first.get("/openapi.json")).status_code == 200
+
+
+async def test_demo_access_code_is_optional(limits):
     limits("demo_access_code", SecretStr(""))
     async with client_for("192.0.2.9") as public:
+        data = {**IMAGE_MISSING, "session_id": "public-demo"}
         assert (await public.post(CHAT, json=data)).status_code == 404
 
 
@@ -154,3 +168,21 @@ def test_token_bucket_refills_and_has_bounded_memory():
     assert limiter.consume(first, 2) is None
     now = 100.0
     assert limiter.consume(third, 2) is None
+
+
+def test_session_capacity_evicts_oldest_session_without_affecting_ip_buckets():
+    from app.services.demo_protection import RateLimiter
+
+    limiter = RateLimiter(max_buckets=2, clock=lambda: 0.0)
+    first_ip = ("chat", "ip", "192.0.2.1")
+    first_session = ("chat", "session", "first")
+    second_session = ("chat", "session", "second")
+    assert limiter.consume(first_ip, 1) is None
+    assert limiter.consume(first_session, 1) is None
+    assert limiter.consume(second_session, 1) is None
+    assert limiter.consume(first_session, 1) == 60  # Refresh its LRU position.
+    assert limiter.consume(("chat", "session", "third"), 1) is None
+    assert limiter.consume(first_session, 1) == 60
+    assert limiter.consume(second_session, 1) is None
+    assert limiter.consume(first_ip, 1) == 60
+    assert limiter.consume(("chat", "ip", "192.0.2.2"), 1) is None

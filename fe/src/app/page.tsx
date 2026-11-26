@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 
 import { Composer, type PendingImageAttachment } from "@/components/chat/Composer";
@@ -19,8 +19,22 @@ import {
 import type { ChatArtifact, ChatMessageItem, SseEvent, ToolChipState } from "@/lib/types";
 
 const SESSION_KEY = "techdesk_session_id";
+const DEMO_CODE_KEY = "techdesk_demo_access_code";
 const DEFAULT_IMAGE_PROMPT = "Nhờ shop xem giúp mình ảnh đính kèm này ạ.";
 const DEMO_ACCESS_REQUIRED = process.env.NEXT_PUBLIC_DEMO_ACCESS_REQUIRED === "true";
+
+function readStoredDemoCode() {
+  try {
+    return window.sessionStorage.getItem(DEMO_CODE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function subscribeToStoredDemoCode(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
 
 function settleRunningTools(
   tools: ToolChipState[] | undefined,
@@ -42,7 +56,9 @@ export default function HomePage() {
   const [input, setInput] = useState<string>("");
   const [attachment, setAttachment] = useState<PendingImageAttachment | null>(null);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
-  const [demoAccessCode, setDemoAccessCode] = useState("");
+  const [enteredDemoCode, setEnteredDemoCode] = useState<string | null>(null);
+  const storedDemoCode = useSyncExternalStore(subscribeToStoredDemoCode, readStoredDemoCode, () => "");
+  const demoAccessCode = enteredDemoCode ?? storedDemoCode;
   const [demoAccessError, setDemoAccessError] = useState<string | null>(null);
   const needsDemoCode = (DEMO_ACCESS_REQUIRED || demoAccessError !== null) && !demoAccessCode;
   const demoCodeInputRef = useRef<HTMLInputElement | null>(null);
@@ -157,11 +173,26 @@ export default function HomePage() {
     setIsStreaming(false);
   }
 
-  function handleDemoAccessError(error: unknown) {
-    if (error instanceof ApiRequestError && error.status === 401) {
-      setDemoAccessCode("");
-      setDemoAccessError(error.message);
+  function updateDemoCode(code: string) {
+    setEnteredDemoCode(code);
+    try {
+      if (code) {
+        window.sessionStorage.setItem(DEMO_CODE_KEY, code);
+      } else {
+        window.sessionStorage.removeItem(DEMO_CODE_KEY);
+      }
+    } catch {
+      // The current page can still use the code when browser storage is blocked.
     }
+  }
+
+  function handleDemoAccessError(error: unknown) {
+    if (!(error instanceof ApiRequestError) || error.status !== 401) {
+      return false;
+    }
+    updateDemoCode("");
+    setDemoAccessError(error.message);
+    return true;
   }
 
   async function handleAttachFile(file: File) {
@@ -197,8 +228,11 @@ export default function HomePage() {
         error: null,
       });
     } catch (err) {
-      handleDemoAccessError(err);
       if (blobUrlRef.current !== previewUrl) {
+        return;
+      }
+      if (handleDemoAccessError(err)) {
+        handleRemoveAttachment();
         return;
       }
       const message = err instanceof Error ? err.message : "Không tải ảnh lên được.";
@@ -616,7 +650,7 @@ export default function HomePage() {
             event.preventDefault();
             const code = demoCodeInputRef.current?.value.trim();
             if (code) {
-              setDemoAccessCode(code);
+              updateDemoCode(code);
               setDemoAccessError(null);
             }
           }}
@@ -646,7 +680,7 @@ export default function HomePage() {
         value={input}
         onChange={setInput}
         onSubmit={handleSubmitComposer}
-        onStop={handleStopStream}
+        onStop={isStreaming ? handleStopStream : undefined}
         onQuickSend={handleSendPrompt}
         showQuickChips={messages.length > 0}
         disabled={isStreaming || needsDemoCode}
