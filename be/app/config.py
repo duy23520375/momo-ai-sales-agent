@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     demo_access_code: SecretStr = SecretStr("")
     auth_secret: SecretStr = SecretStr("")
     auth_rate_per_ip: int = Field(default=10, ge=1)
+    owner_username: str = "0909000999"
+    owner_name: str = "Chủ shop TechDesk"
+    owner_password: SecretStr = SecretStr("")
+    allow_owner_demo_login: bool = True
     chat_rate_per_ip: int = Field(default=30, ge=1)
     chat_rate_per_session: int = Field(default=12, ge=1)
     upload_rate_per_ip: int = Field(default=20, ge=1)
@@ -56,6 +60,15 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [item.strip() for item in self.cors_origins_raw.split(",") if item.strip()]
+
+    @property
+    def is_owner_password_configured(self) -> bool:
+        return bool(self.owner_password.get_secret_value().strip())
+
+    @property
+    def effective_owner_password(self) -> str:
+        configured = self.owner_password.get_secret_value().strip()
+        return configured or "techdesk-owner-2026"
 
 
 @lru_cache

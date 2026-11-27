@@ -400,7 +400,13 @@ async def verify_and_reconcile_receipt_in_session(
                         f"Cảnh báo trùng mã giao dịch {clean_tx_ref} trên ảnh biên lai đơn "
                         f"{norm_code} (đã dùng ở {existing_receipt.order_code})."
                     ),
-                    extra_payload={"receipt_risk": "duplicate_tx_ref", "tx_ref": clean_tx_ref},
+                    extra_payload={
+                        "receipt_risk": "duplicate_tx_ref",
+                        "tx_ref": clean_tx_ref,
+                        "image_ref": image_ref,
+                        "risk_reason": risk_reason,
+                        "extracted": receipt_dict,
+                    },
                 )
                 await session.flush()
                 return {
@@ -478,7 +484,12 @@ async def verify_and_reconcile_receipt_in_session(
                     f"Đơn {norm_code} đã ở trạng thái {curr_order_status} nhưng khách gửi "
                     f"biên lai chuyển khoản (mã GD {clean_tx_ref or 'chưa rõ'})."
                 ),
-                extra_payload={"receipt_risk": "refund_needed"},
+                extra_payload={
+                    "receipt_risk": "refund_needed",
+                    "image_ref": image_ref,
+                    "risk_reason": f"Đơn {norm_code} đã ở trạng thái {curr_order_status}.",
+                    "extracted": receipt_dict,
+                },
             )
             await session.flush()
             return {
@@ -517,7 +528,12 @@ async def verify_and_reconcile_receipt_in_session(
                     f"Ảnh biên lai đơn {norm_code} mờ hoặc thiếu mã giao dịch/số tiền. "
                     "Cần chủ shop kiểm tra sao kê."
                 ),
-                extra_payload={"receipt_risk": "unreadable", "image_ref": image_ref},
+                extra_payload={
+                    "receipt_risk": "unreadable",
+                    "image_ref": image_ref,
+                    "risk_reason": "Ảnh mờ hoặc thiếu mã giao dịch / số tiền.",
+                    "extracted": receipt_dict,
+                },
             )
             await session.flush()
             return {
@@ -557,7 +573,13 @@ async def verify_and_reconcile_receipt_in_session(
                     f"Biên lai đơn {norm_code} (mã GD {clean_tx_ref}) bị gắn cờ {risk_status}: "
                     f"{risk_reason}"
                 ),
-                extra_payload={"receipt_risk": risk_status, "tx_ref": clean_tx_ref},
+                extra_payload={
+                    "receipt_risk": risk_status,
+                    "tx_ref": clean_tx_ref,
+                    "image_ref": image_ref,
+                    "risk_reason": risk_reason,
+                    "extracted": receipt_dict,
+                },
             )
             await session.flush()
             return {
@@ -657,7 +679,13 @@ async def verify_and_reconcile_receipt_in_session(
                             f"Phát hiện trùng mã giao dịch {clean_tx_ref} cho đơn {norm_code} "
                             f"(đã gắn đơn {raced_order})."
                         ),
-                        extra_payload={"receipt_risk": "duplicate_tx_ref", "tx_ref": clean_tx_ref},
+                        extra_payload={
+                        "receipt_risk": "duplicate_tx_ref",
+                        "tx_ref": clean_tx_ref,
+                        "image_ref": image_ref,
+                        "risk_reason": risk_reason,
+                        "extracted": receipt_dict,
+                    },
                     )
                     await session.flush()
                     return {
@@ -709,6 +737,8 @@ async def verify_and_reconcile_receipt_in_session(
             }
 
         extra_ticket_payload["receipt_risk"] = risk_status
+        extra_ticket_payload["risk_reason"] = risk_reason
+        extra_ticket_payload["extracted"] = receipt_dict
         order.payment_status = "review_required"
         ap_code, ap_dict, ap_action = await _escalate_receipt_review(
             session,
