@@ -496,3 +496,24 @@ Giả lập ngân hàng báo có cho môi trường dev/demo (mặc định tắ
 Các tool `save_customer_profile` và `create_order_with_qr` của Agent không ghi đè, không gắn đơn mới và không trả hồ sơ/mã đơn của SĐT đã có tài khoản bảo vệ bằng mật khẩu, trừ khi người đang chat đăng nhập đúng tài khoản đó (trả `ACCOUNT_PROTECTED`).
 
 Đăng xuất chỉ cần xóa token ở Frontend (token là stateless); Frontend đồng thời mở `session_id` chat mới để người dùng sau trên cùng thiết bị không thấy hội thoại cũ.
+
+---
+
+## 8. Bàn điều hành Chủ shop (`/api/admin` & `/admin`)
+
+Nhóm endpoint tách biệt hoàn toàn với tài khoản khách hàng (`§7`): sử dụng Bearer token phiên bản `v2_owner` gắn với `OWNER_USERNAME` / `OWNER_PASSWORD` (băm tag bảo mật, thu hồi ngay khi đổi `OWNER_PASSWORD`). Nếu gửi token khách hàng (`v2.<id>...`) vào `/api/admin/*`, Backend trả **`403`** (`"Tài khoản khách hàng không có quyền truy cập bàn điều hành Chủ shop."`); thiếu hoặc sai token trả **`401`**.
+
+| Endpoint | Bảo vệ | Chức năng & Kết quả |
+| --- | --- | --- |
+| `GET /api/admin/auth/config` | Công khai | Trả `{demo_login_enabled, owner_name, owner_username_hint}` (chỉ hiện `owner_username_hint` khi `ALLOW_OWNER_DEMO_LOGIN=true`). |
+| `POST /api/admin/auth/login` | Rate-limit IP (`AUTH_RATE_PER_IP`) | Body `{username, password}` → `200 {token, owner}` hoặc `401`. |
+| `POST /api/admin/auth/demo` | Rate-limit IP | Khi `ALLOW_OWNER_DEMO_LOGIN=true`, cấp nhanh token Chủ shop (`auth_mode="demo"`) cho Ban Giám Khảo bấm thử 1 chạm; khi `false` trả `403`. |
+| `GET /api/admin/me` | `require_owner` | Trả thông tin Chủ shop đang đăng nhập `{username, name, auth_mode}`. |
+| `GET /api/admin/overview` | `require_owner` | Tổng hợp thời gian thực theo **số nguyên VND** ở Backend: số ca chờ duyệt theo từng loại, `unmatched_transfers_count`, `paid_revenue_vnd`, `pending_revenue_vnd`, thống kê tồn kho, phiếu bảo hành mở và tỷ lệ 5 Khiên Guardrails (`passed`, `retried`, `blocked`, `avg_latency_ms`). |
+| `GET /api/admin/approvals` | `require_owner` | Danh sách `AP-xxxx` kèm `order_context` (bao gồm `preview_discount_vnd` / `preview_total_vnd` tính bằng `Decimal` ở Backend) và `receipt_context` (`image_url`, `receipt_risk`, `risk_reason`, `extracted` OCR, `ledger_rows` từ `payment_receipts`). |
+| `GET /api/admin/approvals/{code}/preview-discount?pct=1..50` | `require_owner` | Tính trước tiền giảm & tổng mới bằng `Decimal` cho `b2b_discount` trước khi Chủ shop bấm Duyệt (`BR-01`). |
+| `POST /api/admin/approvals/{code}/approve` & `/reject` | `require_owner` | Ủy quyền cùng giao dịch `FOR UPDATE` của `§5` (duyệt sỉ B2B tính lại tổng đơn, gán giao dịch chưa khớp bằng `assign_order_code`, hoàn tiền cộng hoàn tồn kho). |
+| `GET /api/admin/orders` | `require_owner` | Danh sách đơn `DH-xxxx` (lọc `payment_status`, tìm kiếm `q`) kèm sổ phụ `payment_receipts`. |
+| `GET /api/admin/inventory` | `require_owner` | Tồn kho SKU sắp xếp cạn kho trước (`stock_filter`: `all \| alert \| out_of_stock \| low_stock`), kèm gợi ý thay thế `REPLACES` từ `kb_edges`. |
+| `GET /api/admin/tickets` & `PATCH /api/admin/tickets/{code}` | `require_owner` | Theo dõi & cập nhật trạng thái phiếu bảo hành `BH-xxxx` (`open \| in_progress \| resolved \| closed`) + ghi chú Chủ shop (khóa dòng `FOR UPDATE`). |
+| `GET /api/admin/traces` | `require_owner` | Lịch sử các phiên chat kèm `stage`, `slots`, lượt user (có `image_url`), `tools`, `latency_ms`, kết quả 5 Khiên Guardrails và `artifacts` (`only_flagged=true` lọc riêng phiên có tool/retry). |

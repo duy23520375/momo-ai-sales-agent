@@ -358,3 +358,185 @@ export interface CustomerOrder {
   shipping_address: string;
   created_at: string | null;
 }
+
+/* ──────────────────────── Bàn điều hành Chủ shop (/api/admin/*) ──────────────────────── */
+
+export interface OwnerProfile {
+  username: string;
+  name: string;
+  auth_mode: "password" | "demo" | string;
+}
+
+export interface OwnerAuthConfig {
+  demo_login_enabled: boolean;
+  owner_name: string;
+  owner_username_hint: string | null;
+}
+
+export interface OwnerAuthResponse {
+  token: string;
+  owner: OwnerProfile;
+}
+
+export interface AdminOverview {
+  pending_approvals_count: number;
+  pending_b2b_count: number;
+  pending_receipt_count: number;
+  pending_refund_count: number;
+  unmatched_transfers_count: number;
+  orders_total_count: number;
+  paid_orders_count: number;
+  pending_orders_count: number;
+  review_required_orders_count: number;
+  paid_revenue_vnd: number;
+  pending_revenue_vnd: number;
+  products_total_count: number;
+  out_of_stock_count: number;
+  low_stock_count: number;
+  open_warranty_count: number;
+  sessions_total_count: number;
+  turns_total_count: number;
+  guardrail_passed_count: number;
+  guardrail_retried_count: number;
+  guardrail_blocked_count: number;
+  avg_latency_ms: number;
+  system: {
+    llm_mode: string;
+    allow_payment_simulation: boolean;
+    webhook_configured: boolean;
+  };
+}
+
+export interface AdminReceiptRow {
+  tx_ref: string;
+  order_code: string;
+  amount: number;
+  content: string;
+  risk_status: string;
+  risk_reason: string;
+  created_at: string | null;
+}
+
+export interface AdminApprovalOrderContext {
+  order_code: string;
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment_method: string;
+  installment_months: number | null;
+  payment_status: string;
+  order_status: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_type: string | null;
+  items: Array<{ sku: string; name?: string; qty: number; unit_price?: number; line_total?: number }>;
+  created_at: string | null;
+  preview_discount_vnd: number | null;
+  preview_total_vnd: number | null;
+}
+
+export interface AdminApprovalReceiptContext {
+  image_ref: string | null;
+  image_url: string | null;
+  receipt_risk: string | null;
+  risk_reason: string | null;
+  tx_ref: string | null;
+  extracted: Record<string, unknown> | null;
+  ledger_rows: AdminReceiptRow[];
+}
+
+export interface AdminApprovalItem extends ApprovalItem {
+  order_context: AdminApprovalOrderContext | null;
+  receipt_context: AdminApprovalReceiptContext | null;
+}
+
+export interface DiscountPreviewResponse {
+  code: string;
+  order_code: string;
+  subtotal: number;
+  discount_pct: number;
+  discount_vnd: number;
+  total_vnd: number;
+}
+
+export interface AdminOrderItem {
+  order_code: string;
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment_method: string;
+  installment_months: number | null;
+  payment_status: string;
+  order_status: string;
+  shipping_address: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_type: string | null;
+  items: Array<{ sku: string; name?: string; qty: number; unit_price?: number; line_total?: number }>;
+  receipts: AdminReceiptRow[];
+  created_at: string | null;
+}
+
+export interface AdminReplacementHint {
+  sku: string;
+  name: string;
+  price: number;
+  stock: number;
+}
+
+export interface AdminInventoryItem {
+  sku: string;
+  name: string;
+  category: string;
+  brand: string;
+  price: number;
+  stock: number;
+  warranty_months: number;
+  replacements: AdminReplacementHint[];
+}
+
+export interface AdminInventoryListResponse {
+  items: AdminInventoryItem[];
+  total: number;
+  out_of_stock_count: number;
+  low_stock_count: number;
+}
+
+export interface AdminWarrantyTicket {
+  code: string;
+  order_code: string | null;
+  status: string;
+  priority: string;
+  summary: string;
+  sku: string | null;
+  customer_phone: string | null;
+  comments: ApprovalComment[];
+  created_at: string;
+}
+
+export interface AdminTraceTurn {
+  turn_id: string | null;
+  user_text: string;
+  image_ref: string | null;
+  image_url: string | null;
+  assistant_text: string;
+  tools: ToolChipState[];
+  guardrail: GuardrailResult | null;
+  artifacts: ChatArtifact[];
+  latency_ms: number | null;
+  created_at: string;
+}
+
+export interface AdminTraceSession {
+  session_id: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  stage: string;
+  slots: Record<string, unknown>;
+  turn_count: number;
+  tool_call_count: number;
+  retried_count: number;
+  blocked_count: number;
+  updated_at: string;
+  turns: AdminTraceTurn[];
+}
