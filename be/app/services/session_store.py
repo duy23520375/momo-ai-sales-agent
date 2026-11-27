@@ -174,7 +174,18 @@ async def persist_chat_turn_in_session(
             if slots:
                 chat_session.slots = {**dict(chat_session.slots or {}), **slots}
             if valid_customer_id is not None:
-                chat_session.customer_id = valid_customer_id
+                if chat_session.customer_id is None:
+                    chat_session.customer_id = valid_customer_id
+                elif chat_session.customer_id != valid_customer_id:
+                    existing_owner_pwd = (
+                        await session.execute(
+                            select(Customer.password_hash)
+                            .where(Customer.id == chat_session.customer_id)
+                            .limit(1)
+                        )
+                    ).scalars().first()
+                    if not existing_owner_pwd:
+                        chat_session.customer_id = valid_customer_id
             chat_session.updated_at = datetime.now(UTC)
 
         clean_image_ref = (user_image_ref or "").strip() or None

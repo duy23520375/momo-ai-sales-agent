@@ -79,6 +79,9 @@ class _FakeResult:
         assert len(self._values) == 1
         return self._values[0]
 
+    def first(self) -> Any:
+        return self._values[0] if self._values else None
+
 
 class _FakeTransaction:
     def __init__(self, session: "FakeAsyncSession") -> None:

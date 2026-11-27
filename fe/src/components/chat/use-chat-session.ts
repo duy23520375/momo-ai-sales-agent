@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { RotateCcw, Sparkles } from "lucide-react";
 
-import { Composer, type PendingImageAttachment } from "@/components/chat/Composer";
-import { MessageList } from "@/components/chat/MessageList";
-import { Button } from "@/components/ui/button";
+import type { PendingImageAttachment } from "@/components/chat/Composer";
+import { CHAT_SESSION_KEY, onIdentityChange } from "@/lib/auth";
 import {
   ApiRequestError,
   fetchChatSession,
@@ -18,7 +16,7 @@ import {
 } from "@/lib/sse";
 import type { ChatArtifact, ChatMessageItem, SseEvent, ToolChipState } from "@/lib/types";
 
-const SESSION_KEY = "techdesk_session_id";
+const SESSION_KEY = CHAT_SESSION_KEY;
 const DEMO_CODE_KEY = "techdesk_demo_access_code";
 const DEFAULT_IMAGE_PROMPT = "Nhờ shop xem giúp mình ảnh đính kèm này ạ.";
 const DEMO_ACCESS_REQUIRED = process.env.NEXT_PUBLIC_DEMO_ACCESS_REQUIRED === "true";
@@ -50,7 +48,18 @@ function settleRunningTools(
   );
 }
 
-export default function HomePage() {
+export interface UseChatSessionOptions {
+  /** Gọi đúng 1 lần khi mount: câu hỏi cần tự gửi sau khi nạp lại lịch sử phiên. */
+  getInitialPrompt?: () => string;
+}
+
+/**
+ * Toàn bộ trạng thái một phiên chat (SSE, ảnh đính kèm, nạp lịch sử, theo dõi thanh toán).
+ * Dùng chung cho trang /chat và khung chat nổi trên cửa hàng: cùng session id trong localStorage
+ * nên khách mở trang nào cũng thấy tiếp cuộc trò chuyện.
+ */
+export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {}) {
+  const getInitialPromptRef = useRef(getInitialPrompt);
   const sessionIdRef = useRef<string>("");
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [input, setInput] = useState<string>("");
@@ -61,9 +70,10 @@ export default function HomePage() {
   const demoAccessCode = enteredDemoCode ?? storedDemoCode;
   const [demoAccessError, setDemoAccessError] = useState<string | null>(null);
   const needsDemoCode = (DEMO_ACCESS_REQUIRED || demoAccessError !== null) && !demoAccessCode;
-  const demoCodeInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const blobUrlRef = useRef<string | null>(null);
+  // Giữ tham chiếu tới runTurn mới nhất để effect khởi tạo gửi câu hỏi từ trang cửa hàng.
+  const runTurnRef = useRef<((params: { text: string }) => Promise<void>) | null>(null);
 
   function revokeTrackedBlobUrl() {
     if (blobUrlRef.current) {
@@ -87,12 +97,14 @@ export default function HomePage() {
     window.localStorage.setItem(SESSION_KEY, id);
     sessionIdRef.current = id;
 
-    if (!existing) {
-      return;
-    }
+    // Câu hỏi gửi sẵn (từ URL ?q= hoặc từ nút "Hỏi AI" trên cửa hàng), chỉ đọc 1 lần khi mount.
+    const initialPrompt = getInitialPromptRef.current?.().trim().slice(0, 1000) ?? "";
 
     const controller = new AbortController();
     async function hydrate() {
+      if (!existing) {
+        return;
+      }
       try {
         const data = await fetchChatSession(id, controller.signal);
         if (
@@ -134,16 +146,41 @@ export default function HomePage() {
             return prefix.length > 0 ? [...prefix, ...prev] : prev;
           });
         }
-      } catch {
-        // Ignore abort or network errors when backend is unavailable
+      } catch (err) {
+        if (err instanceof ApiRequestError && err.status === 403 && sessionIdRef.current === id) {
+          // Phiên cũ thuộc tài khoản có mật khẩu khác (vd vừa hết hạn token/đổi mật khẩu): cấp phiên mới sạch.
+          const freshId = crypto.randomUUID();
+          window.localStorage.setItem(SESSION_KEY, freshId);
+          sessionIdRef.current = freshId;
+        }
       }
     }
-    void hydrate();
+    void hydrate().then(() => {
+      if (initialPrompt && !controller.signal.aborted) {
+        void runTurnRef.current?.({ text: initialPrompt });
+      }
+    });
 
     return () => {
       controller.abort();
     };
   }, []);
+
+  // Đăng xuất hoặc đổi sang tài khoản khác: mở phiên chat mới để người sau không thấy hội thoại
+  // (và hồ sơ) của người trước. Khách vãng lai vừa đăng nhập thì giữ nguyên cuộc trò chuyện.
+  const resetSessionRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    resetSessionRef.current = handleResetSession;
+  });
+  useEffect(
+    () =>
+      onIdentityChange((previousId, nextId) => {
+        if (previousId !== null && previousId !== nextId) {
+          resetSessionRef.current();
+        }
+      }),
+    []
+  );
 
   function ensureSessionId(): string {
     if (!sessionIdRef.current) {
@@ -184,6 +221,15 @@ export default function HomePage() {
     } catch {
       // The current page can still use the code when browser storage is blocked.
     }
+  }
+
+  function handleSubmitDemoCode(code: string) {
+    const trimmed = code.trim();
+    if (!trimmed) {
+      return;
+    }
+    updateDemoCode(trimmed);
+    setDemoAccessError(null);
   }
 
   function handleDemoAccessError(error: unknown) {
@@ -375,6 +421,13 @@ export default function HomePage() {
       if (abortRef.current !== controller) {
         return;
       }
+      if (err instanceof ApiRequestError && err.status === 403) {
+        const freshId = crypto.randomUUID();
+        window.localStorage.setItem(SESSION_KEY, freshId);
+        sessionIdRef.current = freshId;
+        // Xóa các tin nhắn của phiên cũ không còn quyền truy cập, chỉ giữ lượt vừa gửi để thử lại.
+        setMessages((prev) => prev.slice(-2));
+      }
       handleDemoAccessError(err);
       if ((err as Error).name === "AbortError") {
         updateAssistant((m) =>
@@ -400,6 +453,10 @@ export default function HomePage() {
       }
     }
   }
+
+  useEffect(() => {
+    runTurnRef.current = runTurn;
+  });
 
   function handleSendPrompt(rawText: string) {
     const text = rawText.trim();
@@ -507,9 +564,10 @@ export default function HomePage() {
     new Set(
       messages.flatMap((msg) =>
         (msg.artifacts ?? []).flatMap((art) => {
-          const pStatus = art.type === "order" || art.type === "qr" || art.type === "vietqr"
-            ? (art.payment_status ?? "pending")
-            : "";
+          const pStatus =
+            art.type === "order" || art.type === "qr" || art.type === "vietqr"
+              ? (art.payment_status ?? "pending")
+              : "";
           // Only bank-transfer orders can flip to paid via webhook: COD/installment orders
           // stay "pending" until delivery, so polling them would never stop.
           const awaitsBankTransfer =
@@ -598,97 +656,23 @@ export default function HomePage() {
     };
   }, [pendingOrderCodesKey]);
 
-  return (
-    <div className="flex h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[#F6F7F9]">
-      <header className="sticky top-0 z-20 w-full border-b border-[#E4E7EC]/90 bg-white/85 px-3 py-3 backdrop-blur-md sm:px-6">
-        <div className="mx-auto flex w-full max-w-3xl min-w-0 items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#A50064] to-[#7A004B] text-white shadow-xs">
-              <Sparkles className="size-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-[15px] font-bold tracking-tight text-[#101828]">
-                  TechDesk Studio
-                </h1>
-                <span className="hidden rounded-full border border-[#FBCFE8] bg-[#FDF2F8] px-2 py-0.5 text-[10.5px] font-semibold text-[#A50064] sm:inline-flex">
-                  AI Sales Agent
-                </span>
-              </div>
-              <p className="truncate text-xs text-[#667085]">
-                Tư vấn setup góc làm việc · Báo giá trả góp 0% · Bảo hành
-              </p>
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleResetSession}
-            className="shrink-0 gap-1.5 rounded-xl border-[#D0D5DD] bg-white text-xs font-medium text-[#344054] hover:bg-[#F9FAFB]"
-          >
-            <RotateCcw className="size-3.5" />
-            <span className="sm:hidden">Phiên mới</span>
-            <span className="hidden sm:inline">Cuộc trò chuyện mới</span>
-          </Button>
-        </div>
-      </header>
-
-      <MessageList
-        messages={messages}
-        isStreaming={isStreaming}
-        onSelectPrompt={handleSendPrompt}
-        onRetryLast={handleRetryLast}
-        onSimulatePayment={handleSimulateOrderPayment}
-      />
-
-      {needsDemoCode && (
-        <form
-          className="mx-auto w-full max-w-3xl px-3 py-2 sm:px-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const code = demoCodeInputRef.current?.value.trim();
-            if (code) {
-              updateDemoCode(code);
-              setDemoAccessError(null);
-            }
-          }}
-        >
-          <label htmlFor="demo-code" className="mb-1 block text-sm font-medium text-[#344054]">
-            Mã truy cập demo
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="demo-code"
-              ref={demoCodeInputRef}
-              type="password"
-              autoComplete="off"
-              required
-              pattern="[!-~]{1,128}"
-              maxLength={128}
-              placeholder="Mã được gửi cùng đường dẫn demo"
-              className="min-w-0 flex-1 rounded-xl border border-[#D0D5DD] bg-white px-3 text-sm"
-            />
-            <Button type="submit" className="rounded-xl">Tiếp tục</Button>
-          </div>
-          {demoAccessError && <p role="alert" className="mt-1 text-sm text-red-700">{demoAccessError}</p>}
-        </form>
-      )}
-
-      <Composer
-        value={input}
-        onChange={setInput}
-        onSubmit={handleSubmitComposer}
-        onStop={isStreaming ? handleStopStream : undefined}
-        onQuickSend={handleSendPrompt}
-        showQuickChips={messages.length > 0}
-        disabled={isStreaming || needsDemoCode}
-        attachment={attachment}
-        onAttachFile={handleAttachFile}
-        onRemoveAttachment={handleRemoveAttachment}
-        onSelectSample={handleSelectSample}
-      />
-    </div>
-  );
+  return {
+    messages,
+    input,
+    setInput,
+    attachment,
+    isStreaming,
+    sendPrompt: handleSendPrompt,
+    submitComposer: handleSubmitComposer,
+    stopStream: handleStopStream,
+    resetSession: handleResetSession,
+    retryLast: handleRetryLast,
+    attachFile: handleAttachFile,
+    removeAttachment: handleRemoveAttachment,
+    selectSample: handleSelectSample,
+    simulateOrderPayment: handleSimulateOrderPayment,
+    needsDemoCode,
+    demoAccessError,
+    submitDemoCode: handleSubmitDemoCode,
+  };
 }

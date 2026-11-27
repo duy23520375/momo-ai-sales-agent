@@ -110,11 +110,11 @@ function UserAttachmentImage({ url }: { url: string }) {
           aria-modal="true"
           aria-label="Ảnh đính kèm của khách hàng"
           onClick={() => setZoomed(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/75 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[1px]"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-2xl rounded-2xl border border-[#E4E7EC] bg-white p-3 shadow-xl"
+            className="relative max-w-2xl rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-3 shadow-xl"
           >
             <Button
               ref={closeBtnRef}
@@ -123,7 +123,7 @@ function UserAttachmentImage({ url }: { url: string }) {
               size="sm"
               onClick={() => setZoomed(false)}
               aria-label="Đóng ảnh"
-              className="absolute top-3 right-3 size-8 bg-white/90 p-0 text-[#475467] shadow-xs hover:bg-white"
+              className="absolute top-3 right-3 size-8 bg-[var(--surface)]/90 p-0 text-[var(--ink-dim)] shadow-xs hover:bg-[var(--surface)]"
             >
               <X className="size-4" />
             </Button>
@@ -174,6 +174,8 @@ function ArtifactRenderer({
 }
 
 interface MessageListProps {
+  /** Dạng thu gọn cho khung chat nổi trên cửa hàng (không phải landmark <main>). */
+  compact?: boolean;
   messages: ChatMessageItem[];
   isStreaming: boolean;
   onSelectPrompt: (prompt: string) => void;
@@ -182,16 +184,23 @@ interface MessageListProps {
 }
 
 export function MessageList({
+  compact = false,
   messages,
   isStreaming,
   onSelectPrompt,
   onRetryLast,
   onSimulatePayment,
 }: MessageListProps) {
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
+  // Chỉ cuộn khung tin nhắn, không kéo cả trang (quan trọng khi nằm trong khung chat nổi).
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollRef.current;
+    if (!el) {
+      return;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [messages, isStreaming]);
 
   function handleQuickQuote(sku: string, name: string, outOfStock: boolean) {
@@ -205,28 +214,40 @@ export function MessageList({
   }
 
   return (
-    <main className="w-full min-w-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6 sm:py-7">
-      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6 pb-4">
+    <div
+      ref={scrollRef}
+      role={compact ? undefined : "main"}
+      className={
+        compact
+          ? "w-full min-w-0 flex-1 overflow-y-auto overscroll-contain px-3.5 py-4"
+          : "w-full min-w-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6 sm:py-7"
+      }
+    >
+      <div
+        className={`@container mx-auto flex w-full max-w-3xl min-w-0 flex-col pb-4 ${
+          compact ? "gap-4" : "gap-6"
+        }`}
+      >
         {messages.length === 0 ? (
-          <section className="flex w-full min-w-0 flex-col gap-6 py-4 sm:py-8">
+          <section className="flex w-full min-w-0 flex-col gap-6 py-4 @lg:py-8">
             <div className="flex flex-col items-center text-center">
               <Badge
                 variant="outline"
-                className="mb-3 max-w-full gap-1.5 rounded-full border-[#FBCFE8] bg-[#FDF2F8] px-3 py-1 text-xs font-medium text-[#A50064]"
+                className="mb-3 max-w-full gap-1.5 rounded-full border-[var(--plum-border)] bg-[var(--plum-soft)] px-3 py-1 text-xs font-medium text-[var(--plum)]"
               >
                 <Sparkles className="size-3.5 shrink-0" />
-                <span className="truncate">TechDesk Studio · MoMo AI Sales Concierge</span>
+                <span className="truncate">Trợ lý mua sắm TechDesk</span>
               </Badge>
-              <h2 className="max-w-xl text-xl font-bold tracking-tight text-[#101828] sm:text-2xl">
+              <h2 className="font-display max-w-xl text-lg font-bold tracking-tight text-[var(--ink)] @lg:text-2xl">
                 Tư vấn góc làm việc, báo giá trả góp 0% và bảo hành tức thì
               </h2>
-              <p className="mt-2 max-w-lg text-[14px] leading-relaxed text-[#667085]">
-                Tra cứu tồn kho 50 SKU theo thời gian thực qua GraphRAG, tính giá chính xác tại máy
-                chủ và xuất thẻ sản phẩm trực quan.
+              <p className="mt-2 max-w-lg text-[14px] leading-relaxed text-[var(--ink-dim)]">
+                Hỏi về sản phẩm, độ tương thích với máy bạn, giá sỉ hay đơn hàng — trợ lý trả lời
+                bằng tồn kho và giá thật của cửa hàng.
               </p>
             </div>
 
-            <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid w-full grid-cols-1 gap-3 @lg:grid-cols-2">
               {WELCOME_SCENARIOS.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -235,18 +256,18 @@ export function MessageList({
                     type="button"
                     disabled={isStreaming}
                     onClick={() => onSelectPrompt(item.prompt)}
-                    className="group flex w-full min-w-0 flex-col items-start gap-2 rounded-2xl border border-[#E4E7EC] bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:border-[#A50064]/45 hover:shadow-md focus-visible:ring-2 focus-visible:ring-[#A50064] focus-visible:outline-none disabled:opacity-50"
+                    className="group flex w-full min-w-0 flex-col items-start gap-2 rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:border-[var(--plum)]/45 hover:shadow-md focus-visible:ring-2 focus-visible:ring-[var(--plum)] focus-visible:outline-none disabled:opacity-50"
                   >
                     <div className="flex w-full items-center justify-between gap-2">
-                      <span className="inline-flex size-8 items-center justify-center rounded-xl bg-[#FDF2F8] text-[#A50064] transition-colors group-hover:bg-[#A50064] group-hover:text-white">
+                      <span className="inline-flex size-8 items-center justify-center rounded-xl bg-[var(--plum-soft)] text-[var(--plum)] transition-colors group-hover:bg-[var(--plum)] group-hover:text-white">
                         <Icon className="size-4" />
                       </span>
-                      <span className="rounded-full bg-[#F2F4F7] px-2.5 py-0.5 text-[11px] font-medium text-[#475467]">
+                      <span className="rounded-full bg-[var(--surface-warm)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-dim)]">
                         {item.tag}
                       </span>
                     </div>
-                    <div className="text-[14px] font-semibold text-[#101828]">{item.title}</div>
-                    <p className="line-clamp-2 text-[12.5px] leading-relaxed text-[#667085]">
+                    <div className="text-[14px] font-semibold text-[var(--ink)]">{item.title}</div>
+                    <p className="line-clamp-2 text-[12.5px] leading-relaxed text-[var(--ink-dim)]">
                       {item.prompt}
                     </p>
                   </button>
@@ -264,11 +285,11 @@ export function MessageList({
             const safeImageUrl = msg.imageUrl ? resolveApiAssetUrl(msg.imageUrl) : "";
             return (
               <div key={msg.id} className="flex items-start justify-end gap-2.5">
-                <div className="max-w-[84%] break-words rounded-2xl rounded-tr-sm bg-[#A50064] px-4 py-2.5 text-[14.5px] leading-[1.6] text-white shadow-xs sm:max-w-[75%]">
+                <div className="max-w-[84%] break-words rounded-2xl rounded-tr-sm bg-[var(--plum)] px-4 py-2.5 text-[14.5px] leading-[1.6] text-white shadow-xs @lg:max-w-[75%]">
                   {safeImageUrl ? <UserAttachmentImage url={safeImageUrl} /> : null}
                   {msg.text ? <p className="whitespace-pre-wrap">{msg.text}</p> : null}
                 </div>
-                <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl border border-[#E4E7EC] bg-white text-[#475467]">
+                <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink-dim)]">
                   <User className="size-4" />
                 </div>
               </div>
@@ -276,28 +297,28 @@ export function MessageList({
           }
 
           return (
-            <div key={msg.id} className="flex items-start gap-2.5 sm:gap-3">
-              <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#A50064] to-[#7A004B] text-white shadow-xs">
+            <div key={msg.id} className="flex items-start gap-2.5 @lg:gap-3">
+              <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[var(--plum)] to-[var(--plum-hover)] text-white shadow-xs">
                 <Bot className="size-4" />
               </div>
 
               <div className="flex min-w-0 flex-1 flex-col gap-3">
                 <ToolChips tools={msg.tools} guardrail={msg.guardrail} />
 
-                <div className="min-w-0 break-words rounded-2xl rounded-tl-sm border border-[#E4E7EC] bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:px-5 sm:py-4">
+                <div className="min-w-0 break-words rounded-2xl rounded-tl-sm border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] @lg:px-5 @lg:py-4">
                   {msg.text ? (
                     <MarkdownMessage content={msg.text} />
                   ) : isStreaming && isLastMessage ? (
                     <div className="flex flex-col gap-2 py-0.5" role="status" aria-live="polite">
-                      <div className="flex items-center gap-2 text-[13px] font-medium text-[#667085]">
-                        <span className="size-2 animate-pulse rounded-full bg-[#A50064]" />
+                      <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--ink-dim)]">
+                        <span className="size-2 animate-pulse rounded-full bg-[var(--plum)]" />
                         <span>Đang tra cứu dữ liệu &amp; kiểm chứng phản hồi...</span>
                       </div>
-                      <div className="h-3 w-3/4 animate-pulse rounded-full bg-[#F2F4F7]" />
-                      <div className="h-3 w-1/2 animate-pulse rounded-full bg-[#F2F4F7]" />
+                      <div className="h-3 w-3/4 animate-pulse rounded-full bg-[var(--surface-warm)]" />
+                      <div className="h-3 w-1/2 animate-pulse rounded-full bg-[var(--surface-warm)]" />
                     </div>
                   ) : msg.error ? (
-                    <p className="text-sm text-[#667085]">
+                    <p className="text-sm text-[var(--ink-dim)]">
                       Không thể hoàn tất phản hồi cho lượt này.
                     </p>
                   ) : null}
@@ -314,7 +335,7 @@ export function MessageList({
                           variant="outline"
                           size="xs"
                           onClick={onRetryLast}
-                          className="shrink-0 gap-1 border-rose-200 bg-white text-rose-700 hover:bg-rose-100"
+                          className="shrink-0 gap-1 border-rose-200 bg-[var(--surface)] text-rose-700 hover:bg-rose-100"
                         >
                           <RotateCcw className="size-3" />
                           <span>Thử lại</span>
@@ -338,8 +359,7 @@ export function MessageList({
           );
         })}
 
-        <div ref={bottomRef} />
       </div>
-    </main>
+    </div>
   );
 }

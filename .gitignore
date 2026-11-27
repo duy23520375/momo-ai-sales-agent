@@ -16,3 +16,9 @@ pgdata/
 be/.uploads/
 .DS_Store
 *.log
+
+# Ảnh chụp của vòng /design-review
+screenshots/
+
+# Log/ảnh tạm của Playwright MCP
+.playwright-mcp/

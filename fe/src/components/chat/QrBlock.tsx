@@ -199,7 +199,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
           </CardTitle>
           <Badge
             variant="outline"
-            className="shrink-0 border-emerald-300 bg-white text-[11px] font-semibold text-emerald-700"
+            className="shrink-0 border-emerald-300 bg-[var(--surface)] text-[11px] font-semibold text-emerald-700"
           >
             {formattedAmount}
           </Badge>
@@ -223,10 +223,10 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
 
   return (
     <>
-      <Card className="w-full max-w-md gap-3 border border-[#E4E7EC] bg-white py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[#EAECF0] px-4 pb-2.5">
-          <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[#101828]">
-            <QrCode className="size-4 shrink-0 text-[#A50064]" />
+      <Card className="w-full max-w-md gap-3 border border-[var(--line-strong)] bg-[var(--surface)] py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[var(--line-strong)] px-4 pb-2.5">
+          <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[var(--ink)]">
+            <QrCode className="size-4 shrink-0 text-[var(--plum)]" />
             <span className="truncate">VietQR · {artifact.order_code}</span>
           </CardTitle>
           <Button
@@ -235,7 +235,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
             variant="ghost"
             size="xs"
             onClick={() => setZoomed(true)}
-            className="shrink-0 gap-1 text-[11px] text-[#475467] hover:text-[#A50064]"
+            className="shrink-0 gap-1 text-[11px] text-[var(--ink-dim)] hover:text-[var(--plum)]"
             aria-label="Phóng to mã VietQR"
           >
             <ZoomIn className="size-3" />
@@ -243,12 +243,12 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
           </Button>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-3 px-4 sm:flex-row sm:items-start">
-          <div className="flex flex-col items-center gap-2 sm:shrink-0">
+        <CardContent className="flex flex-col gap-3 px-4 @lg:flex-row @lg:items-start">
+          <div className="flex flex-col items-center gap-2 @lg:shrink-0">
             <button
               type="button"
               onClick={() => setZoomed(true)}
-              className="group relative block overflow-hidden rounded-xl border border-[#EAECF0] bg-white p-1.5 focus:outline-none focus:ring-2 focus:ring-[#A50064]/40"
+              className="group relative block overflow-hidden rounded-xl border border-[var(--line-strong)] bg-white p-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--plum)]/40"
               title="Bấm để phóng to mã VietQR"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -257,7 +257,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
                 alt={`VietQR ${artifact.order_code}`}
                 className="size-40 object-contain transition group-hover:scale-[1.02]"
               />
-              <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded bg-[#101828]/75 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
+              <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
                 Phóng to
               </span>
             </button>
@@ -266,7 +266,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
               href={safeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#F9FAFB] px-2.5 text-[11px] font-medium text-[#344054] transition hover:border-[#A50064]/40 hover:bg-[#FDF2F8] hover:text-[#A50064]"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--line-strong)] bg-[var(--surface-warm)] px-2.5 text-[11px] font-medium text-[var(--ink-dim)] transition hover:border-[var(--plum)]/40 hover:bg-[var(--plum-soft)] hover:text-[var(--plum)]"
             >
               <ExternalLink className="size-3" />
               <span>Mở ảnh QR</span>
@@ -275,24 +275,24 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
 
           <div className="flex min-w-0 flex-1 flex-col gap-2 text-xs">
             {meta.bankLabel || meta.accountName ? (
-              <div className="flex items-start gap-2 rounded-lg border border-[#EAECF0] bg-[#F8FAFC] px-2.5 py-2">
-                <Building2 className="mt-0.5 size-3.5 shrink-0 text-[#667085]" />
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface-warm)] px-2.5 py-2">
+                <Building2 className="mt-0.5 size-3.5 shrink-0 text-[var(--ink-dim)]" />
                 <div className="min-w-0">
                   {meta.bankLabel ? (
-                    <div className="font-semibold text-[#101828]">{meta.bankLabel}</div>
+                    <div className="font-semibold text-[var(--ink)]">{meta.bankLabel}</div>
                   ) : null}
                   {meta.accountName ? (
-                    <div className="truncate text-[11px] text-[#667085]">{meta.accountName}</div>
+                    <div className="truncate text-[11px] text-[var(--ink-dim)]">{meta.accountName}</div>
                   ) : null}
                 </div>
               </div>
             ) : null}
 
             {meta.accountNo ? (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#EAECF0] bg-white px-2.5 py-1.5">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1.5">
                 <div className="min-w-0">
-                  <div className="text-[10.5px] text-[#667085]">Số tài khoản</div>
-                  <div className="truncate font-mono text-xs font-semibold text-[#101828]">
+                  <div className="text-[10.5px] text-[var(--ink-dim)]">Số tài khoản</div>
+                  <div className="truncate font-mono text-xs font-semibold text-[var(--ink)]">
                     {meta.accountNo}
                   </div>
                 </div>
@@ -301,7 +301,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
                   variant="outline"
                   size="xs"
                   onClick={() => void handleCopy("account", meta.accountNo)}
-                  className="shrink-0 gap-1 border-[#E4E7EC] text-[11px] text-[#344054]"
+                  className="shrink-0 gap-1 border-[var(--line-strong)] text-[11px] text-[var(--ink-dim)]"
                   aria-label="Sao chép số tài khoản"
                 >
                   {copiedField === "account" ? (
@@ -314,10 +314,10 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
               </div>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#FBCFE8] bg-[#FDF2F8]/60 px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--plum-border)] bg-[var(--plum-soft)]/60 px-2.5 py-1.5">
               <div className="min-w-0">
-                <div className="text-[10.5px] text-[#880052]">Số tiền chuyển khoản</div>
-                <div className="truncate text-sm font-bold text-[#A50064] tabular-nums">
+                <div className="text-[10.5px] text-[var(--plum-hover)]">Số tiền chuyển khoản</div>
+                <div className="truncate text-sm font-bold text-[var(--plum)] tabular-nums">
                   {formattedAmount}
                 </div>
               </div>
@@ -326,7 +326,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
                 variant="outline"
                 size="xs"
                 onClick={() => void handleCopy("amount", String(safeAmount))}
-                className="shrink-0 gap-1 border-[#FBCFE8] bg-white text-[11px] text-[#A50064] hover:bg-[#FDF2F8]"
+                className="shrink-0 gap-1 border-[var(--plum-border)] bg-[var(--surface)] text-[11px] text-[var(--plum)] hover:bg-[var(--plum-soft)]"
                 aria-label="Sao chép số tiền"
               >
                 {copiedField === "amount" ? (
@@ -338,10 +338,10 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
               </Button>
             </div>
 
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#EAECF0] bg-white px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1.5">
               <div className="min-w-0">
-                <div className="text-[10.5px] text-[#667085]">Nội dung CK</div>
-                <div className="truncate font-mono text-xs font-semibold text-[#101828]">
+                <div className="text-[10.5px] text-[var(--ink-dim)]">Nội dung CK</div>
+                <div className="truncate font-mono text-xs font-semibold text-[var(--ink)]">
                   {meta.addInfo}
                 </div>
               </div>
@@ -350,7 +350,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
                 variant="outline"
                 size="xs"
                 onClick={() => void handleCopy("memo", meta.addInfo)}
-                className="shrink-0 gap-1 border-[#E4E7EC] text-[11px] text-[#344054]"
+                className="shrink-0 gap-1 border-[var(--line-strong)] text-[11px] text-[var(--ink-dim)]"
                 aria-label="Sao chép nội dung chuyển khoản"
               >
                 {copiedField === "memo" ? (
@@ -364,8 +364,8 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
           </div>
         </CardContent>
 
-        <div className="mx-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EAECF0] pt-2.5 text-[11px]">
-          <div className="flex min-w-0 items-center gap-1.5 text-[#475467]">
+        <div className="mx-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line-strong)] pt-2.5 text-[11px]">
+          <div className="flex min-w-0 items-center gap-1.5 text-[var(--ink-dim)]">
             <span
               className={`size-2 shrink-0 rounded-full ${
                 isReviewRequired ? "bg-amber-500" : "animate-pulse bg-emerald-500"
@@ -385,7 +385,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
               size="xs"
               disabled={simulating}
               onClick={() => void handleSimulatePayment()}
-              className="shrink-0 gap-1 border-[#FBCFE8] bg-[#FDF2F8]/70 text-[11px] font-medium text-[#A50064] hover:bg-[#FDF2F8]"
+              className="shrink-0 gap-1 border-[var(--plum-border)] bg-[var(--plum-soft)]/70 text-[11px] font-medium text-[var(--plum)] hover:bg-[var(--plum-soft)]"
             >
               {simulating ? (
                 <Loader2 className="size-3 animate-spin" />
@@ -407,24 +407,24 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
           aria-modal="true"
           aria-label={`Mã VietQR đơn ${artifact.order_code}`}
           onClick={() => setZoomed(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/70 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[1px]"
         >
           <div
             ref={dialogRef}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md rounded-2xl border border-[#E4E7EC] bg-white p-5 shadow-xl"
+            className="relative w-full max-w-md rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-5 shadow-xl"
           >
             <div className="flex items-center justify-between gap-2 pb-3">
               <div className="flex min-w-0 items-center gap-2">
-                <QrCode className="size-5 shrink-0 text-[#A50064]" />
+                <QrCode className="size-5 shrink-0 text-[var(--plum)]" />
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-[#101828]">
+                  <div className="truncate text-sm font-bold text-[var(--ink)]">
                     Quét mã VietQR · {artifact.order_code}
                   </div>
-                  <div className="truncate text-xs text-[#667085]">
+                  <div className="truncate text-xs text-[var(--ink-dim)]">
                     {meta.bankLabel ? `${meta.bankLabel} · ` : ""}
                     {meta.accountNo ? `STK ${meta.accountNo} · ` : ""}
-                    ND: <strong className="text-[#101828]">{meta.addInfo}</strong>
+                    ND: <strong className="text-[var(--ink)]">{meta.addInfo}</strong>
                   </div>
                 </div>
               </div>
@@ -435,7 +435,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
                 size="sm"
                 onClick={() => setZoomed(false)}
                 aria-label="Đóng"
-                className="size-8 shrink-0 p-0 text-[#475467]"
+                className="size-8 shrink-0 p-0 text-[var(--ink-dim)]"
               >
                 <X className="size-4" />
               </Button>
@@ -445,11 +445,11 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
             <img
               src={safeUrl}
               alt={`VietQR ${artifact.order_code}`}
-              className="mx-auto max-h-[60vh] w-full rounded-lg border border-[#EAECF0] object-contain p-1"
+              className="mx-auto max-h-[60vh] w-full rounded-lg border border-[var(--line-strong)] object-contain p-1"
             />
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-lg font-bold text-[#A50064] tabular-nums">
+              <span className="text-lg font-bold text-[var(--plum)] tabular-nums">
                 {formattedAmount}
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -471,7 +471,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
                   href={safeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#A50064] px-3 text-xs font-medium text-white transition hover:bg-[#8A0053]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--plum)] px-3 text-xs font-medium text-white transition hover:bg-[var(--plum-hover)]"
                 >
                   <ExternalLink className="size-3.5" />
                   <span>Mở tab mới</span>

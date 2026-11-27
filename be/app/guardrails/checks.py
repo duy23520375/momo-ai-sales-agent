@@ -160,8 +160,10 @@ def check_amounts_grounded(
     reply: str,
     records: list[ToolRecord],
     user_amounts: set[int] | None = None,
+    verified_amounts: set[int] | None = None,
 ) -> Violation | None:
     allowed_ints, joined_strings = _extract_ground_truth(records)
+    allowed_ints = allowed_ints | (verified_amounts or set())
     budget_amounts = user_amounts or set()
     for m in AMOUNT_RE.finditer(reply):
         raw_num = m.group(1)
@@ -343,12 +345,18 @@ def run_guardrails(
     verified_unpaid_orders: set[str] | None = None,
     user_phones: set[str] | None = None,
     user_amounts: set[int] | None = None,
+    verified_amounts: set[int] | None = None,
 ) -> list[Violation]:
     # SKU, amounts and phones can reference verified tool outputs / user inputs in this session,
     # whereas action claims (order/ticket/payment confirmation) MUST stay strictly current-turn.
     catalog_records = [*records, *(session_records or [])]
     results = (
-        check_amounts_grounded(reply, catalog_records, user_amounts=user_amounts),
+        check_amounts_grounded(
+            reply,
+            catalog_records,
+            user_amounts=user_amounts,
+            verified_amounts=verified_amounts,
+        ),
         check_sku_grounded(reply, catalog_records),
         check_phone_grounded(reply, catalog_records, user_phones=user_phones),
         check_action_claims(

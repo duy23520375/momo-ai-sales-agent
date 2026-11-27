@@ -192,6 +192,9 @@ class _FakeMappingsResult:
     def one(self) -> dict:
         return self._row
 
+    def first(self) -> dict:
+        return self._row
+
 
 class _FakeScalarResult:
     def __init__(self, values: list[object]):
