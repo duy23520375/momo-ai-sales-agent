@@ -27,10 +27,11 @@ export function DeviceLensBar({ skus }: { skus: string[] }) {
   }, []);
 
   useEffect(() => {
-    if (profileDevice) {
-      deviceLens.applyProfileDevice(profileDevice);
+    if (session.status === "loading") {
+      return;
     }
-  }, [profileDevice]);
+    deviceLens.syncProfileDevice(profileDevice);
+  }, [session.status, profileDevice]);
 
   const counts = useMemo(() => {
     const out = { ok: 0, warn: 0, no: 0 };

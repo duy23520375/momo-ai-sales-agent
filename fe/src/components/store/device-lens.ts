@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
+import { onIdentityChange } from "@/lib/auth";
 import { fetchCompatibility, formatFriendlyNetworkError } from "@/lib/sse";
 import type { CompatItem } from "@/lib/types";
 
@@ -43,6 +44,8 @@ const SERVER_STATE: DeviceLensState = {
 
 let state: DeviceLensState = SERVER_STATE;
 let restored = false;
+/** Chuỗi máy của hồ sơ đã đồng bộ gần nhất ("" = không có hồ sơ). */
+let profileText = "";
 let requestId = 0;
 const cache = new Map<string, { label: string; verdicts: Record<string, CompatItem> }>();
 const listeners = new Set<() => void>();
@@ -120,16 +123,42 @@ export const deviceLens = {
       return;
     }
     restored = true;
+    // Đăng xuất hoặc đổi tài khoản ở bất kỳ trang nào: xóa ngay trạng thái soi theo hồ sơ người trước.
+    onIdentityChange((previousId, nextId) => {
+      if (previousId !== null && previousId !== nextId) {
+        profileText = "";
+        if (state.fromProfile) {
+          requestId += 1;
+          emit(SERVER_STATE);
+        }
+      }
+    });
     const saved = readStored();
     if (saved && saved !== OFF && LENS_DEVICES.some((d) => d.key === saved)) {
       void load({ device: saved }, false);
     }
   },
-  /** Khách đăng nhập có ghi máy trong hồ sơ và chưa từng tự chọn: soi theo máy đó. */
-  applyProfileDevice(deviceText: string | null | undefined) {
+  /**
+   * Đồng bộ theo máy trong hồ sơ của người ĐANG đăng nhập (null khi khách vãng lai/đăng xuất).
+   * - Khách đã tự chọn máy trên thiết bị này: giữ lựa chọn đó, bỏ qua hồ sơ.
+   * - Hồ sơ đổi máy hoặc đổi tài khoản: soi lại theo máy mới.
+   * - Đăng xuất / hồ sơ bỏ trống máy: xóa trạng thái đang soi theo hồ sơ người trước.
+   */
+  syncProfileDevice(deviceText: string | null | undefined) {
     deviceLens.restore();
     const text = (deviceText ?? "").trim();
-    if (!text || readStored() !== null || state.deviceKey || state.status === "loading") {
+    if (text === profileText) {
+      return;
+    }
+    profileText = text;
+    if (readStored() !== null) {
+      return;
+    }
+    if (!text) {
+      if (state.fromProfile) {
+        requestId += 1;
+        emit({ ...SERVER_STATE, hideIncompatible: state.hideIncompatible });
+      }
       return;
     }
     void load({ deviceText: text }, true);

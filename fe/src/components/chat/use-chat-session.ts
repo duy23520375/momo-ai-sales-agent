@@ -69,6 +69,9 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
   const [input, setInput] = useState<string>("");
   const [attachment, setAttachment] = useState<PendingImageAttachment | null>(null);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
+  // true khi đã nạp xong lịch sử (và xoay phiên nếu bị 403): mọi hành động 1-chạm từ cửa hàng
+  // (ảnh mẫu, file, câu hỏi) chỉ được chạy sau mốc này để không gửi nhầm vào session_id cũ.
+  const [hydrated, setHydrated] = useState(false);
   const [enteredDemoCode, setEnteredDemoCode] = useState<string | null>(null);
   const storedDemoCode = useSyncExternalStore(subscribeToStoredDemoCode, readStoredDemoCode, () => "");
   const demoAccessCode = enteredDemoCode ?? storedDemoCode;
@@ -166,7 +169,11 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
       }
     }
     void hydrate().then(() => {
-      if (initialPrompt && !controller.signal.aborted) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      setHydrated(true);
+      if (initialPrompt) {
         initialPromptRef.current = "";
         void runTurnRef.current?.({ text: initialPrompt });
       }
@@ -723,6 +730,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     stopStream: handleStopStream,
     resetSession: handleResetSession,
     retryLast: handleRetryLast,
+    hydrated,
     attachFile: handleAttachFile,
     sendFile: handleSendFile,
     removeAttachment: handleRemoveAttachment,

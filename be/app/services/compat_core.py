@@ -21,6 +21,11 @@ class Device:
     has_usb_c: bool
     has_usb_a: bool
     has_thunderbolt: bool
+    # Tên hệ điều hành khác mà hãng phụ kiện hay ghi cho cùng dòng máy (iPad: "iOS").
+    os_aliases: tuple[str, ...] = ()
+
+    def supports(self, os_compat: list[str]) -> bool:
+        return any(name in os_compat for name in (self.os, *self.os_aliases))
 
 
 DEVICES: dict[str, Device] = {
@@ -29,7 +34,7 @@ DEVICES: dict[str, Device] = {
         Device("macbook", "MacBook (USB-C / Thunderbolt)", "macOS", True, False, True),
         Device("windows-usbc", "Laptop Windows có USB-C", "Windows", True, True, False),
         Device("windows-usba", "Laptop Windows chỉ có USB-A", "Windows", False, True, False),
-        Device("ipad", "iPad cổng USB-C", "iPadOS", True, False, False),
+        Device("ipad", "iPad cổng USB-C", "iPadOS", True, False, False, ("iOS",)),
     )
 }
 
@@ -103,7 +108,11 @@ def check_product(specs: dict[str, Any] | None, device: Device) -> CompatVerdict
     specs = specs if isinstance(specs, dict) else {}
 
     os_compat = _text_list(specs.get("os_compat"))
-    if os_compat and device.os not in os_compat:
+    if os_compat and not device.supports(os_compat):
+        links = [link.lower() for link in _text_list(specs.get("connection"))]
+        # iPadOS nhận phím/chuột/tai nghe Bluetooth chuẩn dù hãng không liệt kê: chỉ cảnh báo.
+        if device.key == "ipad" and any("bluetooth" in link for link in links):
+            return CompatVerdict("warn", "Hãng chưa xác nhận iPadOS, thường vẫn dùng qua Bluetooth")
         return CompatVerdict("no", f"Hãng chưa hỗ trợ {device.os}")
 
     host_port = specs.get("host_port")
@@ -138,6 +147,11 @@ def check_product(specs: dict[str, Any] | None, device: Device) -> CompatVerdict
     return CompatVerdict("neutral", "Dùng độc lập, không phụ thuộc máy")
 
 
+_USB_C_WORDS = ("usb-c", "usb c", "type-c", "type c", "thunderbolt", "usb4")
+_NO_USB_C_PHRASES = ("không có usb-c", "không có usb c", "không có type-c", "không có cổng c")
+_USB_A_WORDS = ("usb-a", "usb a")
+
+
 def device_from_text(raw: str | None) -> str | None:
     """Đoán loại máy từ ô "thiết bị đang dùng" trong hồ sơ (vd "MacBook Air M2" → macbook)."""
     text = f" {' '.join((raw or '').lower().split())} "
@@ -147,8 +161,15 @@ def device_from_text(raw: str | None) -> str | None:
         return "ipad"
     if any(word in text for word in ("macbook", " mac ", "imac")):
         return "macbook"
+    # Ghi rõ máy chỉ có USB-A (hoặc không có USB-C): không được gắn nhãn "cắm thẳng USB-C".
+    if any(phrase in text for phrase in _NO_USB_C_PHRASES) or (
+        any(word in text for word in _USB_A_WORDS)
+        and not any(word in text for word in _USB_C_WORDS)
+    ):
+        return "windows-usba"
     windows_words = (
         "windows", "thinkpad", " dell", " hp ", "asus", "lenovo", "acer", " msi", "laptop",
+        "surface", " pc ",
     )
     if any(word in text for word in windows_words):
         return "windows-usbc"

@@ -1,6 +1,6 @@
 # Bộ ảnh kiểm thử giả lập (Synthetic Vision Test Assets)
 
-Toàn bộ ảnh trong thư mục này được tạo mới 100% dưới dạng dữ liệu giả lập phục vụ kiểm thử Vision (Issues `#4` và `#7`), không chứa thông tin giao dịch hay dữ liệu cá nhân thật.
+Toàn bộ ảnh trong thư mục này được tạo mới 100% dưới dạng dữ liệu giả lập phục vụ kiểm thử Vision (Issues `#4` và `#7`), không chứa thông tin giao dịch hay dữ liệu cá nhân thật. Ảnh góc bàn `desk_messy_cables.png` là ảnh tổng hợp do AI sinh mới, không có watermark hay logo thương hiệu thật. Bản nén WebP của `desk_messy_cables.png`, `desk_setup_sample.png` và `b2b_shopping_list.png` nằm ở `fe/public/samples/` để hiển thị trên trang chủ (Trạm Quét Góc Bàn).
 
 | File ảnh | Kịch bản kiểm thử | Kết quả kỳ vọng |
 | :--- | :--- | :--- |

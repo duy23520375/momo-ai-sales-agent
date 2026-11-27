@@ -38,6 +38,11 @@ def _verdict(sku: str, device: str):
         ("MIC-002", "windows-usba", "no"),  # receiver USB-C, máy chỉ có USB-A
         ("MS-001", "macbook", "ok"),  # Bluetooth dù receiver là USB-A
         ("HP-004", "windows-usba", "ok"),  # còn jack 3.5mm
+        ("HP-001", "ipad", "ok"),  # hãng ghi "iOS" cho thiết bị Apple di động
+        ("HP-002", "ipad", "ok"),
+        ("MIC-002", "ipad", "ok"),  # os_compat có "iOS", receiver USB-C
+        ("MS-002", "ipad", "warn"),  # chỉ ghi macOS/Windows nhưng có Bluetooth
+        ("CAM-002", "ipad", "no"),  # chỉ USB-A có dây, hãng không hỗ trợ iPad
     ],
 )
 def test_compatibility_rules_follow_specs(sku: str, device: str, status: str) -> None:
@@ -71,6 +76,11 @@ def test_every_product_gets_a_verdict_for_every_device() -> None:
         ("", None),
         (None, None),
         ("Máy bàn tự ráp", None),
+        ("Laptop Windows chỉ có USB-A", "windows-usba"),
+        ("ASUS Vivobook cũ USB-A", "windows-usba"),
+        ("Dell Latitude không có USB-C", "windows-usba"),
+        ("ThinkPad có cả USB-C và USB-A", "windows-usbc"),
+        ("Surface Laptop 5", "windows-usbc"),
     ],
 )
 def test_device_from_profile_text(text: str | None, expected: str | None) -> None:
@@ -111,3 +121,9 @@ async def test_compatibility_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     cam = next(item for item in body["items"] if item["sku"] == "CAM-002")
     assert cam["status"] == "warn" and cam["suggest_sku"] == "HUB-003"
     assert unknown.status_code == 422
+
+
+def test_usb_a_only_profile_never_gets_usb_c_ok_labels() -> None:
+    device = DEVICES[device_from_text("Laptop Windows chỉ có USB-A") or ""]
+    for sku in ("HUB-001", "HUB-002", "HUB-003", "HUB-004", "HUB-005", "CBL-001", "CBL-002"):
+        assert check_product(PRODUCTS[sku]["specs"], device).status == "no", sku

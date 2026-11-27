@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, LayoutGrid, ListChecks, RotateCcw, ScanSearch } from "lucide-react";
 
 import { AiInspector } from "@/components/chat/AiInspector";
@@ -34,6 +34,20 @@ export default function ChatPage() {
   const { items: shortlistItems } = useShortlist();
   const shortlistCount = shortlistItems.reduce((n, it) => n + it.qty, 0);
   const [inspecting, setInspecting] = useState(false);
+
+  // Escape đóng ngăn AI Inspector (không ảnh hưởng ô soạn tin khi ngăn đang đóng).
+  useEffect(() => {
+    if (!inspecting) {
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setInspecting(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inspecting]);
 
   return (
     <StoreMotion>

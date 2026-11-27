@@ -48,10 +48,20 @@ function ChatPanel({ open }: { open: boolean }) {
   const chat = useChatSession({ getInitialPrompt: () => chatWidget.takePending() ?? "" });
   const session = useAuth();
   const [inspecting, setInspecting] = useState(false);
-  const { isStreaming, sendPrompt, sendSample, sendFile, attachFile, selectSample, setInput } = chat;
-
-  // Câu hỏi / ảnh mẫu mới từ cửa hàng khi khung mở hoặc đang mở sẵn: gửi tự động 1-chạm.
+  const inspectingRef = useRef(false);
   useEffect(() => {
+    inspectingRef.current = inspecting;
+  }, [inspecting]);
+  const { isStreaming, hydrated, sendPrompt, sendSample, sendFile, attachFile, selectSample, setInput } =
+    chat;
+
+  // Câu hỏi / ảnh mẫu / file mới từ cửa hàng: chỉ lấy khỏi hàng đợi SAU khi phiên chat đã hydrate.
+  // Mount lần đầu (kể cả 2 lượt effect của StrictMode) chưa đụng tới hàng đợi nên không mất yêu cầu,
+  // và lượt gửi luôn dùng session_id đã được xoay (nếu phiên cũ bị 403).
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
     const sample = chatWidget.takePendingSample();
     if (sample) {
       if (isStreaming) {
@@ -83,7 +93,7 @@ function ChatPanel({ open }: { open: boolean }) {
       sendPrompt(text);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ phản ứng khi có yêu cầu mới từ cửa hàng
-  }, [nonce]);
+  }, [nonce, hydrated]);
 
   useEffect(() => {
     if (!open) {
@@ -93,9 +103,15 @@ function ChatPanel({ open }: { open: boolean }) {
       panelRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
     }, 120);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        chatWidget.close();
+      if (e.key !== "Escape") {
+        return;
       }
+      // Escape đóng lớp AI Inspector trước, lần sau mới thu nhỏ khung chat.
+      if (inspectingRef.current) {
+        setInspecting(false);
+        return;
+      }
+      chatWidget.close();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -176,7 +192,10 @@ function ChatPanel({ open }: { open: boolean }) {
           </Link>
           <button
             type="button"
-            onClick={() => chatWidget.close()}
+            onClick={() => {
+              setInspecting(false);
+              chatWidget.close();
+            }}
             aria-label="Thu nhỏ khung chat"
             title="Thu nhỏ"
             className="press tap-target flex size-9 items-center justify-center rounded-full text-[var(--ink-dim)] hover:bg-[var(--surface-warm)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
