@@ -142,6 +142,7 @@ function UserAttachmentImage({ url }: { url: string }) {
 interface ArtifactRendererProps {
   artifact: ChatArtifact;
   onQuickQuote: (sku: string, name: string, outOfStock: boolean) => void;
+  onBundleQuote: (prompt: string) => void;
   onSimulatePayment?: (orderCode: string) => Promise<void>;
   disabled: boolean;
 }
@@ -149,11 +150,19 @@ interface ArtifactRendererProps {
 function ArtifactRenderer({
   artifact,
   onQuickQuote,
+  onBundleQuote,
   onSimulatePayment,
   disabled,
 }: ArtifactRendererProps) {
   if (artifact.type === "products") {
-    return <ProductCards artifact={artifact} onQuickQuote={onQuickQuote} disabled={disabled} />;
+    return (
+      <ProductCards
+        artifact={artifact}
+        onQuickQuote={onQuickQuote}
+        onBundleQuote={onBundleQuote}
+        disabled={disabled}
+      />
+    );
   }
   if (artifact.type === "quote") {
     return <QuoteTable artifact={artifact} />;
@@ -350,6 +359,7 @@ export function MessageList({
                     key={`${msg.id}-art-${idx}`}
                     artifact={artifact}
                     onQuickQuote={handleQuickQuote}
+                    onBundleQuote={onSelectPrompt}
                     onSimulatePayment={onSimulatePayment}
                     disabled={isStreaming}
                   />

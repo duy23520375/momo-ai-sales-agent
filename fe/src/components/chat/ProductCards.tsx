@@ -1,8 +1,12 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Calculator, Package, RefreshCw } from "lucide-react";
+import { Calculator, LayoutGrid, Package, RefreshCw, Sparkles } from "lucide-react";
 
+import { chatWidget } from "@/components/store/chat-widget";
+import { coShopping } from "@/components/store/co-shopping";
+import { shortlist } from "@/components/store/shortlist";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +16,7 @@ import type { ProductsArtifact } from "@/lib/types";
 interface ProductCardsProps {
   artifact: ProductsArtifact;
   onQuickQuote?: (sku: string, name: string, outOfStock: boolean) => void;
+  onBundleQuote?: (prompt: string) => void;
   disabled?: boolean;
 }
 
@@ -77,13 +82,96 @@ function ProductThumbnail({
   );
 }
 
-export function ProductCards({ artifact, onQuickQuote, disabled }: ProductCardsProps) {
+export function ProductCards({
+  artifact,
+  onQuickQuote,
+  onBundleQuote,
+  disabled,
+}: ProductCardsProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+
   if (!Array.isArray(artifact.items) || !artifact.items.length) {
     return null;
   }
 
+  const inStockItems = artifact.items.filter(
+    (item) => item.stock > 0 && typeof item.price === "number"
+  );
+
+  function handleSpotlightStore() {
+    const primarySkus = artifact.items.map((it) => it.sku);
+    const relatedSkus = artifact.items.flatMap((it) =>
+      (Array.isArray(it.related) ? it.related : []).map((rel) => rel.sku)
+    );
+    coShopping.publish({
+      skus: primarySkus,
+      relatedSkus,
+      label: `Gợi ý từ Trợ lý AI (${primarySkus.length} thiết bị)`,
+      activateFilter: true,
+    });
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      chatWidget.close();
+    }
+    if (pathname === "/san-pham") {
+      document.getElementById("ke-hang-ai")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      router.push("/san-pham#ke-hang-ai");
+    }
+  }
+
+  function handleBundleQuote() {
+    if (inStockItems.length === 0) {
+      return;
+    }
+    shortlist.addMany(
+      inStockItems.map((it) => ({
+        sku: it.sku,
+        name: it.name,
+        price: typeof it.price === "number" ? it.price : 0,
+        image_url: it.image_url ?? null,
+        qty: 1,
+      }))
+    );
+    if (onBundleQuote) {
+      const listText = inStockItems.map((it) => `1 x ${it.sku} (${it.name})`).join(", ");
+      onBundleQuote(
+        `Tính bảng báo giá trọn bộ giúp mình gồm: ${listText}, đồng thời kiểm tra trả góp 0% nếu đủ điều kiện nhé.`
+      );
+    }
+  }
+
   return (
-    <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--plum-border)] bg-[var(--plum-soft)] px-3 py-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--plum)]">
+          <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+          AI Co-Shopping · {artifact.items.length} thiết bị khớp cấu hình
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleSpotlightStore}
+            className="press tap-target inline-flex h-7 items-center gap-1 rounded-full border border-[var(--plum-border)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--plum)] hover:bg-[var(--plum)] hover:text-white focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+          >
+            <LayoutGrid className="size-3.5" aria-hidden="true" />
+            Chiếu lên kệ hàng
+          </button>
+          {inStockItems.length >= 2 && onBundleQuote ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={handleBundleQuote}
+              className="press tap-target inline-flex h-7 items-center gap-1 rounded-full bg-[var(--plum)] px-2.5 text-xs font-semibold text-white hover:bg-[var(--plum-hover)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+            >
+              <Calculator className="size-3.5" aria-hidden="true" />
+              Gom báo giá cả bộ ({inStockItems.length})
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
       {artifact.items.map((item) => {
         const outOfStock = item.stock <= 0;
         const related = Array.isArray(item.related) ? item.related : [];
@@ -160,6 +248,7 @@ export function ProductCards({ artifact, onQuickQuote, disabled }: ProductCardsP
           </Card>
         );
       })}
+      </div>
     </div>
   );
 }

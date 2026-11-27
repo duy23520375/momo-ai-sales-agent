@@ -1,7 +1,6 @@
 """Đọc/ghi hồ sơ tài khoản khách hàng (dùng chung cho API /api/auth và ngữ cảnh của Agent)."""
 
 import logging
-import unicodedata
 from typing import Any
 
 from sqlalchemy import select
@@ -10,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import SessionLocal
 from app.models import ChatSession, Customer, Order
 from app.services.auth_core import token_from_header, token_matches
+from app.services.customer_core import sanitize_single_line_text
 
 logger = logging.getLogger(__name__)
 
@@ -18,18 +18,8 @@ PROFILE_TEXT_FIELDS = ("address", "company", "tax_id", "device")
 
 
 def clean_profile_text(raw: str | None, max_length: int) -> str | None:
-    """Chuẩn hóa NFKC, loại bỏ ký tự điều khiển, gộp xuống dòng về 1 khoảng trắng và khử dấu
-    ngoặc vuông tiêu đề để không thể chèn khối giả kiểu '[HỆ THỐNG]...' vào SystemMessage."""
-    if raw is None:
-        return None
-    normalized = unicodedata.normalize("NFKC", str(raw))
-    without_ctrl = "".join(
-        " " if ch.isspace() else ch
-        for ch in normalized
-        if ch.isspace() or unicodedata.category(ch)[0] != "C"
-    )
-    value = " ".join(without_ctrl.split()).replace("[", "(").replace("]", ")")[:max_length].strip()
-    return value or None
+    """Chuẩn hóa một dòng và khử ngoặc vuông dùng chung qua `sanitize_single_line_text`."""
+    return sanitize_single_line_text(raw, max_length=max_length, neutralize_brackets=True)
 
 
 async def authenticated_customer(

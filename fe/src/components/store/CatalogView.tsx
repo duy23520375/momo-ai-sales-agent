@@ -9,24 +9,33 @@ import {
   BadgePercent,
   Bot,
   Building2,
+  Calculator,
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  RotateCcw,
   Search,
   ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 
 import { CATEGORIES, chatHref } from "@/lib/catalog";
 import type { CatalogProduct } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { chatWidget } from "./chat-widget";
+import { DeviceLensBar } from "./DeviceLens";
+import { useDeviceLens } from "./device-lens";
+import { coShopping, useCoShopping } from "./co-shopping";
 import { CatalogError } from "./HomeSections";
 import { ProductCard, ProductCardSkeleton } from "./ProductCard";
 import { AuroraBackdrop } from "./effects";
+import { shortlist } from "./shortlist";
 import { useCatalog } from "./use-catalog";
+import { useReducedMotionSafe } from "./Reveal";
 
 type SortKey = "noi-bat" | "gia-tang" | "gia-giam" | "ten";
 
@@ -208,11 +217,15 @@ function normalize(text: string): string {
 }
 
 export function CatalogView() {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const catalog = useCatalog();
+  const coShop = useCoShopping();
+  const lens = useDeviceLens();
+  const shelfAnchorRef = useRef<HTMLDivElement>(null);
+  const lastScrolledRevRef = useRef(0);
 
   const category = params.get("danh-muc") ?? "";
   const sort = (SORTS.find((s) => s.key === params.get("sap-xep"))?.key ?? "noi-bat") as SortKey;
@@ -262,6 +275,9 @@ export function CatalogView() {
 
   function handleQueryChange(nextVal: string) {
     setQuery(nextVal);
+    if (nextVal.trim()) {
+      coShopping.setFilterActive(false);
+    }
     if (queryTimerRef.current !== null) {
       window.clearTimeout(queryTimerRef.current);
     }
@@ -287,7 +303,53 @@ export function CatalogView() {
     }
   }
 
+  const primarySkuSet = useMemo(() => new Set(coShop.skus), [coShop.skus]);
+  const relatedSkuSet = useMemo(() => new Set(coShop.relatedSkus), [coShop.relatedSkus]);
+
+  // Khi AI trong ChatWidget vừa trả sản phẩm mới: tự cuộn kệ hàng tới vùng Spotlight để khách thấy ngay.
+  useEffect(() => {
+    if (
+      !coShop.filterActive ||
+      coShop.skus.length === 0 ||
+      coShop.revision === lastScrolledRevRef.current
+    ) {
+      return;
+    }
+    lastScrolledRevRef.current = coShop.revision;
+    const timer = window.setTimeout(() => {
+      shelfAnchorRef.current?.scrollIntoView({
+        behavior: reduce ? "auto" : "smooth",
+        block: "start",
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [coShop.filterActive, coShop.skus.length, coShop.revision, reduce]);
+
   const results = useMemo(() => {
+    if (coShop.filterActive && coShop.skus.length > 0) {
+      const rank = new Map<string, number>();
+      coShop.skus.forEach((sku, idx) => rank.set(sku, idx));
+      if (coShop.includeRelated) {
+        coShop.relatedSkus.forEach((sku, idx) => {
+          if (!rank.has(sku)) {
+            rank.set(sku, 1000 + idx);
+          }
+        });
+      }
+      const picked = catalog.items.filter((p) => {
+        const skuUpper = p.sku.toUpperCase();
+        if (!rank.has(skuUpper)) {
+          return false;
+        }
+        if (inStockOnly && p.stock <= 0) {
+          return false;
+        }
+        return true;
+      });
+      picked.sort((a, b) => (rank.get(a.sku.toUpperCase()) ?? 9999) - (rank.get(b.sku.toUpperCase()) ?? 9999));
+      return picked;
+    }
+
     const q = normalize(deferredQuery.trim());
     const list = catalog.items.filter((p) => {
       if (category && p.category !== category) {
@@ -312,7 +374,41 @@ export function CatalogView() {
       sorted.sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0));
     }
     return sorted;
-  }, [catalog.items, category, inStockOnly, deferredQuery, sort]);
+  }, [
+    catalog.items,
+    category,
+    inStockOnly,
+    deferredQuery,
+    sort,
+    coShop.filterActive,
+    coShop.skus,
+    coShop.relatedSkus,
+    coShop.includeRelated,
+  ]);
+
+  // Ống kính tương thích: chỉ ẩn món "không hợp" khi khách bật, không đổi thứ tự sắp xếp.
+  const shelf = useMemo(
+    () =>
+      lens.deviceKey && lens.hideIncompatible && lens.status === "ready"
+        ? results.filter((p) => lens.verdicts[p.sku]?.status !== "no")
+        : results,
+    [results, lens.deviceKey, lens.hideIncompatible, lens.status, lens.verdicts]
+  );
+  const shelfSkus = useMemo(() => results.map((p) => p.sku), [results]);
+
+  function handleQuoteCoShopSelection() {
+    const matched = catalog.items.filter(
+      (p) => primarySkuSet.has(p.sku.toUpperCase()) && p.stock > 0
+    );
+    if (matched.length === 0) {
+      return;
+    }
+    shortlist.addMany(matched);
+    const lines = matched.map((it) => `1 x ${it.sku} (${it.name})`).join(", ");
+    chatWidget.open(
+      `Tính báo giá trọn bộ giúp mình gồm: ${lines}, và kiểm tra phương án trả góp 0% luôn nhé.`
+    );
+  }
 
   const pills = [{ name: "", short: "Tất cả" }, ...CATEGORIES];
   const counts = useMemo(() => countByCategory(catalog.items), [catalog.items]);
@@ -361,7 +457,7 @@ export function CatalogView() {
             Chưa biết chọn món nào?
           </p>
           <p className="mt-1 text-[13px] text-[var(--ink-dim)]">
-            Hỏi trợ lý một câu, nhận gợi ý kèm giá ngay.
+            Hỏi trợ lý một câu, kệ hàng bên dưới sẽ tự động lọc và làm sáng đúng thiết bị phù hợp.
           </p>
           <div className="mt-3.5 flex flex-col gap-2">
             {ASK_IDEAS.map((idea) => (
@@ -377,6 +473,24 @@ export function CatalogView() {
                 />
               </Link>
             ))}
+            <button
+              type="button"
+              onClick={() =>
+                chatWidget.openSample({
+                  sampleRef: "sample:desk_messy_cables.png",
+                  label: "Góc bàn dây nhợ rối",
+                  prompt:
+                    "Nhờ shop quét ảnh góc bàn đang bị rối dây này và gợi ý trọn bộ Hub USB-C, sạc GaN & khay giấu dây chuẩn cổng giúp mình.",
+                })
+              }
+              className="press group flex items-center justify-between gap-3 rounded-xl border border-[var(--plum-border)] bg-[var(--plum-soft)] px-3.5 py-2.5 text-left text-[13.5px] font-semibold text-[var(--plum)] hover:bg-[var(--plum)] hover:text-white focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+            >
+              <span className="flex min-w-0 items-center gap-2 truncate">
+                <Camera className="size-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">Thử 1-chạm: Quét ảnh góc bàn rối dây bằng Vision AI</span>
+              </span>
+              <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </div>
@@ -385,7 +499,10 @@ export function CatalogView() {
         active={category}
         counts={counts}
         total={catalog.items.length}
-        onPick={(name) => updateParams({ "danh-muc": name || null })}
+        onPick={(name) => {
+          coShopping.setFilterActive(false);
+          updateParams({ "danh-muc": name || null });
+        }}
       />
 
       {/* Thanh tìm kiếm & lọc 2 tầng thoáng mắt, không cắt chữ danh mục */}
@@ -470,13 +587,16 @@ export function CatalogView() {
             aria-label="Lọc theo danh mục"
           >
             {pills.map((pill) => {
-              const active = pill.name === category;
+              const active = pill.name === category && !coShop.filterActive;
               return (
                 <button
                   key={pill.name || "all"}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => updateParams({ "danh-muc": pill.name || null })}
+                  onClick={() => {
+                    coShopping.setFilterActive(false);
+                    updateParams({ "danh-muc": pill.name || null });
+                  }}
                   className={cn(
                     "press shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)]",
                     active
@@ -492,13 +612,109 @@ export function CatalogView() {
         </div>
       </div>
 
+      <DeviceLensBar skus={shelfSkus} />
+
+      <div ref={shelfAnchorRef} id="ke-hang-ai" className="scroll-mt-48" />
+
+      {coShop.skus.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Kệ hàng được điều khiển bởi Trợ lý AI"
+          className="theme-dark edge-glow relative isolate mt-6 overflow-hidden rounded-3xl bg-[var(--panel)] p-4 text-white sm:p-5"
+        >
+          <AuroraBackdrop />
+          <div className="relative flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ff2d95] to-[#7c5cff] px-3 py-1 text-xs font-semibold text-white">
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  {coShop.filterActive ? "AI đang chiếu kệ hàng trực tiếp" : "Gợi ý vừa nhận từ AI"}
+                </span>
+                <span className="font-mono text-xs text-white/75">
+                  {coShop.skus.length} món chính
+                  {coShop.relatedSkus.length > 0
+                    ? ` · ${coShop.relatedSkus.length} phụ kiện chuẩn cổng`
+                    : ""}
+                </span>
+              </div>
+              {coShop.label ? (
+                <p className="mt-1.5 line-clamp-1 text-sm text-white/85">
+                  Theo yêu cầu: <span className="font-medium text-white">“{coShop.label}”</span>
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={coShop.filterActive}
+                onClick={() => coShopping.setFilterActive(!coShop.filterActive)}
+                className={cn(
+                  "press tap-target inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#ff2d95]",
+                  coShop.filterActive
+                    ? "border-[#ff7ab8]/60 bg-white/15 text-white"
+                    : "border-white/15 bg-white/5 text-white/80 hover:bg-white/10"
+                )}
+              >
+                {coShop.filterActive
+                  ? `Đang lọc ${coShop.skus.length} món AI chọn`
+                  : `Lọc riêng ${coShop.skus.length} món AI chọn`}
+              </button>
+
+              {coShop.filterActive && coShop.relatedSkus.length > 0 ? (
+                <button
+                  type="button"
+                  aria-pressed={coShop.includeRelated}
+                  onClick={() => coShopping.toggleIncludeRelated()}
+                  className={cn(
+                    "press tap-target inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-cyan-300",
+                    coShop.includeRelated
+                      ? "border-cyan-300/60 bg-cyan-400/20 text-cyan-100"
+                      : "border-white/15 bg-white/5 text-white/80 hover:bg-white/10"
+                  )}
+                >
+                  + {coShop.relatedSkus.length} phụ kiện GraphRAG
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={handleQuoteCoShopSelection}
+                className="press tap-target inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <Calculator className="size-3.5" aria-hidden="true" />
+                Gom &amp; tính báo giá
+              </button>
+
+              <button
+                type="button"
+                onClick={() => coShopping.clear()}
+                aria-label="Tắt chế độ AI Co-Shopping và xem lại toàn bộ kệ hàng"
+                className="press tap-target inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-medium text-white/75 hover:bg-white/12 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                Kệ đầy đủ
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <p className="mt-6 text-sm text-[var(--ink-dim)]" aria-live="polite">
         {catalog.status === "ready" ? (
-          <>
-            Đang xem{" "}
-            <span className="font-semibold text-[var(--ink)] tabular-nums">{results.length}</span>{" "}
-            sản phẩm{category ? ` trong nhóm ${category}` : ""}
-          </>
+          coShop.filterActive && coShop.skus.length > 0 ? (
+            <>
+              Đang chiếu{" "}
+              <span className="font-semibold text-[var(--ink)] tabular-nums">{shelf.length}</span>{" "}
+              thiết bị do Trợ lý AI tuyển chọn trực tiếp cho bạn
+            </>
+          ) : (
+            <>
+              Đang xem{" "}
+              <span className="font-semibold text-[var(--ink)] tabular-nums">{shelf.length}</span>{" "}
+              sản phẩm{category ? ` trong nhóm ${category}` : ""}
+            </>
+          )
         ) : (
           "Đang tải danh mục…"
         )}
@@ -510,16 +726,29 @@ export function CatalogView() {
           ? Array.from({ length: 8 }, (_, i) => <ProductCardSkeleton key={i} />)
           : null}
         {catalog.status === "ready"
-          ? results.map((p, i) => (
-              <Fragment key={p.sku}>
-                <ProductCard product={p} priority={i < 4} />
-                {i === 7 && results.length > 12 ? <BulkBanner /> : null}
-              </Fragment>
-            ))
+          ? shelf.map((p, i) => {
+              const skuUpper = p.sku.toUpperCase();
+              const aiMatch = primarySkuSet.has(skuUpper)
+                ? "primary"
+                : relatedSkuSet.has(skuUpper)
+                  ? "related"
+                  : null;
+              return (
+                <Fragment key={p.sku}>
+                  <ProductCard
+                    product={p}
+                    priority={i < 4}
+                    aiMatch={aiMatch}
+                    compat={lens.deviceKey ? lens.verdicts[p.sku] : null}
+                  />
+                  {i === 7 && shelf.length > 12 ? <BulkBanner /> : null}
+                </Fragment>
+              );
+            })
           : null}
       </div>
 
-      {catalog.status === "ready" && results.length === 0 ? (
+      {catalog.status === "ready" && shelf.length === 0 ? (
         <div className="mt-6 flex flex-col items-center gap-3.5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-12 text-center">
           <p className="font-display text-xl font-bold text-[var(--ink)]">
             Không khớp sản phẩm nào theo bộ lọc hiện tại
@@ -532,6 +761,7 @@ export function CatalogView() {
               type="button"
               onClick={() => {
                 clearQueryTimer();
+                coShopping.setFilterActive(false);
                 setLastPushedQ("");
                 setQuery("");
                 updateParams({ q: null, "danh-muc": null, "con-hang": null });

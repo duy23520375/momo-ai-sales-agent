@@ -281,6 +281,31 @@ export interface CatalogProduct {
   description: string;
   specs: Record<string, unknown>;
   image_url?: string | null;
+  /** Ngưỡng tổng số món để Backend áp chiết khấu sỉ (mặc định 10). */
+  wholesale_min_qty?: number;
+  /** % chiết khấu sỉ Backend áp khi đủ ngưỡng (mặc định 5). */
+  wholesale_discount_pct?: number;
+}
+
+/** Nhãn tương thích một SKU với máy khách (`GET /api/products/compatibility`). */
+export type CompatStatus = "ok" | "warn" | "no" | "neutral";
+
+export interface CompatItem {
+  sku: string;
+  status: CompatStatus;
+  reason: string;
+  suggest_sku: string | null;
+}
+
+export interface CompatDevice {
+  key: string;
+  label: string;
+}
+
+export interface CompatibilityResponse {
+  device: CompatDevice;
+  devices: CompatDevice[];
+  items: CompatItem[];
 }
 
 export interface ProductsListResponse {

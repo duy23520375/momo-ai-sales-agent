@@ -1,6 +1,7 @@
 import type {
   ApiErrorResponse,
   ChatSessionHistoryResponse,
+  CompatibilityResponse,
   ProductsListResponse,
   OrderPaymentStatusResponse,
   SimulatePaymentResponse,
@@ -221,6 +222,41 @@ export async function fetchProducts(
   } catch (err) {
     if (didTimeout()) {
       throw new Error("Máy chủ phản hồi chậm, chưa tải được sản phẩm. Vui lòng thử lại.");
+    }
+    throw err;
+  } finally {
+    cleanup();
+  }
+}
+
+export async function fetchCompatibility(
+  params: { device?: string; deviceText?: string },
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<CompatibilityResponse> {
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  const query = new URLSearchParams();
+  if (params.device?.trim()) {
+    query.set("device", params.device.trim());
+  }
+  if (params.deviceText?.trim()) {
+    query.set("device_text", params.deviceText.trim().slice(0, 255));
+  }
+  try {
+    const response = await apiFetch(`/api/products/compatibility?${query.toString()}`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new ApiRequestError(
+        await readErrorDetail(response, "Chưa kiểm tra được độ tương thích."),
+        response.status
+      );
+    }
+    return (await response.json()) as CompatibilityResponse;
+  } catch (err) {
+    if (didTimeout()) {
+      throw new Error("Máy chủ phản hồi chậm, chưa kiểm tra được độ tương thích.");
     }
     throw err;
   } finally {

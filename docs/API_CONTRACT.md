@@ -51,12 +51,36 @@ Lấy danh sách sản phẩm trong DB (phục vụ kiểm tra dữ liệu và d
         "os_compat": ["macOS", "Windows"],
         "connection": ["Bluetooth 5.1", "USB-C"]
       },
-      "image_url": null
+      "image_url": null,
+      "wholesale_min_qty": 10,
+      "wholesale_discount_pct": 5
     }
   ],
   "total": 1
 }
 ```
+*(`wholesale_min_qty` / `wholesale_discount_pct`: ngưỡng tổng số món và % chiết khấu sỉ mà `calculate_quote` áp dụng. Frontend chỉ dùng để hiển thị tiến độ "mở khóa giá sỉ" trong ngăn kéo báo giá, không tự tính tiền.)*
+
+### `GET /api/products/compatibility`
+
+Ống kính tương thích: nhãn cho từng SKU với loại máy khách đang dùng, suy ra từ `specs` (`os_compat`, `connection`, `host_port`, `connector`, `power_w`, `ports`, `max_laptop_inch`) trong `app/services/compat_core.py`.
+
+**Query params** (cần một trong hai):
+- `device` *(string)*: `macbook` | `windows-usbc` | `windows-usba` | `ipad`
+- `device_text` *(string, ≤255)*: tên máy tự do trong hồ sơ khách (vd `MacBook Air M2`), Backend tự đoán `device`.
+
+**Response `200 OK`:**
+```json
+{
+  "device": {"key": "macbook", "label": "MacBook (USB-C / Thunderbolt)"},
+  "devices": [{"key": "macbook", "label": "MacBook (USB-C / Thunderbolt)"}],
+  "items": [
+    {"sku": "CAM-002", "status": "warn", "reason": "Cần thêm hub USB-C ra USB-A", "suggest_sku": "HUB-003"},
+    {"sku": "KB-001", "status": "ok", "reason": "Kết nối Bluetooth, không cần cổng", "suggest_sku": null}
+  ]
+}
+```
+`status`: `ok` (cắm thẳng) · `warn` (cần thêm phụ kiện, có thể kèm `suggest_sku`) · `no` (không hỗ trợ) · `neutral` (không phụ thuộc máy). `422` khi không nhận ra loại máy.
 
 ---
 

@@ -32,12 +32,14 @@ class CustomerUpsertData:
     profile_patch: dict[str, Any]
 
 
-def _clean_opt_str(
+def sanitize_single_line_text(
     raw: Any,
     *,
     max_length: int = 500,
-    neutralize_brackets: bool = False,
+    neutralize_brackets: bool = True,
 ) -> str | None:
+    """Chuẩn hóa NFKC, loại bỏ ký tự điều khiển, gộp xuống dòng về 1 khoảng trắng
+    và tùy chọn khử ngoặc vuông `[...]` để chống chèn khối giả vào SystemMessage."""
     if raw is None:
         return None
     normalized = unicodedata.normalize("NFKC", str(raw))
@@ -46,10 +48,23 @@ def _clean_opt_str(
         for ch in normalized
         if ch.isspace() or unicodedata.category(ch)[0] != "C"
     )
-    cleaned = " ".join(without_ctrl.split())[:max_length].strip()
+    cleaned = " ".join(without_ctrl.split())
     if neutralize_brackets:
         cleaned = cleaned.replace("[", "(").replace("]", ")")
-    if not cleaned or cleaned.lower() in _NULL_STRINGS:
+    cleaned = cleaned[:max_length].strip()
+    return cleaned or None
+
+
+def _clean_opt_str(
+    raw: Any,
+    *,
+    max_length: int = 500,
+    neutralize_brackets: bool = False,
+) -> str | None:
+    cleaned = sanitize_single_line_text(
+        raw, max_length=max_length, neutralize_brackets=neutralize_brackets
+    )
+    if cleaned is None or cleaned.lower() in _NULL_STRINGS:
         return None
     return cleaned
 

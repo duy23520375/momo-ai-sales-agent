@@ -67,7 +67,9 @@ def test_format_customer_context_flags_missing_address() -> None:
 async def test_graph_injects_logged_in_profile_and_trusts_profile_phone() -> None:
     fetched: list[int] = []
 
-    async def fetch_customer(customer_id: int) -> dict[str, Any] | None:
+    async def fetch_customer(
+        customer_id: int, *, password_tag: str | None = None
+    ) -> dict[str, Any] | None:
         fetched.append(customer_id)
         return PROFILE
 
@@ -94,7 +96,9 @@ async def test_graph_injects_logged_in_profile_and_trusts_profile_phone() -> Non
 
 
 async def test_graph_without_login_has_no_profile_block() -> None:
-    async def fetch_customer(customer_id: int) -> dict[str, Any] | None:
+    async def fetch_customer(
+        customer_id: int, *, password_tag: str | None = None
+    ) -> dict[str, Any] | None:
         raise AssertionError("must not fetch without customer_id")
 
     llm = _CapturingLLM("Dạ chào anh/chị, em có thể giúp gì ạ?")

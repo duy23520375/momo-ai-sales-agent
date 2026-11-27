@@ -140,6 +140,7 @@ def test_vision_test_images_exist() -> None:
         "bill_duplicate_txref.png",
         "b2b_shopping_list.png",
         "desk_setup_sample.png",
+        "desk_messy_cables.png",
     ]
     for name in expected:
         path = TEST_IMAGES_DIR / name

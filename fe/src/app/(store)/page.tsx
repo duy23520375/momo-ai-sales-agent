@@ -1,3 +1,4 @@
+import { DeskCheckStation } from "@/components/store/DeskCheckStation";
 import { Hero } from "@/components/store/Hero";
 import {
   AiShowcase,
@@ -18,6 +19,7 @@ export default function HomePage() {
       <Stats />
       <Manifesto />
       <FeaturedProducts />
+      <DeskCheckStation />
       <AiShowcase />
       <CtaBand />
     </>

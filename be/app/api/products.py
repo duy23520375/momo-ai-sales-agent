@@ -1,9 +1,16 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import or_, select
 
 from app.db import SessionLocal
 from app.models import Product
-from app.schemas import ProductItemOut, ProductsListResponse
+from app.schemas import (
+    CompatDeviceOut,
+    CompatibilityResponse,
+    CompatItemOut,
+    ProductItemOut,
+    ProductsListResponse,
+)
+from app.services.compat_core import DEVICES, check_product, device_from_text
 
 router = APIRouter(prefix="/api", tags=["products"])
 
@@ -42,7 +49,33 @@ async def list_products(
             description=row.description,
             specs=row.specs,
             image_url=row.image_url,
+            wholesale_min_qty=row.wholesale_min_qty,
+            wholesale_discount_pct=row.wholesale_discount_pct,
         )
         for row in rows
     ]
     return ProductsListResponse(items=items, total=len(items))
+
+
+@router.get("/products/compatibility", response_model=CompatibilityResponse)
+async def products_compatibility(
+    device: str = Query(default="", max_length=32, description="Khóa máy, vd `macbook`"),
+    device_text: str = Query(
+        default="", max_length=255, description="Tên máy tự do trong hồ sơ, vd `MacBook Air M2`"
+    ),
+) -> CompatibilityResponse:
+    key = device.strip() or device_from_text(device_text) or ""
+    target = DEVICES.get(key)
+    if target is None:
+        raise HTTPException(status_code=422, detail="Chưa hỗ trợ loại máy này.")
+    async with SessionLocal() as session:
+        rows = (
+            await session.execute(select(Product.sku, Product.specs).order_by(Product.sku))
+        ).all()
+    return CompatibilityResponse(
+        device=CompatDeviceOut(key=target.key, label=target.label),
+        devices=[CompatDeviceOut(key=d.key, label=d.label) for d in DEVICES.values()],
+        items=[
+            CompatItemOut(**check_product(specs, target).as_dict(sku)) for sku, specs in rows
+        ],
+    )

@@ -119,6 +119,35 @@ export const shortlist = {
         ];
     emit({ ...state, items });
   },
+  /** Thêm cả bộ: món chưa có được thêm, món đã có được nâng lên ít nhất số lượng của bộ. */
+  addMany(
+    products: Array<
+      Pick<CatalogProduct, "sku" | "name" | "price" | "image_url"> & { qty?: number }
+    >
+  ) {
+    load();
+    if (!products.length) {
+      return;
+    }
+    const nextMap = new Map(state.items.map((it) => [it.sku, { ...it }]));
+    for (const product of products) {
+      const addQty = Math.max(1, Math.min(MAX_QTY, Math.round(product.qty ?? 1)));
+      const found = nextMap.get(product.sku);
+      if (found) {
+        // Gom cả bộ là "đảm bảo đủ số lượng của bộ": bấm lại không nhân đôi số món.
+        found.qty = Math.max(found.qty, addQty);
+      } else {
+        nextMap.set(product.sku, {
+          sku: product.sku,
+          name: product.name,
+          price: product.price,
+          image: productImage(product),
+          qty: addQty,
+        });
+      }
+    }
+    emit({ ...state, items: Array.from(nextMap.values()) });
+  },
   setQty(sku: string, qty: number) {
     const clamped = Math.max(1, Math.min(MAX_QTY, Math.round(qty)));
     emit({

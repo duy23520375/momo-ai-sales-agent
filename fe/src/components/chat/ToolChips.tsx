@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { GuardrailResult, ToolChipState } from "@/lib/types";
 
-const TOOL_LABELS: Record<string, string> = {
+export const TOOL_LABELS: Record<string, string> = {
   search_products: "Tra cứu sản phẩm",
   search_faq: "Tra cứu chính sách & FAQ",
   calculate_quote: "Tính báo giá & trả góp",

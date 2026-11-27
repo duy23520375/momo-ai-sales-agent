@@ -5,7 +5,13 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Drawer } from "@base-ui/react/drawer";
 import { ArrowUpRight, Bot, ListChecks, LogIn, Menu, UserRound, X } from "lucide-react";
-import { motion, useAnimate, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "motion/react";
+import {
+  motion,
+  useAnimate,
+  useMotionValueEvent,
+  useScroll,
+  useSpring,
+} from "motion/react";
 
 import { initialsOf, useAuth } from "@/lib/auth";
 import { CATEGORIES } from "@/lib/catalog";
@@ -13,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { shortlist, useShortlist } from "./shortlist";
 import { ThemeToggle } from "./ThemeToggle";
+import { useReducedMotionSafe } from "./Reveal";
 
 const NAV = [
   { href: "/", label: "Trang chủ" },
@@ -82,7 +89,7 @@ function NavLinks({ pathname }: { pathname: string }) {
 /** Chỉ chạy hiệu ứng nảy trực tiếp qua useAnimate khi số lượng tăng (không gọi setState trong effect). */
 export function ShortlistCountBadge({ count }: { count: number }) {
   const [scope, animateBadge] = useAnimate();
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const prevRef = useRef<number | null>(null);
   const readyRef = useRef(false);
 

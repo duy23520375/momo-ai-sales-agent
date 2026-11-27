@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Bot, MapPin, PackageSearch, ShieldCheck, Sparkles } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 
 import { auth, safeNextPath, useAuth } from "@/lib/auth";
 
 import { AuroraBackdrop } from "./effects";
 import { FormAlert, PasswordField, SubmitButton, TextField } from "./form-fields";
+import { useReducedMotionSafe } from "./Reveal";
 
 type Mode = "login" | "register";
 
@@ -42,7 +43,7 @@ export function AuthView({ mode }: { mode: Mode }) {
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"));
   const session = useAuth();
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});

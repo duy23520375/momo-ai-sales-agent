@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { chatHref, formatVnd } from "@/lib/catalog";
 
 import { shortlist, shortlistPrompt, useShortlist } from "./shortlist";
+import { DeskMap, WholesaleProgress } from "./ShortlistInsights";
 
 export function ShortlistDrawer({
   onSubmitPrompt,
@@ -100,7 +101,9 @@ export function ShortlistDrawer({
                   </Link>
                 </div>
               ) : (
-                <ul className="flex-1 space-y-2.5 overflow-y-auto p-5">
+                <div className="flex-1 space-y-3 overflow-y-auto p-5">
+                <WholesaleProgress items={items} />
+                <ul className="space-y-2.5">
                   <AnimatePresence mode="popLayout" initial={false}>
                     {items.map((it) => (
                       <motion.li
@@ -179,6 +182,8 @@ export function ShortlistDrawer({
                     ))}
                   </AnimatePresence>
                 </ul>
+                <DeskMap items={items} onAskMissing={onSubmitPrompt} />
+                </div>
               )}
 
               {items.length > 0 ? (
