@@ -148,6 +148,36 @@ export function FlashLayer() {
 /* ───────────── Hạt sáng trong section (ambient-section-particles) ───────────── */
 
 const PARTICLE_COLORS = ["255,45,149", "124,92,255", "34,211,238", "255,255,255"];
+// Đo thực tế: shadowBlur từng hạt mỗi khung làm FPS cuộn trang chủ tụt 53 → 16.
+// Vẽ sẵn mỗi màu 1 "đốm sáng" (lõi + quầng) rồi chỉ drawImage, kèm trần khung hình.
+const SPRITE_SIZE = 32;
+const PARTICLE_FPS = 30;
+let glowSprites: Map<string, HTMLCanvasElement> | null = null;
+
+function getGlowSprites(): Map<string, HTMLCanvasElement> {
+  if (glowSprites) {
+    return glowSprites;
+  }
+  glowSprites = new Map();
+  for (const color of PARTICLE_COLORS) {
+    const sprite = document.createElement("canvas");
+    sprite.width = SPRITE_SIZE;
+    sprite.height = SPRITE_SIZE;
+    const sctx = sprite.getContext("2d");
+    if (sctx) {
+      const half = SPRITE_SIZE / 2;
+      const grad = sctx.createRadialGradient(half, half, 0, half, half, half);
+      grad.addColorStop(0, `rgba(${color},1)`);
+      grad.addColorStop(0.18, `rgba(${color},0.95)`);
+      grad.addColorStop(0.4, `rgba(${color},0.35)`);
+      grad.addColorStop(1, `rgba(${color},0)`);
+      sctx.fillStyle = grad;
+      sctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+    }
+    glowSprites.set(color, sprite);
+  }
+  return glowSprites;
+}
 
 interface Particle {
   x: number;
@@ -176,16 +206,24 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
       return;
     }
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Máy ít nhân (laptop yếu, điện thoại): giảm một nửa số hạt.
+    const lowEnd = (navigator.hardwareConcurrency || 8) <= 4;
+    const sprites = getGlowSprites();
     let width = 0;
     let height = 0;
     let particles: Particle[] = [];
     let raf = 0;
     let visible = false;
     let last = 0;
+    let lastDraw = 0;
+    // Đang cuộn: giữ nguyên khung hạt (không xóa/vẽ lại canvas lớn) để dành frame cho cuộn trang.
+    let scrolling = false;
+    let scrollTimer = 0;
     const pointer = { x: -9999, y: -9999 };
 
     const seed = () => {
-      const count = Math.min(90, Math.round(((width * height) / 16000) * density));
+      const cap = lowEnd ? 30 : 60;
+      const count = Math.min(cap, Math.round(((width * height) / 22000) * density * (lowEnd ? 0.5 : 1)));
       particles = Array.from({ length: count }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
@@ -200,7 +238,8 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
 
     const resize = () => {
       const rect = host.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      // Hạt chỉ là đốm sáng mờ: độ phân giải ×1 là đủ nét, rẻ hơn ~3 lần so với ×1.75.
+      const dpr = 1;
       width = Math.max(1, rect.width);
       height = Math.max(1, rect.height);
       canvas.width = Math.floor(width * dpr);
@@ -235,27 +274,32 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
           if (p.x > width + 10) p.x = -10;
         }
         const twinkle = 0.65 + Math.sin(p.phase * 2) * 0.35;
-        ctx.beginPath();
-        ctx.fillStyle = `rgba(${p.color},${(p.a * twinkle).toFixed(3)})`;
-        ctx.shadowColor = `rgba(${p.color},0.9)`;
-        ctx.shadowBlur = p.r * 6;
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        const sprite = sprites.get(p.color);
+        if (sprite) {
+          const size = p.r * 7;
+          ctx.globalAlpha = p.a * twinkle;
+          ctx.drawImage(sprite, p.x - size / 2, p.y - size / 2, size, size);
+        }
       }
-      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
     };
 
     const loop = (t: number) => {
-      const dt = last ? Math.min(0.05, (t - last) / 1000) : 0;
+      raf = requestAnimationFrame(loop);
+      if (scrolling || t - lastDraw < 1000 / PARTICLE_FPS - 1) {
+        return;
+      }
+      lastDraw = t;
+      const dt = last ? Math.min(0.08, (t - last) / 1000) : 0;
       last = t;
       draw(dt);
-      raf = requestAnimationFrame(loop);
     };
     const start = () => {
       if (reduce || raf || !visible || document.hidden) {
         return;
       }
       last = 0;
+      lastDraw = 0;
       raf = requestAnimationFrame(loop);
     };
     const stop = () => {
@@ -279,6 +323,14 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
       pointer.x = -9999;
       pointer.y = -9999;
     };
+    const onScroll = () => {
+      scrolling = true;
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        scrolling = false;
+        last = 0;
+      }, 150);
+    };
 
     resize();
     io.observe(host);
@@ -286,8 +338,11 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
     document.addEventListener("visibilitychange", onVisibility);
     host.addEventListener("pointermove", onMove);
     host.addEventListener("pointerleave", onLeave);
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       stop();
+      window.clearTimeout(scrollTimer);
+      window.removeEventListener("scroll", onScroll);
       io.disconnect();
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);

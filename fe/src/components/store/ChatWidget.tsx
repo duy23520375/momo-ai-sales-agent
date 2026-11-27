@@ -3,23 +3,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Bot, Maximize2, Minus, RotateCcw } from "lucide-react";
+import { Bot, Maximize2, Minus, RotateCcw, ScanSearch } from "lucide-react";
 import {
   AnimatePresence,
   motion,
   useMotionValueEvent,
-  useReducedMotion,
   useScroll,
 } from "motion/react";
 
+import { AiInspector } from "@/components/chat/AiInspector";
 import { Composer } from "@/components/chat/Composer";
 import { DemoCodeForm } from "@/components/chat/DemoCodeForm";
 import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 import { MessageList } from "@/components/chat/MessageList";
 import { useChatSession } from "@/components/chat/use-chat-session";
 
 import { chatWidget, useChatWidget } from "./chat-widget";
 import { useShortlist } from "./shortlist";
+import { useReducedMotionSafe } from "./Reveal";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
@@ -40,15 +42,47 @@ const PANEL_VARIANTS = {
 };
 
 function ChatPanel({ open }: { open: boolean }) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReducedMotionSafe();
   const { nonce } = useChatWidget();
   const panelRef = useRef<HTMLDivElement>(null);
   const chat = useChatSession({ getInitialPrompt: () => chatWidget.takePending() ?? "" });
   const session = useAuth();
-  const { isStreaming, sendPrompt, setInput } = chat;
-
-  // Câu hỏi mới từ nút "Hỏi AI" khi khung đã mở sẵn: gửi luôn, hoặc điền sẵn nếu đang trả lời.
+  const [inspecting, setInspecting] = useState(false);
+  const inspectingRef = useRef(false);
   useEffect(() => {
+    inspectingRef.current = inspecting;
+  }, [inspecting]);
+  const { isStreaming, hydrated, sendPrompt, sendSample, sendFile, attachFile, selectSample, setInput } =
+    chat;
+
+  // Câu hỏi / ảnh mẫu / file mới từ cửa hàng: chỉ lấy khỏi hàng đợi SAU khi phiên chat đã hydrate.
+  // Mount lần đầu (kể cả 2 lượt effect của StrictMode) chưa đụng tới hàng đợi nên không mất yêu cầu,
+  // và lượt gửi luôn dùng session_id đã được xoay (nếu phiên cũ bị 403).
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    const sample = chatWidget.takePendingSample();
+    if (sample) {
+      if (isStreaming) {
+        selectSample(sample.sampleRef, sample.label, sample.prompt);
+      } else {
+        sendSample(sample.sampleRef, sample.prompt);
+      }
+      return;
+    }
+    const uploaded = chatWidget.takePendingFile();
+    if (uploaded) {
+      if (uploaded.autoSend && !isStreaming) {
+        void sendFile(uploaded.file, uploaded.prompt);
+        return;
+      }
+      if (uploaded.prompt) {
+        setInput(uploaded.prompt);
+      }
+      void attachFile(uploaded.file);
+      return;
+    }
     const text = chatWidget.takePending();
     if (!text) {
       return;
@@ -58,8 +92,8 @@ function ChatPanel({ open }: { open: boolean }) {
     } else {
       sendPrompt(text);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ phản ứng khi có câu hỏi mới
-  }, [nonce]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ phản ứng khi có yêu cầu mới từ cửa hàng
+  }, [nonce, hydrated]);
 
   useEffect(() => {
     if (!open) {
@@ -69,9 +103,15 @@ function ChatPanel({ open }: { open: boolean }) {
       panelRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
     }, 120);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        chatWidget.close();
+      if (e.key !== "Escape") {
+        return;
       }
+      // Escape đóng lớp AI Inspector trước, lần sau mới thu nhỏ khung chat.
+      if (inspectingRef.current) {
+        setInspecting(false);
+        return;
+      }
+      chatWidget.close();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -118,6 +158,21 @@ function ChatPanel({ open }: { open: boolean }) {
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
+            onClick={() => setInspecting((v) => !v)}
+            aria-pressed={inspecting}
+            aria-label="AI Inspector: xem Agent đã làm gì"
+            title="AI Inspector"
+            className={cn(
+              "press tap-target flex size-9 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--plum)]",
+              inspecting
+                ? "bg-[var(--plum-soft)] text-[var(--plum)]"
+                : "text-[var(--ink-dim)] hover:bg-[var(--surface-warm)] hover:text-[var(--ink)]"
+            )}
+          >
+            <ScanSearch className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             onClick={chat.resetSession}
             aria-label="Bắt đầu cuộc trò chuyện mới"
             title="Cuộc trò chuyện mới"
@@ -137,7 +192,10 @@ function ChatPanel({ open }: { open: boolean }) {
           </Link>
           <button
             type="button"
-            onClick={() => chatWidget.close()}
+            onClick={() => {
+              setInspecting(false);
+              chatWidget.close();
+            }}
             aria-label="Thu nhỏ khung chat"
             title="Thu nhỏ"
             className="press tap-target flex size-9 items-center justify-center rounded-full text-[var(--ink-dim)] hover:bg-[var(--surface-warm)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
@@ -147,14 +205,19 @@ function ChatPanel({ open }: { open: boolean }) {
         </div>
       </div>
 
-      <MessageList
-        compact
-        messages={chat.messages}
-        isStreaming={isStreaming}
-        onSelectPrompt={sendPrompt}
-        onRetryLast={chat.retryLast}
-        onSimulatePayment={chat.simulateOrderPayment}
-      />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <MessageList
+          compact
+          messages={chat.messages}
+          isStreaming={isStreaming}
+          onSelectPrompt={sendPrompt}
+          onRetryLast={chat.retryLast}
+          onSimulatePayment={chat.simulateOrderPayment}
+        />
+        {inspecting ? (
+          <AiInspector messages={chat.messages} onClose={() => setInspecting(false)} />
+        ) : null}
+      </div>
 
       <div className="shrink-0 pb-[env(safe-area-inset-bottom)]">
         {chat.needsDemoCode ? (
@@ -190,7 +253,7 @@ function ChatPanel({ open }: { open: boolean }) {
  */
 function ChatWidgetInner() {
   const pathname = usePathname();
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const { open, mounted } = useChatWidget();
   const { open: listOpen } = useShortlist();
   const { scrollY } = useScroll();

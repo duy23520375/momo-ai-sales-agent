@@ -18,7 +18,6 @@ import {
   motion,
   useMotionTemplate,
   useMotionValue,
-  useReducedMotion,
   useSpring,
   useTransform,
   type MotionValue,
@@ -33,6 +32,7 @@ import { useChatWidget } from "./chat-widget";
 import { flyToShortlist } from "./fly-to-shortlist";
 import { shortlist } from "./shortlist";
 import { useCatalog } from "./use-catalog";
+import { useReducedMotionSafe } from "./Reveal";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
@@ -91,7 +91,7 @@ const DESK_PRESETS: DeskPreset[] = [
 ];
 
 function Headline() {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const lines: { words: string[]; accentFrom?: number }[] = [
     { words: ["Góc", "làm", "việc", "chuẩn", "gu,"] },
     { words: ["AI", "chọn", "đúng", "từng", "món."], accentFrom: 0 },
@@ -131,7 +131,7 @@ function Headline() {
 }
 
 function PromptCycler() {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -290,7 +290,7 @@ const slideVariants = {
 };
 
 function DeskSetupWorkbench() {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const catalog = useCatalog();
   const [[activeIdx, direction], setSlide] = useState<[number, number]>([0, 0]);
   const [addedBatch, setAddedBatch] = useState(false);
@@ -607,7 +607,7 @@ function HeroStage({
 export function Hero() {
   const heroRef = useRef<HTMLElement>(null);
   usePauseOffscreen(heroRef);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const totalCount = useCatalog().items.length || 50;
   const mx = useMotionValue(0.5);
   const my = useMotionValue(0.35);

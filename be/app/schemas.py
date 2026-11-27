@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -34,6 +34,26 @@ class ProductItemOut(BaseModel):
     description: str
     specs: dict[str, Any]
     image_url: str | None = None
+    wholesale_min_qty: int = 10
+    wholesale_discount_pct: int = 5
+
+
+class CompatDeviceOut(BaseModel):
+    key: str
+    label: str
+
+
+class CompatItemOut(BaseModel):
+    sku: str
+    status: Literal["ok", "warn", "no", "neutral"]
+    reason: str
+    suggest_sku: str | None = None
+
+
+class CompatibilityResponse(BaseModel):
+    device: CompatDeviceOut
+    devices: list[CompatDeviceOut]
+    items: list[CompatItemOut]
 
 
 class ProductsListResponse(BaseModel):

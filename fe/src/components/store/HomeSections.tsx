@@ -15,7 +15,7 @@ import {
   RotateCcw,
   ShoppingBag,
 } from "lucide-react";
-import { animate, motion, useInView, useReducedMotion } from "motion/react";
+import { animate, motion, useInView } from "motion/react";
 
 import { CATEGORIES, chatHref } from "@/lib/catalog";
 import type { CatalogProduct } from "@/lib/types";
@@ -30,7 +30,7 @@ import {
   usePauseOffscreen,
 } from "./effects";
 import { ProductCard, ProductCardSkeleton } from "./ProductCard";
-import { Reveal, SectionHeading } from "./Reveal";
+import { Reveal, SectionHeading, useReducedMotionSafe } from "./Reveal";
 import { useCatalog } from "./use-catalog";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
@@ -212,7 +212,7 @@ export function CategoryBento() {
 function CountUp({ to, suffix = "" }: { to: number; suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true });
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
 
   useEffect(() => {
     const node = ref.current;
@@ -404,7 +404,7 @@ const DEMO_TOOLS = [
 function ChatDemo() {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "100000px 0px -120px 0px" });
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const [step, setStep] = useState<DemoStep>(0);
   const [run, setRun] = useState(0);
 
@@ -573,7 +573,7 @@ function ChatDemo() {
 export function AiShowcase() {
   const sectionRef = useRef<HTMLElement>(null);
   usePauseOffscreen(sectionRef);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   return (
     <section ref={sectionRef} id="tro-ly-ai" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-6 sm:px-8">
       <div className="theme-dark edge-glow relative isolate overflow-hidden rounded-[2rem] bg-[var(--panel)] px-5 py-16 text-[var(--ink)] sm:rounded-[2.5rem] sm:px-12 sm:py-22">
@@ -582,7 +582,7 @@ export function AiShowcase() {
         <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14">
           <div>
             <SectionHeading
-              index="03"
+              index="04"
               eyebrow="Trợ lý TechDesk"
               title={
                 <>

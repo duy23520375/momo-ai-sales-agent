@@ -1,19 +1,56 @@
 "use client";
 
-import { MotionConfig, motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
+import { MotionConfig, motion } from "motion/react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
+const noopSubscribe = () => () => {};
+const REDUCE_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReduce(onChange: () => void) {
+  const mq = window.matchMedia(REDUCE_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
+/**
+ * Thay cho `useReducedMotion()` của motion (trả null ở server nhưng true ngay lần render đầu ở
+ * client → lệch hydration khi dùng trong `initial`). Lúc hydrate luôn là false cho khớp HTML server,
+ * ngay sau đó mới đọc giá trị thật.
+ */
+export function useReducedMotionSafe(): boolean {
+  return useSyncExternalStore(
+    subscribeReduce,
+    () => window.matchMedia(REDUCE_QUERY).matches,
+    () => false
+  );
+}
+
+/**
+ * `reducedMotion="user"` bỏ transform ngay ở lần render đầu phía client, lệch với HTML server
+ * (lỗi hydration khi khách bật giảm chuyển động). Lúc hydrate dùng "never" cho khớp server, sau đó
+ * mới chuyển sang "user": mọi animation còn lại vẫn tôn trọng prefers-reduced-motion.
+ */
 export function StoreMotion({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  const mode = useSyncExternalStore(
+    noopSubscribe,
+    () => "user" as const,
+    () => "never" as const
+  );
+  return <MotionConfig reducedMotion={mode}>{children}</MotionConfig>;
 }
 
 // Mở rộng vùng quan sát lên phía trên thật xa: phần tử đã bị cuộn vượt qua (nhảy anchor,
 // phím End, vuốt nhanh) vẫn được tính là đã thấy, không bao giờ kẹt ở trạng thái ẩn.
 export const REVEAL_MARGIN = "100000px 0px -80px 0px";
 
-/** Hiện dần khi cuộn tới (chỉ chạy trên GPU với opacity + translateY, không dùng filter blur). */
+/**
+ * Hiện dần khi cuộn tới (chỉ chạy trên GPU với opacity + translateY, không dùng filter blur).
+ * Không rẽ nhánh `initial` theo `useReducedMotion()` để SSR và lần render đầu trên client luôn
+ * trùng khớp 100% (tránh lỗi hydration); `<MotionConfig reducedMotion="user">` ở `StoreMotion`
+ * tự động tắt dịch chuyển cho người dùng bật giảm chuyển động.
+ */
 export function Reveal({
   children,
   delay = 0,
@@ -25,14 +62,13 @@ export function Reveal({
   y?: number;
   className?: string;
 }) {
-  const reduce = useReducedMotion();
   return (
     <motion.div
       className={className}
-      initial={{ opacity: 0, y: reduce ? 0 : y }}
+      initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: REVEAL_MARGIN }}
-      transition={{ duration: 0.45, delay: reduce ? 0 : delay, ease: EASE_OUT }}
+      transition={{ duration: 0.45, delay, ease: EASE_OUT }}
     >
       {children}
     </motion.div>
@@ -57,7 +93,6 @@ export function SectionHeading({
   description?: ReactNode;
   align?: "left" | "center";
 }) {
-  const reduce = useReducedMotion();
   const center = align === "center";
   return (
     <div className={center ? "mx-auto max-w-2xl text-center" : "max-w-2xl"}>
@@ -72,7 +107,7 @@ export function SectionHeading({
         <motion.span
           aria-hidden="true"
           className="h-px w-10 origin-left bg-gradient-to-r from-[var(--neon-pink)] to-[var(--neon-violet)]"
-          initial={{ scaleX: reduce ? 1 : 0 }}
+          initial={{ scaleX: 0 }}
           whileInView={{ scaleX: 1 }}
           viewport={{ once: true, margin: REVEAL_MARGIN }}
           transition={{ duration: 0.7, ease: EASE_OUT }}

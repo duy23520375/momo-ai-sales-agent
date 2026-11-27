@@ -1,11 +1,10 @@
-import inspect
 import json
 import logging
 import re
 import unicodedata
 from collections.abc import Awaitable, Callable
 from functools import lru_cache
-from typing import Any
+from typing import Any, Protocol
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -27,7 +26,7 @@ from app.guardrails.checks import (
     run_guardrails,
 )
 from app.services.account_store import load_customer_context
-from app.services.customer_core import normalize_vn_phone
+from app.services.customer_core import normalize_vn_phone, sanitize_single_line_text
 from app.services.order_core import (
     CONFIRMATION_REQUIRED_RESULT,
     aggregate_order_items,
@@ -545,16 +544,8 @@ _PROFILE_VALUE_MAX = 200
 
 
 def _profile_value(raw: Any, *, max_len: int = _PROFILE_VALUE_MAX) -> str:
-    """Giá trị hồ sơ do khách tự nhập → đúng 1 dòng dữ liệu sạch: chuẩn hóa NFKC, bỏ ký tự điều
-    khiển, gộp khoảng trắng và khử dấu ngoặc vuông để không giả mạo được tiêu đề '[HỆ THỐNG]'."""
-    normalized = unicodedata.normalize("NFKC", str(raw or ""))
-    without_ctrl = "".join(
-        " " if ch.isspace() else ch
-        for ch in normalized
-        if ch.isspace() or unicodedata.category(ch)[0] != "C"
-    )
-    value = " ".join(without_ctrl.split())[:max_len]
-    return value.replace("[", "(").replace("]", ")")
+    """Giá trị hồ sơ do khách tự nhập → đúng 1 dòng dữ liệu sạch dùng chung `customer_core`."""
+    return sanitize_single_line_text(raw, max_length=max_len, neutralize_brackets=True) or ""
 
 
 def _format_customer_context(profile: dict[str, Any] | None) -> str:
@@ -707,6 +698,12 @@ async def _fetch_live_order_statuses(order_codes: set[str]) -> dict[str, dict[st
         return {}
 
 
+class CustomerFetcher(Protocol):
+    def __call__(
+        self, customer_id: int, *, password_tag: str | None = None
+    ) -> Awaitable[dict[str, Any] | None]: ...
+
+
 def build_graph(
     llm: Any | None = None,
     tools_by_name: dict[str, Any] | None = None,
@@ -714,7 +711,7 @@ def build_graph(
     vision_llm: Any | None = None,
     graceful_live_error: bool = False,
     order_status_fetcher: Callable[[set[str]], Awaitable[dict[str, dict[str, Any]]]] | None = None,
-    customer_fetcher: Callable[[int], Awaitable[dict[str, Any] | None]] | None = None,
+    customer_fetcher: CustomerFetcher | None = None,
 ) -> Any:
     active_tools = tools_by_name if tools_by_name is not None else TOOLS_BY_NAME
     active_llm = llm if llm is not None else get_llm(list(active_tools.values()))
@@ -743,15 +740,6 @@ def build_graph(
         return cached_live_orders[cache_key]
 
     cached_profiles: dict[tuple[str, int, str], dict[str, Any] | None] = {}
-    fetcher_accepts_tag = False
-    if customer_fetcher is not None:
-        try:
-            sig = inspect.signature(customer_fetcher)
-            fetcher_accepts_tag = "password_tag" in sig.parameters or any(
-                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-            )
-        except (TypeError, ValueError):
-            fetcher_accepts_tag = False
 
     async def _get_customer_profile(
         state: AgentState, config: RunnableConfig | None
@@ -767,12 +755,7 @@ def build_graph(
         if cache_key not in cached_profiles:
             if len(cached_profiles) >= _LIVE_ORDER_CACHE_MAX:
                 cached_profiles.pop(next(iter(cached_profiles)))
-            if fetcher_accepts_tag:
-                cached_profiles[cache_key] = await customer_fetcher(  # type: ignore[call-arg]
-                    raw_id, password_tag=pwd_tag
-                )
-            else:
-                cached_profiles[cache_key] = await customer_fetcher(raw_id)
+            cached_profiles[cache_key] = await customer_fetcher(raw_id, password_tag=pwd_tag)
         return cached_profiles[cache_key]
 
     async def agent_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:

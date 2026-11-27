@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { PendingImageAttachment } from "@/components/chat/Composer";
+import { coShopping } from "@/components/store/co-shopping";
 import { CHAT_SESSION_KEY, onIdentityChange } from "@/lib/auth";
 import {
   ApiRequestError,
@@ -60,11 +61,17 @@ export interface UseChatSessionOptions {
  */
 export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {}) {
   const getInitialPromptRef = useRef(getInitialPrompt);
+  // Câu hỏi gửi sẵn được giữ lại tới khi gửi thật: StrictMode (dev) chạy effect mount 2 lần,
+  // lần 1 bị hủy ngay — nếu đọc thẳng từ hàng đợi thì lần 2 không còn gì để gửi.
+  const initialPromptRef = useRef<string | null>(null);
   const sessionIdRef = useRef<string>("");
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [input, setInput] = useState<string>("");
   const [attachment, setAttachment] = useState<PendingImageAttachment | null>(null);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
+  // true khi đã nạp xong lịch sử (và xoay phiên nếu bị 403): mọi hành động 1-chạm từ cửa hàng
+  // (ảnh mẫu, file, câu hỏi) chỉ được chạy sau mốc này để không gửi nhầm vào session_id cũ.
+  const [hydrated, setHydrated] = useState(false);
   const [enteredDemoCode, setEnteredDemoCode] = useState<string | null>(null);
   const storedDemoCode = useSyncExternalStore(subscribeToStoredDemoCode, readStoredDemoCode, () => "");
   const demoAccessCode = enteredDemoCode ?? storedDemoCode;
@@ -73,7 +80,10 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
   const abortRef = useRef<AbortController | null>(null);
   const blobUrlRef = useRef<string | null>(null);
   // Giữ tham chiếu tới runTurn mới nhất để effect khởi tạo gửi câu hỏi từ trang cửa hàng.
-  const runTurnRef = useRef<((params: { text: string }) => Promise<void>) | null>(null);
+  const runTurnRef = useRef<
+    | ((params: { text: string; imageRef?: string | null; imageUrl?: string | null }) => Promise<void>)
+    | null
+  >(null);
 
   function revokeTrackedBlobUrl() {
     if (blobUrlRef.current) {
@@ -98,7 +108,10 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     sessionIdRef.current = id;
 
     // Câu hỏi gửi sẵn (từ URL ?q= hoặc từ nút "Hỏi AI" trên cửa hàng), chỉ đọc 1 lần khi mount.
-    const initialPrompt = getInitialPromptRef.current?.().trim().slice(0, 1000) ?? "";
+    if (initialPromptRef.current === null) {
+      initialPromptRef.current = getInitialPromptRef.current?.().trim().slice(0, 1000) ?? "";
+    }
+    const initialPrompt = initialPromptRef.current;
 
     const controller = new AbortController();
     async function hydrate() {
@@ -156,7 +169,12 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
       }
     }
     void hydrate().then(() => {
-      if (initialPrompt && !controller.signal.aborted) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      setHydrated(true);
+      if (initialPrompt) {
+        initialPromptRef.current = "";
         void runTurnRef.current?.({ text: initialPrompt });
       }
     });
@@ -208,6 +226,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     setInput("");
     setAttachment(null);
     setIsStreaming(false);
+    coShopping.clear();
   }
 
   function updateDemoCode(code: string) {
@@ -241,9 +260,10 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     return true;
   }
 
-  async function handleAttachFile(file: File) {
+  /** Tải ảnh lên và gắn vào ô soạn tin; trả `image_ref` khi thành công. */
+  async function handleAttachFile(file: File): Promise<string | null> {
     if (isStreaming || needsDemoCode) {
-      return;
+      return null;
     }
     const previewUrl = URL.createObjectURL(file);
     revokeTrackedBlobUrl();
@@ -263,7 +283,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         demoAccessCode,
       });
       if (blobUrlRef.current !== previewUrl) {
-        return;
+        return null;
       }
       setAttachment({
         previewUrl,
@@ -273,13 +293,14 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         uploading: false,
         error: null,
       });
+      return uploaded.image_ref;
     } catch (err) {
       if (blobUrlRef.current !== previewUrl) {
-        return;
+        return null;
       }
       if (handleDemoAccessError(err)) {
         handleRemoveAttachment();
-        return;
+        return null;
       }
       const message = err instanceof Error ? err.message : "Không tải ảnh lên được.";
       setAttachment({
@@ -290,7 +311,26 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         uploading: false,
         error: message,
       });
+      return null;
     }
+  }
+
+  /** 1 chạm: tải ảnh lên rồi gửi luôn kèm câu hỏi (vd biên lai từ trang tài khoản). */
+  async function handleSendFile(file: File, prompt: string) {
+    const imageRef = await handleAttachFile(file);
+    if (!imageRef) {
+      // Lỗi tải ảnh vẫn hiện trên ô đính kèm để khách thử lại; điền sẵn câu hỏi.
+      setInput(prompt);
+      return;
+    }
+    revokeTrackedBlobUrl();
+    setInput("");
+    setAttachment(null);
+    void runTurnRef.current?.({
+      text: prompt.trim() || DEFAULT_IMAGE_PROMPT,
+      imageRef,
+      imageUrl: resolveApiAssetUrl(`/api/uploads/${imageRef}`),
+    });
   }
 
   function handleRemoveAttachment() {
@@ -402,6 +442,15 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
               text: evt.data.text,
               artifacts: evt.data.artifacts,
             }));
+            const extracted = coShopping.extractFromArtifacts(evt.data.artifacts);
+            if (extracted) {
+              coShopping.publish({
+                skus: extracted.skus,
+                relatedSkus: extracted.relatedSkus,
+                label: text,
+                activateFilter: true,
+              });
+            }
           } else if (evt.event === "error") {
             const rawErr = (evt.data.message ?? "").trim();
             const safeErr =
@@ -464,6 +513,19 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
       return;
     }
     void runTurn({ text });
+  }
+
+  function handleSendSample(sampleRef: string, rawPrompt: string) {
+    const cleanRef = sampleRef.trim();
+    if (!cleanRef || isStreaming || needsDemoCode) {
+      return;
+    }
+    const text = rawPrompt.trim() || DEFAULT_IMAGE_PROMPT;
+    const imageUrl = resolveApiAssetUrl(`/api/uploads/${cleanRef}`);
+    revokeTrackedBlobUrl();
+    setInput("");
+    setAttachment(null);
+    void runTurn({ text, imageRef: cleanRef, imageUrl });
   }
 
   function handleSubmitComposer() {
@@ -663,11 +725,14 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     attachment,
     isStreaming,
     sendPrompt: handleSendPrompt,
+    sendSample: handleSendSample,
     submitComposer: handleSubmitComposer,
     stopStream: handleStopStream,
     resetSession: handleResetSession,
     retryLast: handleRetryLast,
+    hydrated,
     attachFile: handleAttachFile,
+    sendFile: handleSendFile,
     removeAttachment: handleRemoveAttachment,
     selectSample: handleSelectSample,
     simulateOrderPayment: handleSimulateOrderPayment,

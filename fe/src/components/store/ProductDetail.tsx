@@ -12,7 +12,7 @@ import {
   Plus,
   ShieldCheck,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 
 import {
   chatHref,
@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { CatalogError } from "./HomeSections";
 import { ProductCard } from "./ProductCard";
-import { Reveal } from "./Reveal";
+import { Reveal, useReducedMotionSafe } from "./Reveal";
 import { flyToShortlist } from "./fly-to-shortlist";
 import { shortlist } from "./shortlist";
 import { AuroraBackdrop } from "./effects";
@@ -36,7 +36,7 @@ const LIST_SPECS = new Set(["in_the_box", "use_cases"]);
 
 function ZoomImage({ src, alt, dim }: { src: string; alt: string; dim: boolean }) {
   const imgRef = useRef<HTMLImageElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
 
   function handleMove(e: PointerEvent<HTMLDivElement>) {
     const img = imgRef.current;
@@ -81,7 +81,7 @@ function ZoomImage({ src, alt, dim }: { src: string; alt: string; dim: boolean }
 }
 
 function StockMeter({ stock }: { stock: number }) {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const ratio = Math.min(1, stock / 30);
   const tone = stock <= 0 ? "#8A877F" : stock <= 5 ? "#FBBF24" : "#34D399";
   return (
@@ -120,7 +120,7 @@ function safeDecodeSku(raw: string): string {
 export function ProductDetail({ params }: { params: Promise<{ sku: string }> }) {
   const { sku: rawSku } = use(params);
   const sku = safeDecodeSku(rawSku);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const catalog = useCatalog();
   const [added, setAdded] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

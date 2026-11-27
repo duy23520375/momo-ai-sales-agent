@@ -351,7 +351,7 @@ _PROFILE = {
 
 
 async def _run_turn(customer_id: int | None) -> dict[str, Any]:
-    async def fetch(_: int) -> dict[str, Any]:
+    async def fetch(_: int, *, password_tag: str | None = None) -> dict[str, Any]:
         return _PROFILE
 
     graph = build_graph(

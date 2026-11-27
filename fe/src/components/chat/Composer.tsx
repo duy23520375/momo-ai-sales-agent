@@ -27,6 +27,17 @@ const QUICK_CHIPS = [
 
 const VISION_SAMPLE_CHIPS = [
   {
+    label: "Ảnh rối dây",
+    sampleRef: "sample:desk_messy_cables.png",
+    prompt:
+      "Mình gửi ảnh góc bàn hiện tại đang bị rối dây và thiếu cổng kết nối, nhờ shop bắt bệnh và gợi ý combo Hub USB-C, sạc GaN & khay đi dây đồng bộ ạ.",
+  },
+  {
+    label: "Ảnh góc bàn",
+    sampleRef: "sample:desk_setup_sample.png",
+    prompt: "Mình gửi ảnh góc làm việc hiện tại, nhờ shop tư vấn thêm phụ kiện công thái học phù hợp ạ.",
+  },
+  {
     label: "Ảnh sỉ B2B",
     sampleRef: "sample:b2b_shopping_list.png",
     prompt: "Nhờ shop đọc danh sách thiết bị trong ảnh này và tính báo giá sỉ B2B giúp mình.",
@@ -35,11 +46,6 @@ const VISION_SAMPLE_CHIPS = [
     label: "Ảnh bill DH-0005",
     sampleRef: "sample:bill_valid_DH0005.png",
     prompt: "Mình đã chuyển khoản đơn DH-0005, nhờ shop kiểm tra ảnh biên lai này giúp mình.",
-  },
-  {
-    label: "Ảnh góc bàn",
-    sampleRef: "sample:desk_setup_sample.png",
-    prompt: "Mình gửi ảnh góc làm việc hiện tại, nhờ shop tư vấn thêm phụ kiện phù hợp ạ.",
   },
 ];
 

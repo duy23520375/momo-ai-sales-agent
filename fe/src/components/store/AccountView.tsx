@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import {
   ArrowRight,
@@ -14,8 +14,10 @@ import {
   MessageCircleMore,
   Package,
   Phone,
+  ReceiptText,
   ShoppingBag,
   UserRound,
+  Wrench,
 } from "lucide-react";
 
 import {
@@ -28,6 +30,7 @@ import { chatHref, formatVnd } from "@/lib/catalog";
 import type { Customer, CustomerOrder } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { chatWidget } from "./chat-widget";
 import { AuroraBackdrop } from "./effects";
 import { FormAlert, PasswordField, SubmitButton, TextField } from "./form-fields";
 
@@ -96,6 +99,86 @@ function useMyOrders(customerId: number): OrdersState & { retry: () => void } {
   };
 }
 
+const CLOSED_ORDER_STATUSES = new Set(["cancelled", "refund_approved"]);
+const AFTER_SALE_ORDER_STATUSES = new Set(["confirmed", "shipping", "delivered"]);
+
+/** Hậu mãi 1 chạm: đơn chuyển khoản đang chờ → gửi biên lai; đơn đã thanh toán → bảo hành. */
+function OrderCareActions({ order }: { order: CustomerOrder }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const open = !CLOSED_ORDER_STATUSES.has(order.order_status);
+  const canSendReceipt =
+    open &&
+    order.payment_method === "vietqr" &&
+    (order.payment_status === "pending" || order.payment_status === "review_required");
+  const canClaimWarranty =
+    order.payment_status === "paid" && AFTER_SALE_ORDER_STATUSES.has(order.order_status);
+
+  function handleReceiptPicked(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) {
+      chatWidget.openWithFile(
+        file,
+        `Mình đã chuyển khoản đơn ${order.order_code}, nhờ shop kiểm tra ảnh biên lai này giúp mình.`,
+        { autoSend: true }
+      );
+    }
+  }
+
+  const buttonClass =
+    "press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:min-h-9";
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {canSendReceipt ? (
+        <>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handleReceiptPicked}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className={cn(buttonClass, "bg-[var(--plum)] text-white hover:bg-[var(--plum-hover)]")}
+          >
+            <ReceiptText className="size-4" aria-hidden="true" />
+            Gửi ảnh biên lai
+          </button>
+        </>
+      ) : null}
+      {canClaimWarranty ? (
+        <button
+          type="button"
+          onClick={() =>
+            chatWidget.open(
+              `Đơn ${order.order_code} của mình có sản phẩm gặp lỗi, nhờ shop kiểm tra bảo hành và mở phiếu hỗ trợ giúp mình.`
+            )
+          }
+          className={cn(
+            buttonClass,
+            "border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--plum)] hover:text-[var(--plum)]"
+          )}
+        >
+          <Wrench className="size-4" aria-hidden="true" />
+          Báo lỗi / bảo hành
+        </button>
+      ) : null}
+      <Link
+        href={chatHref(`Kiểm tra giúp mình tình trạng đơn ${order.order_code}`)}
+        className={cn(buttonClass, "px-2 text-[var(--plum)] hover:underline")}
+      >
+        <MessageCircleMore className="size-4" aria-hidden="true" />
+        Hỏi về đơn này
+      </Link>
+    </div>
+  );
+}
+
 function OrderRow({ order }: { order: CustomerOrder }) {
   const itemCount = order.items.reduce((n, it) => n + (Number(it.qty) || 0), 0);
   return (
@@ -135,13 +218,7 @@ function OrderRow({ order }: { order: CustomerOrder }) {
         ) : (
           <span />
         )}
-        <Link
-          href={chatHref(`Kiểm tra giúp mình tình trạng đơn ${order.order_code}`)}
-          className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[13px] font-semibold text-[var(--plum)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--plum)] sm:min-h-0"
-        >
-          <MessageCircleMore className="size-4" aria-hidden="true" />
-          Hỏi trợ lý về đơn này
-        </Link>
+        <OrderCareActions order={order} />
       </div>
     </li>
   );

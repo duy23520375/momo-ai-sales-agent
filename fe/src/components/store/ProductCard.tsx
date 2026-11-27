@@ -9,28 +9,34 @@ import {
   motion,
   useMotionTemplate,
   useMotionValue,
-  useReducedMotion,
   useSpring,
   useTransform,
 } from "motion/react";
 
 import { chatHref, formatVnd, productImage } from "@/lib/catalog";
-import type { CatalogProduct } from "@/lib/types";
+import type { CatalogProduct, CompatItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { CompatBadge } from "./DeviceLens";
 import { flyToShortlist } from "./fly-to-shortlist";
 import { shortlist } from "./shortlist";
+import { useReducedMotionSafe } from "./Reveal";
 
 const TILT_SPRING = { stiffness: 220, damping: 22, mass: 0.6 };
 
 export function ProductCard({
   product,
   priority = false,
+  aiMatch = null,
+  compat = null,
 }: {
   product: CatalogProduct;
   priority?: boolean;
+  aiMatch?: "primary" | "related" | null;
+  /** Nhãn của Ống kính tương thích khi khách đã chọn máy. */
+  compat?: CompatItem | null;
 }) {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const [added, setAdded] = useState(false);
   // Toạ độ con trỏ chuẩn hoá [-0.5, 0.5] -> nghiêng 3D + vệt sáng phản chiếu (chỉ chuột thật)
   const px = useMotionValue(0);
@@ -82,7 +88,13 @@ export function ProductCard({
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       style={reduce ? undefined : { rotateX, rotateY, transformPerspective: 900 }}
-      className="edge-glow group/media @container relative flex h-full flex-col overflow-hidden rounded-2xl bg-[var(--surface)] shadow-[0_20px_40px_-28px_rgb(0_0_0/0.9)] transition-shadow duration-300 hover:shadow-[0_28px_60px_-24px_rgb(124_92_255/0.45)]"
+      className={cn(
+        "edge-glow group/media @container relative flex h-full flex-col overflow-hidden rounded-2xl bg-[var(--surface)] shadow-[0_20px_40px_-28px_rgb(0_0_0/0.9)] transition-shadow duration-300 hover:shadow-[0_28px_60px_-24px_rgb(124_92_255/0.45)]",
+        aiMatch === "primary" &&
+          "ring-2 ring-[#ff2d95]/80 shadow-[0_26px_64px_-22px_rgb(255_45_149/0.55)]",
+        aiMatch === "related" &&
+          "ring-1 ring-cyan-400/65 shadow-[0_22px_50px_-24px_rgb(34_211_238/0.4)]"
+      )}
     >
       <motion.div
         aria-hidden="true"
@@ -107,11 +119,22 @@ export function ProductCard({
             outOfStock && "opacity-55 grayscale"
           )}
         />
-        <span
-          translate="no"
-          className="absolute top-2.5 left-2.5 rounded-full @min-[16rem]:top-3 @min-[16rem]:left-3 border border-white/10 bg-black/55 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-white backdrop-blur-sm"
-        >
-          {product.sku}
+        <span className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5 @min-[16rem]:top-3 @min-[16rem]:left-3">
+          <span
+            translate="no"
+            className="rounded-full border border-white/10 bg-black/55 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-white backdrop-blur-sm"
+          >
+            {product.sku}
+          </span>
+          {aiMatch === "primary" ? (
+            <span className="rounded-full bg-gradient-to-r from-[#ff2d95] to-[#7c5cff] px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">
+              ✦ AI chọn
+            </span>
+          ) : aiMatch === "related" ? (
+            <span className="rounded-full border border-cyan-300/40 bg-black/65 px-2.5 py-0.5 text-xs font-semibold text-cyan-200 backdrop-blur-sm">
+              ⇄ Chuẩn cổng
+            </span>
+          ) : null}
         </span>
         <span
           className={cn(
@@ -155,6 +178,7 @@ export function ProductCard({
           >
             {product.name}
           </Link>
+          <CompatBadge verdict={compat} />
         </div>
 
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2.5 pt-1">

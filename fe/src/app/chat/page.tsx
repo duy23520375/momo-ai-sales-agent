@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, LayoutGrid, ListChecks, RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, LayoutGrid, ListChecks, RotateCcw, ScanSearch } from "lucide-react";
 
+import { AiInspector } from "@/components/chat/AiInspector";
 import { Composer } from "@/components/chat/Composer";
 import { DemoCodeForm } from "@/components/chat/DemoCodeForm";
 import { MessageList } from "@/components/chat/MessageList";
@@ -31,12 +33,27 @@ export default function ChatPage() {
   const session = useAuth();
   const { items: shortlistItems } = useShortlist();
   const shortlistCount = shortlistItems.reduce((n, it) => n + it.qty, 0);
+  const [inspecting, setInspecting] = useState(false);
+
+  // Escape đóng ngăn AI Inspector (không ảnh hưởng ô soạn tin khi ngăn đang đóng).
+  useEffect(() => {
+    if (!inspecting) {
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setInspecting(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inspecting]);
 
   return (
     <StoreMotion>
       <div className="flex h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[var(--paper)]">
       <header className="sticky top-0 z-20 w-full border-b border-[var(--line)] bg-[var(--paper)]/90 px-3 py-2.5 backdrop-blur-xl sm:px-6">
-        <div className="mx-auto flex w-full max-w-4xl min-w-0 items-center justify-between gap-2.5">
+        <div className="mx-auto flex w-full max-w-6xl min-w-0 items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <Link
               href="/"
@@ -99,6 +116,22 @@ export default function ChatPage() {
 
             <button
               type="button"
+              onClick={() => setInspecting((v) => !v)}
+              aria-pressed={inspecting}
+              aria-label="AI Inspector: xem luồng xử lý & Guardrails của Agent"
+              title="AI Inspector"
+              className={`press tap-target flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[var(--plum)] sm:px-3 ${
+                inspecting
+                  ? "border-[var(--plum)] bg-[var(--plum-soft)] text-[var(--plum)]"
+                  : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--line-strong)]"
+              }`}
+            >
+              <ScanSearch className="size-4 text-[var(--plum)]" aria-hidden="true" />
+              <span className="hidden md:inline">AI Inspector</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => shortlist.setOpen(true)}
               aria-label={`Mở danh sách báo giá (${shortlistCount} sản phẩm)`}
               className="press relative flex size-9 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
@@ -122,35 +155,48 @@ export default function ChatPage() {
         </div>
       </header>
 
-      <MessageList
-        messages={chat.messages}
-        isStreaming={chat.isStreaming}
-        onSelectPrompt={chat.sendPrompt}
-        onRetryLast={chat.retryLast}
-        onSimulatePayment={chat.simulateOrderPayment}
-      />
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <MessageList
+            messages={chat.messages}
+            isStreaming={chat.isStreaming}
+            onSelectPrompt={chat.sendPrompt}
+            onRetryLast={chat.retryLast}
+            onSimulatePayment={chat.simulateOrderPayment}
+          />
 
-      {chat.needsDemoCode ? (
-        <DemoCodeForm
-          error={chat.demoAccessError}
-          onSubmit={chat.submitDemoCode}
-          className="mx-auto w-full max-w-3xl px-3 py-2 sm:px-6"
-        />
-      ) : null}
+          {chat.needsDemoCode ? (
+            <DemoCodeForm
+              error={chat.demoAccessError}
+              onSubmit={chat.submitDemoCode}
+              className="mx-auto w-full max-w-3xl px-3 py-2 sm:px-6"
+            />
+          ) : null}
 
-      <Composer
-        value={chat.input}
-        onChange={chat.setInput}
-        onSubmit={chat.submitComposer}
-        onStop={chat.isStreaming ? chat.stopStream : undefined}
-        onQuickSend={chat.sendPrompt}
-        showQuickChips={chat.messages.length > 0}
-        disabled={chat.isStreaming || chat.needsDemoCode}
-        attachment={chat.attachment}
-        onAttachFile={chat.attachFile}
-        onRemoveAttachment={chat.removeAttachment}
-        onSelectSample={chat.selectSample}
-      />
+          <Composer
+            value={chat.input}
+            onChange={chat.setInput}
+            onSubmit={chat.submitComposer}
+            onStop={chat.isStreaming ? chat.stopStream : undefined}
+            onQuickSend={chat.sendPrompt}
+            showQuickChips={chat.messages.length > 0}
+            disabled={chat.isStreaming || chat.needsDemoCode}
+            attachment={chat.attachment}
+            onAttachFile={chat.attachFile}
+            onRemoveAttachment={chat.removeAttachment}
+            onSelectSample={chat.selectSample}
+          />
+        </div>
+
+        {inspecting ? (
+          <aside
+            aria-label="Ngăn AI Inspector"
+            className="absolute inset-0 z-10 lg:relative lg:inset-auto lg:w-[23rem] lg:shrink-0 lg:border-l lg:border-[var(--line)]"
+          >
+            <AiInspector messages={chat.messages} onClose={() => setInspecting(false)} />
+          </aside>
+        ) : null}
+      </div>
 
         <ShortlistDrawer onSubmitPrompt={chat.sendPrompt} isBusy={chat.isStreaming} />
       </div>
