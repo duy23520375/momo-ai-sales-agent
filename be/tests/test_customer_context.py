@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -128,10 +129,29 @@ async def test_chat_stream_passes_logged_in_customer_to_graph(
     monkeypatch.setattr("app.api.chat.get_graph", lambda: _FakeGraph())
     monkeypatch.setattr("app.api.chat.save_chat_turn", _fake_save)
 
-    token = auth_core.issue_token(5)
+    pwd_hash = "scrypt$16384$8$1$c2FsdA$ZGlnZXN0"
+
+    class _Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc: object) -> bool:
+            return False
+
+        async def get(self, model: Any, key: int) -> Any:
+            return SimpleNamespace(id=5, password_hash=pwd_hash) if key == 5 else None
+
+    monkeypatch.setattr("app.services.account_store.SessionLocal", _Session)
+    token = auth_core.issue_token(5, pwd_hash)
+    # Token cấp cho mật khẩu cũ (đã đổi) không còn được nhận là khách đăng nhập.
+    stale_token = auth_core.issue_token(5, "scrypt$16384$8$1$c2FsdA$Y3U")
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        for headers in ({"Authorization": f"Bearer {token}"}, {"Authorization": "Bearer hong"}):
+        for headers in (
+            {"Authorization": f"Bearer {token}"},
+            {"Authorization": "Bearer hong"},
+            {"Authorization": f"Bearer {stale_token}"},
+        ):
             resp = await client.post(
                 "/api/chat/stream",
                 json={"session_id": "sess-ctx", "message": "Chào"},
@@ -144,3 +164,4 @@ async def test_chat_stream_passes_logged_in_customer_to_graph(
     # Token sai bị bỏ qua: vẫn chat như khách vãng lai, không gắn hồ sơ của ai.
     assert seen_configs[1]["configurable"].get("customer_id") is None
     assert saved[1]["customer_id"] is None
+    assert seen_configs[2]["configurable"].get("customer_id") is None

@@ -21,7 +21,14 @@ import { CATEGORIES, chatHref } from "@/lib/catalog";
 import type { CatalogProduct } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { AuroraBackdrop, FlashLayer, ParticleField, ScrollWordReveal, useFlashlight } from "./effects";
+import {
+  AuroraBackdrop,
+  FlashLayer,
+  ParticleField,
+  ScrollWordReveal,
+  useFlashlight,
+  usePauseOffscreen,
+} from "./effects";
 import { ProductCard, ProductCardSkeleton } from "./ProductCard";
 import { Reveal, SectionHeading } from "./Reveal";
 import { useCatalog } from "./use-catalog";
@@ -46,9 +53,12 @@ const MARQUEE_ITEMS: { text: string; brand?: boolean }[] = [
 ];
 
 export function Marquee() {
+  const sectionRef = useRef<HTMLElement>(null);
+  usePauseOffscreen(sectionRef);
   const row = [...MARQUEE_ITEMS, ...MARQUEE_ITEMS];
   return (
     <section
+      ref={sectionRef}
       aria-label="Thương hiệu & tiêu chuẩn dịch vụ"
       className="marquee relative border-y border-[var(--line)] bg-[rgb(var(--tint)/0.02)] py-5"
     >
@@ -561,9 +571,11 @@ function ChatDemo() {
 }
 
 export function AiShowcase() {
+  const sectionRef = useRef<HTMLElement>(null);
+  usePauseOffscreen(sectionRef);
   const reduce = useReducedMotion();
   return (
-    <section id="tro-ly-ai" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-6 sm:px-8">
+    <section ref={sectionRef} id="tro-ly-ai" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-6 sm:px-8">
       <div className="theme-dark edge-glow relative isolate overflow-hidden rounded-[2rem] bg-[var(--panel)] px-5 py-16 text-[var(--ink)] sm:rounded-[2.5rem] sm:px-12 sm:py-22">
         <AuroraBackdrop />
         <ParticleField density={0.7} />
@@ -645,8 +657,10 @@ export function AiShowcase() {
 /* ───────────────────────────── Kêu gọi hành động cuối trang ───────────────────────────── */
 
 export function CtaBand() {
+  const sectionRef = useRef<HTMLElement>(null);
+  usePauseOffscreen(sectionRef);
   return (
-    <section className="mx-auto max-w-7xl px-5 pt-20 sm:px-8">
+    <section ref={sectionRef} className="mx-auto max-w-7xl px-5 pt-20 sm:px-8">
       <Reveal>
         <div className="beam-border relative isolate overflow-hidden rounded-[2rem] bg-[var(--panel)] px-6 py-16 text-center sm:rounded-[2.5rem] sm:px-12 sm:py-20">
           <AuroraBackdrop dense />

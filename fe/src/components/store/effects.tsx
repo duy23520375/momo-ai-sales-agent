@@ -10,11 +10,52 @@ import {
 
 import { cn } from "@/lib/utils";
 
+/* ───────────── Tạm dừng CSS animation khi khuất khỏi khung nhìn / ẩn tab ───────────── */
+
+export function usePauseOffscreen(targetRef: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = targetRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    let inView = true;
+    const sync = () => {
+      if (!inView || document.hidden) {
+        el.dataset.offscreen = "true";
+      } else {
+        delete el.dataset.offscreen;
+      }
+    };
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) {
+          inView = entry.isIntersecting;
+          sync();
+        }
+      },
+      { rootMargin: "120px 0px" }
+    );
+    io.observe(el);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      io.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      delete el.dataset.offscreen;
+    };
+  }, [targetRef]);
+}
+
 /* ───────────── Nền aurora + lưới (mesh-gradient / Aurora UI) ───────────── */
 
 export function AuroraBackdrop({ className, dense = false }: { className?: string; dense?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  usePauseOffscreen(ref);
   return (
-    <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 -z-10 overflow-hidden", className)}>
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className={cn("pointer-events-none absolute inset-0 -z-10 overflow-hidden", className)}
+    >
       <div className="studio-grid absolute inset-0" />
       <div className="aurora top-[-18%] left-[-12%] size-[44rem] bg-[#ff2d95]/40" />
       <div className="aurora top-[4%] right-[-16%] size-[40rem] bg-[#7c5cff]/45" style={{ animationDelay: "-7s" }} />

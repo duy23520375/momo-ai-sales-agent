@@ -234,19 +234,32 @@ export async function fetchChatSession(
   timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
 ): Promise<ChatSessionHistoryResponse> {
   const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  const headers = new Headers();
+  const authToken = readAuthToken();
+  if (authToken) {
+    headers.set("Authorization", `Bearer ${authToken}`);
+  }
   try {
     const response = await apiFetch(
       `/api/chat/sessions/${encodeURIComponent(sessionId)}`,
       {
         method: "GET",
+        headers,
         signal: controller.signal,
       }
     );
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: Không tải được lịch sử phiên chat.`);
+      const detail = await readErrorDetail(
+        response,
+        `HTTP ${response.status}: Không tải được lịch sử phiên chat.`
+      );
+      throw new ApiRequestError(detail, response.status);
     }
     return (await response.json()) as ChatSessionHistoryResponse;
   } catch (err) {
+    if (err instanceof ApiRequestError) {
+      throw err;
+    }
     if (didTimeout()) {
       throw new Error("Tải lịch sử phiên chat quá thời gian chờ.");
     }

@@ -223,10 +223,12 @@ export const auth = {
   },
 
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    await authRequest<void>("/api/auth/me/password", {
+    // Đổi mật khẩu thu hồi mọi token cũ; Backend trả token mới cho phiên hiện tại.
+    const data = await authRequest<AuthResponse>("/api/auth/me/password", {
       method: "POST",
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     });
+    setSignedIn(data.token, data.customer);
   },
 
   async listOrders(signal?: AbortSignal): Promise<CustomerOrder[]> {

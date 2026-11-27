@@ -629,6 +629,22 @@
   }
 }
 
+/* Tạm dừng mọi CSS animation lặp vô hạn khi phần tử đã cuộn khuất khỏi khung nhìn hoặc tab ẩn */
+[data-offscreen="true"] .aurora,
+[data-offscreen="true"] .beam-border::after,
+[data-offscreen="true"] .orbit-spin,
+[data-offscreen="true"] .orbit-spin-rev,
+[data-offscreen="true"] .float-y,
+[data-offscreen="true"] .pulse-ring,
+[data-offscreen="true"] .scan-line,
+[data-offscreen="true"] .marquee-track,
+[data-offscreen="true"] .text-neon,
+[data-offscreen="true"].aurora,
+[data-offscreen="true"].beam-border::after,
+[data-offscreen="true"].marquee .marquee-track {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .text-neon,
   .aurora,

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from sqlalchemy import text
 from app.db import SessionLocal
 from app.models import FAQ, Customer, KBEdge, Order, PaymentReceipt, Product, Ticket
 from app.rag.embedder_client import embed
+from app.services.auth_core import hash_password
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 BATCH_SIZE = 32
@@ -88,9 +90,16 @@ async def seed() -> None:
                 )
             )
 
+        demo_password = os.getenv("DEMO_CUSTOMER_PASSWORD", "").strip()
         phone_to_customer: dict[str, Customer] = {}
         for cust_data in customers_raw:
-            cust = Customer(**cust_data)
+            payload = dict(cust_data)
+            if demo_password and not payload.get("password_hash"):
+                # Tùy chọn gán mật khẩu cho khách mẫu khi chủ máy đặt DEMO_CUSTOMER_PASSWORD.
+                # Khi để trống: password_hash=None để kịch bản nhận diện khách quen qua chat vẫn
+                # chạy tự nhiên, còn /api/auth/register đã từ chối 409 với mọi SĐT tồn tại sẵn.
+                payload["password_hash"] = hash_password(demo_password)
+            cust = Customer(**payload)
             session.add(cust)
             phone_to_customer[cust.phone] = cust
 

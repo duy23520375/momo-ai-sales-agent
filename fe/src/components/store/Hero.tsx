@@ -28,7 +28,7 @@ import { chatHref, formatVnd, productImage } from "@/lib/catalog";
 import type { CatalogProduct } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { AuroraBackdrop, ParticleField } from "./effects";
+import { AuroraBackdrop, ParticleField, usePauseOffscreen } from "./effects";
 import { useChatWidget } from "./chat-widget";
 import { flyToShortlist } from "./fly-to-shortlist";
 import { shortlist } from "./shortlist";
@@ -605,6 +605,8 @@ function HeroStage({
 }
 
 export function Hero() {
+  const heroRef = useRef<HTMLElement>(null);
+  usePauseOffscreen(heroRef);
   const reduce = useReducedMotion();
   const totalCount = useCatalog().items.length || 50;
   const mx = useMotionValue(0.5);
@@ -627,6 +629,7 @@ export function Hero() {
 
   return (
     <section
+      ref={heroRef}
       onPointerMove={handlePointerMove}
       className="relative isolate overflow-clip pt-28 pb-20 sm:pt-36 sm:pb-28"
     >

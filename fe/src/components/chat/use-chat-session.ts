@@ -146,8 +146,13 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
             return prefix.length > 0 ? [...prefix, ...prev] : prev;
           });
         }
-      } catch {
-        // Ignore abort or network errors when backend is unavailable
+      } catch (err) {
+        if (err instanceof ApiRequestError && err.status === 403 && sessionIdRef.current === id) {
+          // Phiên cũ thuộc tài khoản có mật khẩu khác (vd vừa hết hạn token/đổi mật khẩu): cấp phiên mới sạch.
+          const freshId = crypto.randomUUID();
+          window.localStorage.setItem(SESSION_KEY, freshId);
+          sessionIdRef.current = freshId;
+        }
       }
     }
     void hydrate().then(() => {
@@ -415,6 +420,13 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     } catch (err) {
       if (abortRef.current !== controller) {
         return;
+      }
+      if (err instanceof ApiRequestError && err.status === 403) {
+        const freshId = crypto.randomUUID();
+        window.localStorage.setItem(SESSION_KEY, freshId);
+        sessionIdRef.current = freshId;
+        // Xóa các tin nhắn của phiên cũ không còn quyền truy cập, chỉ giữ lượt vừa gửi để thử lại.
+        setMessages((prev) => prev.slice(-2));
       }
       handleDemoAccessError(err);
       if ((err as Error).name === "AbortError") {

@@ -16,7 +16,9 @@ logger = logging.getLogger(__name__)
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
 TOKEN_TTL_SECONDS = 30 * 24 * 3600
-_TOKEN_VERSION = "v1"
+# v2: token gắn dấu vân tay password_hash → đổi mật khẩu là thu hồi mọi token cũ.
+_TOKEN_VERSION = "v2"
+_PASSWORD_TAG_LENGTH = 16
 _SCRYPT_N = 2**14
 _SCRYPT_R = 8
 _SCRYPT_P = 1
@@ -87,16 +89,25 @@ def _sign(payload: str, secret: bytes) -> str:
     return _b64e(hmac.new(secret, payload.encode("ascii"), hashlib.sha256).digest())
 
 
+def password_tag(password_hash: str, *, secret: bytes | None = None) -> str:
+    """Dấu vân tay ngắn (HMAC) của password_hash hiện tại, không làm lộ chính hash."""
+    return _sign(f"pwd:{password_hash}", secret or _secret())[:_PASSWORD_TAG_LENGTH]
+
+
 def issue_token(
     customer_id: int,
+    password_hash: str,
     *,
     now: float | None = None,
     ttl_seconds: int = TOKEN_TTL_SECONDS,
     secret: bytes | None = None,
 ) -> str:
+    key = secret or _secret()
     expires = int((now if now is not None else time.time()) + ttl_seconds)
-    payload = f"{_TOKEN_VERSION}.{int(customer_id)}.{expires}"
-    return f"{payload}.{_sign(payload, secret or _secret())}"
+    payload = (
+        f"{_TOKEN_VERSION}.{int(customer_id)}.{expires}.{password_tag(password_hash, secret=key)}"
+    )
+    return f"{payload}.{_sign(payload, key)}"
 
 
 def read_token(
@@ -104,13 +115,19 @@ def read_token(
     *,
     now: float | None = None,
     secret: bytes | None = None,
-) -> int | None:
-    """Trả customer_id nếu token hợp lệ và còn hạn, ngược lại None."""
-    parts = token.strip().split(".")
-    if len(parts) != 4 or parts[0] != _TOKEN_VERSION:
+) -> tuple[int, str] | None:
+    """Trả (customer_id, password_tag) nếu token đúng chữ ký và còn hạn, ngược lại None.
+
+    Người gọi PHẢI đối chiếu password_tag với password_hash hiện tại (xem `token_matches`).
+    """
+    cleaned = token.strip()
+    if not cleaned or not cleaned.isascii():
         return None
-    payload = ".".join(parts[:3])
-    if not hmac.compare_digest(parts[3], _sign(payload, secret or _secret())):
+    parts = cleaned.split(".")
+    if len(parts) != 5 or parts[0] != _TOKEN_VERSION:
+        return None
+    payload = ".".join(parts[:4])
+    if not hmac.compare_digest(parts[4], _sign(payload, secret or _secret())):
         return None
     try:
         customer_id = int(parts[1])
@@ -119,10 +136,17 @@ def read_token(
         return None
     if customer_id <= 0 or expires < (now if now is not None else time.time()):
         return None
-    return customer_id
+    return customer_id, parts[3]
 
 
-def customer_id_from_header(authorization: str | None) -> int | None:
+def token_matches(tag: str, password_hash: str | None, *, secret: bytes | None = None) -> bool:
+    """Token chỉ còn hiệu lực khi tài khoản còn mật khẩu và mật khẩu chưa đổi kể từ lúc cấp."""
+    if not password_hash or not tag or not tag.isascii():
+        return False
+    return hmac.compare_digest(tag, password_tag(password_hash, secret=secret))
+
+
+def token_from_header(authorization: str | None) -> tuple[int, str] | None:
     """Đọc header `Authorization: Bearer <token>`; sai định dạng/hết hạn → None."""
     if not authorization:
         return None

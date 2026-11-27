@@ -1,8 +1,9 @@
 import logging
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db import SessionLocal
@@ -10,6 +11,21 @@ from app.models import Customer, Order
 from app.services.customer_core import DEFAULT_CUSTOMER_NAME, prepare_customer_upsert
 
 logger = logging.getLogger(__name__)
+
+ACCOUNT_PROTECTED_RESULT: dict[str, Any] = {
+    "ok": False,
+    "error": "ACCOUNT_PROTECTED",
+    "message": (
+        "Số điện thoại này đã có tài khoản TechDesk. Anh/chị đăng nhập tài khoản đó để em dùng "
+        "và cập nhật hồ sơ nhé; trong lúc chưa đăng nhập em vẫn tư vấn bình thường ạ."
+    ),
+}
+
+
+def _authenticated_customer_id(config: RunnableConfig | None) -> int | None:
+    """customer_id do API đặt sau khi xác thực token (không bao giờ lấy từ nội dung chat)."""
+    raw = ((config or {}).get("configurable") or {}).get("customer_id")
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) else None
 
 
 @tool
@@ -24,6 +40,8 @@ async def save_customer_profile(
     tax_id: str | None = None,
     address: str | None = None,
     notes: str | None = None,
+    *,
+    config: RunnableConfig,
 ) -> dict[str, Any]:
     """Lưu hồ sơ khách hàng và nhận diện khách quen qua số điện thoại.
     Gọi khi khách cung cấp SĐT (kèm tên, thiết bị, ngân sách, công ty, mã số thuế,
@@ -69,8 +87,16 @@ async def save_customer_profile(
         if not update_set:
             update_set["phone"] = Customer.phone
 
+        # Hồ sơ đã có mật khẩu chỉ được chính chủ (đã đăng nhập) ghi/đọc: điều kiện nằm ngay trong
+        # câu UPSERT nên không có khe race giữa bước kiểm tra và bước ghi.
+        auth_id = _authenticated_customer_id(config)
+        writable = (
+            Customer.password_hash.is_(None)
+            if auth_id is None
+            else or_(Customer.password_hash.is_(None), Customer.id == auth_id)
+        )
         stmt = insert_stmt.on_conflict_do_update(
-            index_elements=[Customer.phone], set_=update_set
+            index_elements=[Customer.phone], set_=update_set, where=writable
         ).returning(
             Customer.id,
             Customer.name,
@@ -83,7 +109,10 @@ async def save_customer_profile(
 
         async with SessionLocal() as session:
             async with session.begin():
-                row = (await session.execute(stmt)).mappings().one()
+                row = (await session.execute(stmt)).mappings().first()
+                if row is None:
+                    # Trùng SĐT của tài khoản khác: không ghi, không trả PII hay mã đơn.
+                    return dict(ACCOUNT_PROTECTED_RESULT)
                 past_order_count = int(
                     await session.scalar(
                         select(func.count(Order.id)).where(Order.customer_id == row["id"])
@@ -109,13 +138,20 @@ async def save_customer_profile(
                         }
 
         is_returning = not bool(row["is_new"])
+        raw_profile = dict(row["profile"] or {})
+        if auth_id is None and is_returning:
+            # Phiên ẩn danh tra cứu khách vãng lai cũ: ẩn địa chỉ giao hàng và MST cũ đã lưu
+            # (trừ khi chính lượt gọi này vừa cung cấp giá trị mới).
+            for sensitive_key in ("address", "tax_id"):
+                if sensitive_key not in data.profile_patch:
+                    raw_profile.pop(sensitive_key, None)
         customer_data = {
             "id": row["id"],
             "name": row["name"],
             "phone": row["phone"],
             "email": row["email"],
             "customer_type": row["customer_type"],
-            "profile": row["profile"] or {},
+            "profile": raw_profile,
         }
     except Exception:
         logger.exception("Failed to upsert customer profile")

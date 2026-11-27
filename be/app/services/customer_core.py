@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,10 +32,23 @@ class CustomerUpsertData:
     profile_patch: dict[str, Any]
 
 
-def _clean_opt_str(raw: Any) -> str | None:
+def _clean_opt_str(
+    raw: Any,
+    *,
+    max_length: int = 500,
+    neutralize_brackets: bool = False,
+) -> str | None:
     if raw is None:
         return None
-    cleaned = str(raw).strip()
+    normalized = unicodedata.normalize("NFKC", str(raw))
+    without_ctrl = "".join(
+        " " if ch.isspace() else ch
+        for ch in normalized
+        if ch.isspace() or unicodedata.category(ch)[0] != "C"
+    )
+    cleaned = " ".join(without_ctrl.split())[:max_length].strip()
+    if neutralize_brackets:
+        cleaned = cleaned.replace("[", "(").replace("]", ")")
     if not cleaned or cleaned.lower() in _NULL_STRINGS:
         return None
     return cleaned
@@ -138,12 +152,12 @@ def prepare_customer_upsert(
             "message": "Loại khách hàng chỉ hỗ trợ khách lẻ (retail) hoặc doanh nghiệp (b2b).",
         }
 
-    clean_name = _clean_opt_str(name)
-    clean_device = _clean_opt_str(device)
-    clean_company = _clean_opt_str(company)
-    clean_tax_id = _clean_opt_str(tax_id)
-    clean_address = _clean_opt_str(address)
-    clean_notes = _clean_opt_str(notes)
+    clean_name = _clean_opt_str(name, max_length=120, neutralize_brackets=True)
+    clean_device = _clean_opt_str(device, max_length=255, neutralize_brackets=True)
+    clean_company = _clean_opt_str(company, max_length=255, neutralize_brackets=True)
+    clean_tax_id = _clean_opt_str(tax_id, max_length=32, neutralize_brackets=True)
+    clean_address = _clean_opt_str(address, max_length=500, neutralize_brackets=True)
+    clean_notes = _clean_opt_str(notes, max_length=500, neutralize_brackets=True)
 
     profile_patch: dict[str, Any] = {}
     if clean_device is not None:

@@ -10,6 +10,7 @@ from app.services.auth_core import (
 )
 
 SECRET = b"unit-test-secret"
+PWD_HASH = "scrypt$16384$8$1$c2FsdA$ZGlnZXN0"
 
 
 def test_hash_and_verify_password_roundtrip():
@@ -38,39 +39,41 @@ def test_validate_password_length(raw: str, ok: bool):
 
 
 def test_token_roundtrip_and_expiry():
-    token = issue_token(42, now=1_000, ttl_seconds=60, secret=SECRET)
-    assert read_token(token, now=1_030, secret=SECRET) == 42
+    token = issue_token(42, PWD_HASH, now=1_000, ttl_seconds=60, secret=SECRET)
+    claims = read_token(token, now=1_030, secret=SECRET)
+    assert claims is not None and claims[0] == 42
     assert read_token(token, now=1_061, secret=SECRET) is None
 
 
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda t: t.replace("v1.42.", "v1.43."),  # đổi customer_id
+        lambda t: t.replace("v2.42.", "v2.43."),  # đổi customer_id
         lambda t: t[:-2] + ("AA" if not t.endswith("AA") else "BB"),  # hỏng chữ ký
-        lambda t: "v2" + t[2:],  # sai phiên bản
+        lambda t: "v1" + t[2:],  # sai phiên bản (token cũ v1)
         lambda t: "",
         lambda t: "khong-phai-token",
     ],
 )
 def test_token_rejects_tampering(mutate):
-    token = issue_token(42, now=1_000, ttl_seconds=60, secret=SECRET)
+    token = issue_token(42, PWD_HASH, now=1_000, ttl_seconds=60, secret=SECRET)
     assert read_token(mutate(token), now=1_010, secret=SECRET) is None
 
 
 def test_token_rejects_other_secret():
-    token = issue_token(42, now=1_000, ttl_seconds=60, secret=SECRET)
+    token = issue_token(42, PWD_HASH, now=1_000, ttl_seconds=60, secret=SECRET)
     assert read_token(token, now=1_010, secret=b"secret-khac") is None
 
 
 def test_customer_id_from_authorization_header(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(auth_core, "_secret", lambda: SECRET)
-    token = issue_token(7)
-    assert auth_core.customer_id_from_header(f"Bearer {token}") == 7
-    assert auth_core.customer_id_from_header(f"bearer {token}") == 7
-    assert auth_core.customer_id_from_header(token) is None
-    assert auth_core.customer_id_from_header(None) is None
-    assert auth_core.customer_id_from_header("Bearer ") is None
+    token = issue_token(7, PWD_HASH)
+    tag = auth_core.password_tag(PWD_HASH)
+    assert auth_core.token_from_header(f"Bearer {token}") == (7, tag)
+    assert auth_core.token_from_header(f"bearer {token}") == (7, tag)
+    assert auth_core.token_from_header(token) is None
+    assert auth_core.token_from_header(None) is None
+    assert auth_core.token_from_header("Bearer ") is None
 
 
 async def _post(path: str, payload: dict, headers: dict | None = None):
@@ -102,7 +105,7 @@ async def test_me_requires_valid_token():
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        for headers in ({}, {"Authorization": "Bearer v1.1.1.sai"}):
+        for headers in ({}, {"Authorization": "Bearer v2.1.1.x.sai"}):
             resp = await client.get("/api/auth/me", headers=headers)
             assert resp.status_code == 401
 

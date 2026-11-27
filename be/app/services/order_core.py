@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import case, select
+from sqlalchemy import and_, case, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,16 @@ CONFIRMATION_REQUIRED_RESULT: dict[str, Any] = {
         "sau đó tóm tắt đầy đủ sản phẩm, số lượng, tổng tiền, họ tên, số điện thoại, địa chỉ "
         "và phương thức thanh toán để khách xác nhận ở lượt kế tiếp rồi mới gọi lại với "
         "confirmed_by_user=True."
+    ),
+}
+
+ACCOUNT_ORDER_PROTECTED_RESULT: dict[str, Any] = {
+    "ok": False,
+    "error": "ACCOUNT_PROTECTED",
+    "message": (
+        "Số điện thoại này thuộc tài khoản TechDesk đã đặt mật khẩu. "
+        "Anh/chị vui lòng đăng nhập đúng tài khoản đó (hoặc dùng số điện thoại nhận hàng khác) "
+        "trước khi chốt đơn để bảo mật lịch sử đơn hàng nhé."
     ),
 }
 
@@ -396,6 +406,7 @@ async def create_order_in_session(
     payment_method: str,
     installment_months: int | None,
     confirmed_by_user: bool,
+    authenticated_customer_id: int | None = None,
 ) -> dict[str, Any]:
     if not confirmed_by_user:
         return dict(CONFIRMATION_REQUIRED_RESULT)
@@ -523,17 +534,37 @@ async def create_order_in_session(
             )
             update_set: dict[str, Any] = {
                 "name": case(
-                    (Customer.name == DEFAULT_CUSTOMER_NAME, insert_stmt.excluded.name),
+                    (
+                        and_(
+                            Customer.name == DEFAULT_CUSTOMER_NAME,
+                            Customer.password_hash.is_(None),
+                        ),
+                        insert_stmt.excluded.name,
+                    ),
                     else_=Customer.name,
                 )
             }
             if target_customer_type == "b2b":
-                update_set["customer_type"] = "b2b"
+                update_set["customer_type"] = case(
+                    (Customer.password_hash.is_(None), "b2b"),
+                    else_=Customer.customer_type,
+                )
+            can_link_customer = (
+                Customer.password_hash.is_(None)
+                if authenticated_customer_id is None
+                else or_(
+                    Customer.password_hash.is_(None),
+                    Customer.id == authenticated_customer_id,
+                )
+            )
             cust_upsert_stmt = insert_stmt.on_conflict_do_update(
                 index_elements=[Customer.phone],
                 set_=update_set,
+                where=can_link_customer,
             ).returning(Customer.id, Customer.name)
-            cust_row = (await session.execute(cust_upsert_stmt)).one()
+            cust_row = (await session.execute(cust_upsert_stmt)).first()
+            if cust_row is None:
+                raise _OrderRollback(payload=dict(ACCOUNT_ORDER_PROTECTED_RESULT))
             customer_id = int(cust_row[0])
             stored_customer_name = str(cust_row[1])
 
