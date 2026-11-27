@@ -244,7 +244,7 @@ function ClipPathPresetTabs({
           aria-selected={idx === activeIdx}
           aria-controls={`preset-panel-${preset.id}`}
           onClick={() => onSelect(idx)}
-          className="relative z-10 min-w-0 rounded-full px-2 py-2 text-center text-xs font-semibold text-[var(--ink-dim)] transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:px-2.5 sm:text-[13px]"
+          className="tap-target relative z-10 min-w-0 rounded-full px-2 py-2 text-center text-xs font-semibold text-[var(--ink-dim)] transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:px-2.5 sm:text-[13px]"
         >
           <PresetTabLabel preset={preset} />
         </button>
@@ -375,7 +375,7 @@ function DeskSetupWorkbench() {
                 sizes="(min-width: 1024px) 44vw, 94vw"
                 className="object-cover"
               />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-4 text-white">
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/55 to-transparent p-4 pt-8 text-white">
                 <p className="text-xs font-medium text-white/80">
                   {preset.code} · {preset.skus.length} món đi cùng nhau
                 </p>
@@ -416,12 +416,12 @@ function DeskSetupWorkbench() {
                       <div className="flex items-center gap-1.5">
                         <span
                           translate="no"
-                          className="font-mono text-[11px] font-semibold text-[var(--plum)]"
+                          className="font-mono text-xs font-semibold text-[var(--plum)]"
                         >
                           {sku}
                         </span>
                         {product ? (
-                          <span className="text-[11px] text-[var(--ink-faint)]">
+                          <span className="text-xs text-[var(--ink-faint)]">
                             · {out ? "Tạm hết" : `Còn ${product.stock}`}
                           </span>
                         ) : null}

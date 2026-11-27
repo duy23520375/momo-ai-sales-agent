@@ -385,6 +385,12 @@
   .typing-dot {
     animation: none;
   }
+  /* Chữ hiện dần theo cuộn: hiện đủ ngay, ghi đè style inline của motion */
+  .scroll-word {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
   .press:active:not(:disabled),
   .card-lift:hover,
   .group\/media:hover .media-zoom {

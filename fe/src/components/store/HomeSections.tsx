@@ -147,8 +147,12 @@ export function CategoryBento() {
 
                 <div className="absolute top-4 right-4 left-4 flex items-center justify-between sm:top-5 sm:right-5 sm:left-5">
                   <span
-                    className="flex size-10 items-center justify-center rounded-2xl border border-white/10 bg-black/45 backdrop-blur-md transition-transform duration-300 ease-[var(--ease-out)] group-hover/cat:-translate-y-0.5"
-                    style={{ color: cat.glow, boxShadow: `0 0 24px -6px ${cat.glow}` }}
+                    // Nền màu nhóm + icon trắng: màu glow gốc quá tối, icon màu trên nền đen < 3:1
+                    className="flex size-10 items-center justify-center rounded-2xl border border-white/15 text-white backdrop-blur-md transition-transform duration-300 ease-[var(--ease-out)] group-hover/cat:-translate-y-0.5"
+                    style={{
+                      background: `color-mix(in oklab, ${cat.glow} 78%, black)`,
+                      boxShadow: `0 0 24px -6px ${cat.glow}`,
+                    }}
                   >
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
@@ -427,7 +431,7 @@ function ChatDemo() {
             <p className="text-xs text-emerald-300">Thường trả lời trong vài giây</p>
           </div>
         </div>
-        <span className="hidden shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] font-medium whitespace-nowrap text-white/65 uppercase sm:inline-flex">
+        <span className="hidden shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-xs font-medium whitespace-nowrap text-white/65 uppercase sm:inline-flex">
           Ví dụ
         </span>
       </div>
@@ -614,7 +618,7 @@ export function AiShowcase() {
                         <p className="flex flex-wrap items-baseline gap-2 font-semibold text-white">
                           {j.title}
                           <span
-                            className="font-mono text-[11px] font-semibold"
+                            className="font-mono text-xs font-semibold"
                             style={{ color: j.tone }}
                           >
                             {j.stage}

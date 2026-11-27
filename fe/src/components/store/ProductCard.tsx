@@ -117,7 +117,7 @@ export function ProductCard({
           className={cn(
             // Thẻ hẹp: nhãn tồn kho xuống góc dưới để không đè lên mã SKU
             "absolute right-2.5 bottom-2.5 inline-flex @min-[16rem]:top-3 @min-[16rem]:right-3 @min-[16rem]:bottom-auto",
-            " items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm",
+            " items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold backdrop-blur-sm",
             outOfStock
               ? "border-white/10 bg-black/60 text-white/70"
               : lowStock
@@ -145,7 +145,7 @@ export function ProductCard({
         <div className="min-w-0">
           <p
             translate="no"
-            className="font-mono text-[11px] font-semibold tracking-[0.12em] text-[var(--ink-faint)] uppercase"
+            className="font-mono text-xs font-semibold tracking-[0.12em] text-[var(--ink-faint)] uppercase"
           >
             {product.brand}
           </p>
@@ -162,7 +162,7 @@ export function ProductCard({
             <p className="font-display text-[17px] font-bold tabular-nums text-[var(--ink)] @min-[16rem]:text-[19px]">
               {formatVnd(product.price)}
             </p>
-            <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-[var(--ink-dim)]">
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--ink-dim)]">
               <ShieldCheck className="size-3.5 text-[var(--success)]" aria-hidden="true" />
               Bảo hành {product.warranty_months} tháng
               <span className="sr-only">

@@ -3,7 +3,6 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   motion,
-  useReducedMotion,
   useScroll,
   useTransform,
   type MotionValue,
@@ -280,7 +279,7 @@ function Word({
   const blur = useTransform(progress, range, ["blur(6px)", "blur(0px)"]);
   const y = useTransform(progress, range, ["0.14em", "0em"]);
   return (
-    <motion.span style={{ opacity, filter: blur, y }} className="inline-block">
+    <motion.span style={{ opacity, filter: blur, y }} className="scroll-word inline-block">
       {children}
     </motion.span>
   );
@@ -300,7 +299,6 @@ export function ScrollWordReveal({
   className?: string;
 }) {
   const ref = useRef<HTMLParagraphElement>(null);
-  const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.45"] });
   const words = text.split(" ");
   const accentSet = new Set(accent);
@@ -315,7 +313,8 @@ export function ScrollWordReveal({
           const token = <span className={accentSet.has(w) ? "text-neon" : undefined}>{w}</span>;
           return (
             <span key={`${w}-${i}`}>
-              {reduce ? token : <Word progress={scrollYProgress} range={[start, end]}>{token}</Word>}{" "}
+              {/* Luôn render Word để SSR khớp hydrate; reduced-motion do CSS .scroll-word xử lý */}
+              <Word progress={scrollYProgress} range={[start, end]}>{token}</Word>{" "}
             </span>
           );
         })}
