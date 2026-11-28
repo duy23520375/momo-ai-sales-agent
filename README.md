@@ -56,6 +56,8 @@ Rate limit áp dụng mặc định cho chat và tải ảnh. Để mở demo b�
 
 Ban giám khảo mở đường dẫn demo, nhập mã nếu giao diện yêu cầu, rồi bấm **Tiếp tục**. Mã được giữ trong phiên của tab khi tải lại trang và được xóa khi máy chủ từ chối mã. Nếu đang tải ảnh khi mã bị từ chối, nhập lại mã rồi đính kèm lại ảnh. Khi nhận thông báo gửi quá nhanh, chờ số giây hiển thị rồi thử lại.
 
+Để thử `/admin` và các kịch bản thanh toán mẫu, có thể đặt `ALLOW_OWNER_DEMO_LOGIN=true` và `ALLOW_PAYMENT_SIMULATION=true` trên môi trường demo dùng dữ liệu giả lập. Biên lai mẫu chỉ tự xác nhận đơn khi chưa cấu hình webhook SePay. Trên production, giữ hai cờ demo ở `false` và cấu hình `OWNER_PASSWORD`, `AUTH_SECRET` cùng `PAYMENT_WEBHOOK_API_KEY`.
+
 | Cấu hình Backend | Mặc định | Phạm vi |
 | --- | ---: | --- |
 | `CHAT_RATE_PER_IP` | 30 | Lượt chat trên mỗi IP |

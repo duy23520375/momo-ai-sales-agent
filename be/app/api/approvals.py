@@ -1,10 +1,9 @@
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select, update
 
-from app.config import settings
 from app.db import SessionLocal
 from app.models import Order, PaymentReceipt, Product, Ticket
 from app.schemas import (
@@ -21,14 +20,16 @@ from app.services.approval_core import (
     normalize_approval_code,
     normalize_approval_kind,
 )
-from app.services.owner_auth import verify_owner_authorization
+from app.services.owner_auth import require_owner
 from app.services.payment_webhook_core import (
     UNMATCHED_TRANSFER_KEY,
     extract_order_code_from_transfer,
     is_open_customer_claim,
 )
 
-router = APIRouter(prefix="/api/approvals", tags=["approvals"])
+router = APIRouter(
+    prefix="/api/approvals", tags=["approvals"], dependencies=[Depends(require_owner)]
+)
 
 
 def _serialize_approval(ticket: Ticket) -> ApprovalItemOut:
@@ -160,10 +161,7 @@ async def list_approvals(
         default=None, description="Lọc theo b2b_discount | receipt_review | refund_exception"
     ),
     limit: int = Query(default=20, ge=1, le=100),
-    authorization: Annotated[str | None, Header()] = None,
 ) -> ApprovalsListResponse:
-    if settings.is_owner_password_configured:
-        verify_owner_authorization(authorization)
     filters: list[Any] = [Ticket.kind == "approval"]
 
     if status is not None and status.strip():
@@ -579,10 +577,7 @@ async def _decide_approval(
 async def approve_request(
     code: str,
     req: ApprovalDecisionRequest | None = None,
-    authorization: Annotated[str | None, Header()] = None,
 ) -> ApprovalDecisionResponse:
-    if settings.is_owner_password_configured:
-        verify_owner_authorization(authorization)
     return await _decide_approval(code=code, decision="approved", req=req)
 
 
@@ -590,8 +585,5 @@ async def approve_request(
 async def reject_request(
     code: str,
     req: ApprovalDecisionRequest | None = None,
-    authorization: Annotated[str | None, Header()] = None,
 ) -> ApprovalDecisionResponse:
-    if settings.is_owner_password_configured:
-        verify_owner_authorization(authorization)
     return await _decide_approval(code=code, decision="rejected", req=req)

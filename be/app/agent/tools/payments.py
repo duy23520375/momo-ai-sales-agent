@@ -4,7 +4,6 @@ from typing import Any
 from langchain_core.tools import tool
 from sqlalchemy import select
 
-from app.config import settings
 from app.db import SessionLocal
 from app.models import Order
 from app.services.aftersale_core import normalize_order_code
@@ -56,16 +55,10 @@ async def verify_payment_receipt(order_code: str, image_ref: str) -> dict[str, A
             }
 
         extracted = await extract_receipt_from_image(stored.image_ref, data_url)
-        # When live bank webhook (SePay) is active, user-uploaded bills cannot self-verify to paid
-        # before funds arrive; synthetic sample:* test bills keep standalone demo verification.
-        require_bank_webhook = bool(settings.payment_webhook_api_key.strip()) and not (
-            stored.image_ref.startswith("sample:")
-        )
         return await verify_and_reconcile_receipt(
             order_code=norm_code,
             image_ref=stored.image_ref,
             extracted=extracted,
-            require_bank_webhook=require_bank_webhook,
         )
     except Exception:
         logger.exception("Failed to verify payment receipt for %s", norm_code)

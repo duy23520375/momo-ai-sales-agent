@@ -3,9 +3,11 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from app.agent.tools.approvals import request_owner_approval
 from app.api.chat import _summarize_tool_output
+from app.config import settings
 from app.guardrails.checks import ToolRecord, run_guardrails
 from app.main import app
 from app.models import Order, Product, Ticket
@@ -18,6 +20,20 @@ from app.services.approval_core import (
     normalize_approval_kind,
     prepare_approval_request,
 )
+from app.services.owner_auth import issue_owner_token
+
+
+@pytest.fixture(autouse=True)
+def approval_owner_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "owner_password", SecretStr("test-owner-password"))
+
+
+def _approval_client(transport: httpx.ASGITransport) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {issue_owner_token()}"},
+    )
 
 
 @pytest.mark.parametrize(
@@ -510,7 +526,7 @@ async def test_approvals_api_list_approve_reject_and_errors(monkeypatch: pytest.
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         resp_list = await client.get("/api/approvals")
         assert resp_list.status_code == 200
         body = resp_list.json()
@@ -575,7 +591,7 @@ async def test_approvals_api_handles_seeded_open_ticket(monkeypatch: pytest.Monk
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         filtered_b2b = await client.get("/api/approvals?approval_kind=b2b_discount")
         assert filtered_b2b.status_code == 200
         assert filtered_b2b.json()["total"] == 1
@@ -673,7 +689,7 @@ async def test_approvals_api_b2b_updates_pending_order_skips_paid_and_counts_tot
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         # Pagination total must reflect matching count BEFORE limit=1 truncation.
         paged = await client.get("/api/approvals?limit=1")
         assert paged.status_code == 200
@@ -754,7 +770,7 @@ async def test_approvals_api_refund_exception_restores_stock_once_and_skips_on_r
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         # Approving refund_exception restores KB-001 (+2) & WR-001 (+1) with FOR UPDATE.
         ok_resp = await client.post(
             "/api/approvals/AP-0020/approve",
@@ -830,7 +846,7 @@ async def test_b2b_discount_approval_does_not_mutate_refunded_or_cancelled_unpai
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         resp = await client.post(
             "/api/approvals/AP-0030/approve",
             json={"reviewer_note": "Duyệt chiết khấu 15%", "approved_discount_pct": 15},
@@ -878,7 +894,7 @@ async def test_excess_transfer_approval_or_rejection_never_mutates_paid_order_or
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         r_app = await client.post("/api/approvals/AP-0040/approve", json={})
         assert r_app.status_code == 200
         assert r_app.json()["order_updated"] is False
@@ -944,7 +960,7 @@ async def test_owner_assigns_unmatched_transfer_to_order(monkeypatch: pytest.Mon
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         r = await client.post(
             "/api/approvals/AP-0060/approve",
             json={"assign_order_code": "dh0037", "reviewer_note": "Khớp sao kê MoMo"},
@@ -976,7 +992,7 @@ async def test_owner_assign_unmatched_transfer_guards(monkeypatch: pytest.Monkey
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         r_missing = await client.post("/api/approvals/AP-0070/approve", json={})
         assert r_missing.status_code == 400
         r_bad = await client.post(
@@ -1019,7 +1035,7 @@ async def test_owner_assign_keeps_earlier_mismatch_review_open(monkeypatch: pyte
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         r = await client.post(
             "/api/approvals/AP-0080/approve", json={"assign_order_code": "DH-0036"}
         )
@@ -1039,7 +1055,7 @@ async def test_owner_rejects_unmatched_transfer_touches_no_order(
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         r = await client.post(
             "/api/approvals/AP-0090/reject",
             json={"reviewer_note": "Đã hoàn tiền cho khách", "assign_order_code": "DH-0037"},
@@ -1107,7 +1123,7 @@ async def test_approvals_list_drops_stale_candidates(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         r = await client.get("/api/approvals", params={"status": "pending"})
     assert r.status_code == 200
     items = {i["code"]: i for i in r.json()["items"]}
@@ -1134,7 +1150,7 @@ async def test_approving_claim_with_open_candidate_transfer_is_refused(
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         r = await client.post("/api/approvals/AP-0301/approve", json={})
         assert r.status_code == 409
         assert "AP-0300" in r.json()["detail"]
@@ -1159,7 +1175,7 @@ async def test_assign_order_code_only_for_unmatched_transfer_tickets(
     monkeypatch.setattr("app.api.approvals.SessionLocal", lambda: session)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with _approval_client(transport) as client:
         r = await client.post(
             "/api/approvals/AP-0310/approve", json={"assign_order_code": "DH-0135"}
         )

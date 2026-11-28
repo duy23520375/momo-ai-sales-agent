@@ -331,6 +331,8 @@ Tải lại lịch sử hội thoại, tool trace, trạng thái Guardrail và `
 ### `GET /api/approvals`
 
 Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `tickets`), sắp xếp mới nhất trước. Trường `total` trả về **tổng số bản ghi khớp bộ lọc trước khi cắt `limit`**.
+Toàn bộ nhóm `/api/approvals` yêu cầu `Authorization: Bearer <owner_token>` theo mục 8. Thiếu token hoặc token không hợp lệ trả `401`, token khách hàng trả `403`.
+
 
 **Query params:**
 - `status` *(string, optional)*: `pending` | `open` | `approved` | `rejected` *(truyền `pending` hoặc `open` đều trả các phiếu đang chờ duyệt `pending` và `open`)*
@@ -439,8 +441,8 @@ Nhận Webhook biến động số dư chuẩn SePay (xác thực header `Author
 ### `POST /api/chat/stream` — Tool `verify_payment_receipt` (Vision đọc biên lai)
 
 Khi khách gửi ảnh biên lai kèm mã `DH-xxxx`, Agent gọi `verify_payment_receipt(order_code, image_ref)` để trích xuất JSON (`tx_ref`, `amount`, `bank_name`, `receiver_account`, `transfer_time`, `memo`, `status`, `tamper_suspected`) qua Vision LLM, chèn nguyên tử `UNIQUE(tx_ref)` vào `payment_receipts`, phát `order` artifact (và `approval` artifact `AP-xxxx` nếu cần duyệt):
-- `risk_status = "valid"` → cập nhật `payment_status = "paid"`, `order_status = "confirmed"` (chỉ tự động xác nhận khi ảnh vượt qua đủ chốt kiểm tra và không bị chặn bởi chế độ đối soát bắt buộc webhook ngân hàng).
-- Khi đã cấu hình `PAYMENT_WEBHOOK_API_KEY` (đang bật SePay thật), ảnh người dùng tải lên (`img_...`) sẽ chuyển `review_required` (`risk_status = "pending_bank"`) + mở `AP-xxxx` (`awaiting_bank_webhook = true`) cho tới khi SePay báo tiền vào (và tự động duyệt đóng phiếu `AP-xxxx` khi tiền về đủ).
+- Biên lai tải lên khớp thông tin đơn sẽ chuyển `review_required` (`risk_status = "pending_bank"`) và mở `AP-xxxx` để Chủ shop đối chiếu, kể cả khi chưa cấu hình SePay. Khi SePay báo có đủ tiền, Backend tự động xác nhận thanh toán và đóng phiếu đang chờ.
+- Biên lai mẫu đi kèm repo có thể tự chuyển đơn sang `paid` khi khớp đủ thông tin, đã bật `ALLOW_PAYMENT_SIMULATION=true` và để trống `PAYMENT_WEBHOOK_API_KEY`. Chỉ dùng chế độ này với dữ liệu demo giả lập.
 - Các ca rủi ro (`duplicate_tx_ref`, `amount_mismatch`, `memo_mismatch`, `account_mismatch`, `unreadable`, `tampered`, `failed_transfer`) đều chuyển `review_required` và tạo/gộp phiếu `AP-xxxx` (`receipt_review`) trình chủ shop. Ảnh không phải biên lai trả `error = "NOT_A_RECEIPT"` (không đụng đơn).
 
 ### `GET /api/orders/{order_code}/payment-status?session_id={session_id}`
@@ -506,8 +508,8 @@ Nhóm endpoint tách biệt hoàn toàn với tài khoản khách hàng (`§7`):
 | Endpoint | Bảo vệ | Chức năng & Kết quả |
 | --- | --- | --- |
 | `GET /api/admin/auth/config` | Công khai | Trả `{demo_login_enabled, owner_name, owner_username_hint}` (chỉ hiện `owner_username_hint` khi `ALLOW_OWNER_DEMO_LOGIN=true`). |
-| `POST /api/admin/auth/login` | Rate-limit IP (`AUTH_RATE_PER_IP`) | Body `{username, password}` → `200 {token, owner}` hoặc `401`. |
-| `POST /api/admin/auth/demo` | Rate-limit IP | Khi `ALLOW_OWNER_DEMO_LOGIN=true`, cấp nhanh token Chủ shop (`auth_mode="demo"`) cho Ban Giám Khảo bấm thử 1 chạm; khi `false` trả `403`. |
+| `POST /api/admin/auth/login` | Rate-limit IP (`AUTH_RATE_PER_IP`) | Body `{username, password}` → `200 {token, owner}` khi khớp thông tin đã cấu hình. Khi thiếu `OWNER_PASSWORD` hoặc đăng nhập sai, trả `401`. |
+| `POST /api/admin/auth/demo` | Rate-limit IP | Khi `ALLOW_OWNER_DEMO_LOGIN=true`, cấp nhanh token Chủ shop (`auth_mode="demo"`) cho Ban Giám Khảo. Mặc định tắt và trả `403`. Token demo bị từ chối khi chế độ này tắt. |
 | `GET /api/admin/me` | `require_owner` | Trả thông tin Chủ shop đang đăng nhập `{username, name, auth_mode}`. |
 | `GET /api/admin/overview` | `require_owner` | Tổng hợp thời gian thực theo **số nguyên VND** ở Backend: số ca chờ duyệt theo từng loại, `unmatched_transfers_count`, `paid_revenue_vnd`, `pending_revenue_vnd`, thống kê tồn kho, phiếu bảo hành mở và tỷ lệ 5 Khiên Guardrails (`passed`, `retried`, `blocked`, `avg_latency_ms`). |
 | `GET /api/admin/approvals` | `require_owner` | Danh sách `AP-xxxx` kèm `order_context` (bao gồm `preview_discount_vnd` / `preview_total_vnd` tính bằng `Decimal` ở Backend) và `receipt_context` (`image_url`, `receipt_risk`, `risk_reason`, `extracted` OCR, `ledger_rows` từ `payment_receipts`). |
