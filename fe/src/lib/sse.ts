@@ -441,6 +441,7 @@ export async function streamChat({
 
   let receivedMessage = false;
   let receivedError = false;
+  let receivedDone = false;
 
   const dispatchEvent = (evt: SseEvent) => {
     resetEventTimeout();
@@ -449,6 +450,8 @@ export async function streamChat({
       receivedMessage = true;
     } else if (evt.event === "error") {
       receivedError = true;
+    } else if (evt.event === "done") {
+      receivedDone = true;
     }
     onEvent(evt);
   };
@@ -532,19 +535,11 @@ export async function streamChat({
           boundaryIdx = buffer.indexOf("\n\n");
         }
       }
-
-      const tail = buffer.trim();
-      if (tail) {
-        const evt = parseSseBlock(tail);
-        if (evt) {
-          dispatchEvent(evt);
-        }
-      }
     } finally {
       reader.releaseLock();
     }
 
-    if (!receivedMessage && !receivedError && !controller.signal.aborted) {
+    if (!(receivedMessage && receivedDone) && !receivedError && !controller.signal.aborted) {
       throw new Error("Kết nối tới máy chủ bị gián đoạn trước khi hoàn tất phản hồi. Vui lòng thử lại.");
     }
   } catch (err) {
