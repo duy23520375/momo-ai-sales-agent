@@ -18,8 +18,9 @@ from app.api.chat import (
     stream_chat,
 )
 from app.guardrails.checks import ToolRecord, run_guardrails
-from app.models import Order
+from app.models import Order, Ticket
 from app.schemas import ChatRequest
+from app.services import order_core
 from app.services.customer_core import DEFAULT_CUSTOMER_NAME, normalize_vn_phone
 from app.services.order_core import (
     aggregate_order_items,
@@ -455,7 +456,11 @@ async def test_create_order_b2b_saves_b2b_customer_and_updates_default_customer_
     assert result["subtotal"] == 8_900_000
     assert result["discount"] == 445_000
     assert result["total"] == 8_455_000
-    assert result["installment"] == {"months": 6, "monthly": 1_409_167}
+    assert result["installment"] == {
+        "months": 6,
+        "monthly": 1_409_167,
+        "final_monthly": 1_409_165,
+    }
     assert session.products["HUB-001"].stock == 10
     new_b2b = next(c for c in session.customers if c.phone == "0909888777")
     assert new_b2b.name == "Công ty ABC"
@@ -520,6 +525,75 @@ async def test_vietqr_ignores_installment_months_and_installment_below_min_rolls
     assert fail_res["error"] == "INSTALLMENT_NOT_ELIGIBLE"
     assert session2.rolled_back is True
     assert session2.products["CHG-001"].stock == 5
+
+
+@pytest.mark.parametrize(
+    ("ticket_code", "ticket_status", "confirmed_code", "confirmed_total", "expected_total"),
+    [
+        ("AP-0015", "approved", "AP-0015", 756_500, 756_500),
+        ("AP-0015", "approved", None, 890_000, None),
+        ("AP-0015", "approved", "AP-0015", 756_499, None),
+        ("AP-0016", "approved", "AP-0015", 756_500, None),
+        (None, None, "AP-0015", 756_500, None),
+        (None, None, None, 890_000, 890_000),
+        ("AP-0015", "pending", None, 890_000, 890_000),
+        ("AP-0015", "open", None, 890_000, 890_000),
+        ("AP-0015", "pending", "AP-0015", 756_500, None),
+    ],
+)
+async def test_checkout_honors_only_the_confirmed_draft_discount(
+    monkeypatch: pytest.MonkeyPatch,
+    ticket_code: str | None,
+    ticket_status: str | None,
+    confirmed_code: str | None,
+    confirmed_total: int,
+    expected_total: int | None,
+) -> None:
+    session = _build_fake_session()
+    ticket = (
+        Ticket(code=ticket_code, status=ticket_status, payload={"approved_discount_pct": 15})
+        if ticket_code else None
+    )
+
+    async def find_draft_discount(db, chat_session_id, items, *, lock=False):
+        assert db is session and session.in_tx and lock
+        assert chat_session_id == "checkout-chat"
+        assert items == [{"sku": "HUB-001", "qty": 1}]
+        return ticket
+
+    monkeypatch.setattr(order_core, "find_draft_discount", find_draft_discount, raising=False)
+    monkeypatch.setattr(orders_tool_module, "SessionLocal", lambda: session)
+    result = await create_order_with_qr.ainvoke(
+        {
+            "name": "Nguyễn Văn An",
+            "phone": "0901000111",
+            "address": "123 Q7",
+            "items": [{"sku": "HUB-001", "qty": 1}],
+            "confirmed_by_user": True,
+        },
+        config={"configurable": {
+            "chat_session_id": "checkout-chat",
+            "confirmed_quote_total": confirmed_total,
+            "confirmed_quote_approval_code": confirmed_code,
+        }},
+    )
+
+    if expected_total is None:
+        assert result["ok"] is False
+        assert result["error"] == "QUOTE_CHANGED"
+        assert not session.orders
+        assert session.products["HUB-001"].stock == 20
+        assert ticket is None or ticket.order_code is None
+    else:
+        assert result["ok"] is True
+        assert result["total"] == result["artifact"]["amount"] == expected_total
+        assert f"amount={expected_total}" in result["artifact"]["url"]
+        assert session.orders[0].total == expected_total
+        assert session.products["HUB-001"].stock == 19
+        assert result.get("approval_code") == confirmed_code
+        if ticket is not None:
+            assert ticket.order_code == result["order_code"]
+            assert ticket.status == ticket_status
 
 
 async def test_out_of_stock_rollback_excludes_accessories_and_cross_category_related():
@@ -872,6 +946,37 @@ async def test_tool_catches_unexpected_db_error(monkeypatch: pytest.MonkeyPatch)
 
     assert result["ok"] is False
     assert result["error"] == "ORDER_CREATION_FAILED"
+
+
+async def test_tool_returns_committed_order_when_cross_sell_lookup_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = _build_fake_session()
+    monkeypatch.setattr(orders_tool_module, "SessionLocal", lambda: session)
+
+    async def fail_cross_sell(*args: Any, **kwargs: Any) -> None:
+        assert session.committed
+        raise RuntimeError("Cross-sell lookup failed")
+
+    monkeypatch.setattr(order_core, "_find_related_products", fail_cross_sell)
+    result = await create_order_with_qr.ainvoke(
+        {
+            "name": "Nguyễn Văn An",
+            "phone": "0901000111",
+            "address": "123 Nguyễn Văn Linh, Q7, TP.HCM",
+            "items": [{"sku": "HUB-001", "qty": 1}],
+            "confirmed_by_user": True,
+        }
+    )
+
+    assert session.committed
+    assert len(session.orders) == 1
+    assert session.products["HUB-001"].stock == 19
+    assert result["ok"] is True
+    assert result["order_code"] == session.orders[0].order_code
+    assert result["artifact"]["order_code"] == result["order_code"]
+    assert result["artifact"]["amount"] == 890_000
+    assert result["related"] == []
 
 
 async def test_multi_sku_out_of_stock_filters_related_per_source_category_without_shadowing():

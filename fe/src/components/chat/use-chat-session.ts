@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PendingImageAttachment } from "@/components/chat/Composer";
 import { coShopping } from "@/components/store/co-shopping";
 import { CHAT_SESSION_KEY, onIdentityChange } from "@/lib/auth";
+import { isPendingApproval, mergeApprovalUpdates } from "@/lib/chat-approval-updates";
 import {
   ApiRequestError,
   fetchChatSession,
@@ -15,7 +16,13 @@ import {
   streamChat,
   uploadChatImage,
 } from "@/lib/sse";
-import type { ChatArtifact, ChatMessageItem, SseEvent, ToolChipState } from "@/lib/types";
+import type {
+  ChatArtifact,
+  ChatMessageItem,
+  OrderPaymentStatusResponse,
+  SseEvent,
+  ToolChipState,
+} from "@/lib/types";
 
 const SESSION_KEY = CHAT_SESSION_KEY;
 const DEMO_CODE_KEY = "techdesk_demo_access_code";
@@ -563,11 +570,10 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
   }
 
   function applyOrderStatusUpdate(
-    orderCode: string,
-    paymentStatus: string,
-    orderStatus: string,
-    allowSimulation?: boolean
+    update: Pick<OrderPaymentStatusResponse, "order_code" | "payment_status" | "order_status"> &
+      Partial<Pick<OrderPaymentStatusResponse, "allow_simulation" | "total" | "discount">>
   ) {
+    const { order_code, payment_status, order_status, allow_simulation, total, discount } = update;
     setMessages((prev) => {
       let changed = false;
       const next = prev.map((msg) => {
@@ -578,26 +584,47 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         const nextArts: ChatArtifact[] = msg.artifacts.map((art) => {
           if (
             (art.type === "order" || art.type === "qr" || art.type === "vietqr") &&
-            art.order_code === orderCode
+            art.order_code === order_code
           ) {
             if (art.type === "order") {
-              if (art.payment_status !== paymentStatus || art.order_status !== orderStatus) {
+              const nextTotal = total ?? art.total;
+              const nextDiscount = discount ?? art.discount;
+              if (
+                art.payment_status !== payment_status ||
+                art.order_status !== order_status ||
+                art.total !== nextTotal ||
+                art.discount !== nextDiscount
+              ) {
                 msgChanged = true;
-                return { ...art, payment_status: paymentStatus, order_status: orderStatus };
+                return { ...art, payment_status, order_status, total: nextTotal, discount: nextDiscount };
               }
             } else {
-              const nextSim = allowSimulation ?? art.allow_simulation ?? null;
+              const nextSim = allow_simulation ?? art.allow_simulation ?? null;
+              const nextAmount = total ?? art.amount;
               if (
-                art.payment_status !== paymentStatus ||
-                art.order_status !== orderStatus ||
-                (art.allow_simulation ?? null) !== nextSim
+                art.payment_status !== payment_status ||
+                art.order_status !== order_status ||
+                (art.allow_simulation ?? null) !== nextSim ||
+                art.amount !== nextAmount
               ) {
+                let url = art.url;
+                if (art.amount !== nextAmount) {
+                  try {
+                    const updatedQr = new URL(url);
+                    updatedQr.searchParams.set("amount", String(nextAmount));
+                    url = updatedQr.href;
+                  } catch {
+                    // QrBlock already hides malformed QR URLs.
+                  }
+                }
                 msgChanged = true;
                 return {
                   ...art,
-                  payment_status: paymentStatus,
-                  order_status: orderStatus,
+                  payment_status,
+                  order_status,
                   allow_simulation: nextSim,
+                  amount: nextAmount,
+                  url,
                 };
               }
             }
@@ -618,9 +645,83 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     const sid = ensureSessionId();
     const res = await simulateOrderPayment(orderCode, sid);
     if (res.payment_status && res.order_status) {
-      applyOrderStatusUpdate(orderCode, res.payment_status, res.order_status);
+      applyOrderStatusUpdate({
+        order_code: orderCode,
+        payment_status: res.payment_status,
+        order_status: res.order_status,
+      });
     }
   }
+
+  const chatArtifacts = messages.flatMap((message) => message.artifacts ?? []);
+  const hasPendingApproval = chatArtifacts.some(isPendingApproval);
+  // A guest can verify an order after its approval was already shown.
+  const approvalRefreshKey = !hasPendingApproval && !isStreaming
+    ? chatArtifacts
+        .filter(
+          (approval) =>
+            approval.type === "approval" &&
+            approval.status === "approved" &&
+            approval.approval_kind === "b2b_discount" &&
+            approval.order_code &&
+            chatArtifacts.some(
+              (art) =>
+                art.type === "order" &&
+                art.order_code === approval.order_code &&
+                (art.payment_method === "vietqr" || art.payment_method === "installment") &&
+                art.payment_status === "pending"
+            ) &&
+            !chatArtifacts.some(
+              (art) =>
+                (art.type === "qr" || art.type === "vietqr") &&
+                art.order_code === approval.order_code
+            )
+        )
+        .map((approval) => approval.type === "approval" && approval.code)
+        .join(",")
+    : "";
+
+  useEffect(() => {
+    if (!hydrated || (!hasPendingApproval && !approvalRefreshKey)) return;
+    const sid = sessionIdRef.current;
+    if (!sid) return;
+
+    const controller = new AbortController();
+    let loading = false;
+    let accessDenied = false;
+    async function refreshApprovals() {
+      if (loading || accessDenied || controller.signal.aborted || document.hidden ||
+          sessionIdRef.current !== sid) return;
+      loading = true;
+      try {
+        const data = await fetchChatSession(sid, controller.signal);
+        if (data.exists && data.session_id === sid && !controller.signal.aborted) {
+          setMessages((prev) =>
+            sessionIdRef.current === sid && !controller.signal.aborted
+              ? mergeApprovalUpdates(prev, data.messages)
+              : prev
+          );
+        }
+      } catch (error) {
+        accessDenied = error instanceof ApiRequestError &&
+          (error.status === 401 || error.status === 403);
+      } finally {
+        loading = false;
+      }
+    }
+
+    void refreshApprovals();
+    const timer = hasPendingApproval
+      ? window.setInterval(() => void refreshApprovals(), 3000)
+      : undefined;
+    const onVisibility = () => void refreshApprovals();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [hydrated, hasPendingApproval, approvalRefreshKey]);
 
   const pendingOrderCodesKey = Array.from(
     new Set(
@@ -682,12 +783,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
           try {
             const status = await fetchOrderPaymentStatus(code, sid, controller.signal);
             if (!controller.signal.aborted) {
-              applyOrderStatusUpdate(
-                status.order_code,
-                status.payment_status,
-                status.order_status,
-                status.allow_simulation
-              );
+              applyOrderStatusUpdate(status);
             }
           } catch {
             // Ignore transient polling failures

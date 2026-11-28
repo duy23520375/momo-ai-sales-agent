@@ -396,6 +396,23 @@ async def test_request_owner_approval_create_dedup_and_guardrail(
     assert len(session.tickets) == 1
 
 
+async def test_unlinked_discount_approval_is_scoped_to_quoted_basket(monkeypatch):
+    session = _FakeApprovalSession(next_ticket_id=1)
+    monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
+    result = await request_owner_approval.ainvoke(
+        {"kind": "b2b_discount", "summary": "Giảm giá trackpad", "requested_discount_pct": 15},
+        config={"configurable": {
+            "chat_session_id": "draft-session",
+            "discount_draft_items": [{"sku": "MS-005", "qty": 1}],
+        }},
+    )
+    assert result["ok"]
+    assert session.tickets[0].order_code is None
+    assert session.tickets[0].payload["draft_session_id"] == "draft-session"
+    assert session.tickets[0].payload["draft_items"] == {"MS-005": 1}
+    assert "MS-005 × 1" in session.tickets[0].summary
+
+
 async def test_request_owner_approval_rejects_unknown_order(monkeypatch: pytest.MonkeyPatch):
     session = _FakeApprovalSession(orders=[])
     monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)

@@ -126,7 +126,12 @@ export function ApprovalCard({ artifact }: ApprovalCardProps) {
               Đơn {artifact.order_code}
             </Badge>
           ) : null}
-          {typeof artifact.requested_discount_pct === "number" ? (
+          {artifact.status === "approved" && typeof artifact.approved_discount_pct === "number" ? (
+            <Badge variant="outline" className={cn("gap-0.5 font-semibold", statusMeta.className)}>
+              <Percent className="size-3" />
+              <span>Đã duyệt {artifact.approved_discount_pct}%</span>
+            </Badge>
+          ) : typeof artifact.requested_discount_pct === "number" ? (
             <Badge
               variant="outline"
               className="gap-0.5 border-amber-200 bg-amber-50/70 text-[11px] font-semibold text-amber-800"
@@ -140,6 +145,13 @@ export function ApprovalCard({ artifact }: ApprovalCardProps) {
         <p className="rounded-lg border border-[var(--line-strong)] bg-[var(--surface-warm)] px-3 py-2 leading-relaxed text-[var(--ink-dim)]">
           {artifact.summary}
         </p>
+        <div role="status" aria-live="polite">
+          {artifact.customer_message ? (
+            <p className="font-medium leading-relaxed text-[var(--ink)]">
+              {artifact.customer_message}
+            </p>
+          ) : null}
+        </div>
       </CardContent>
     </Card>
   );

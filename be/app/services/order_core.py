@@ -1,3 +1,4 @@
+import logging
 import re
 import unicodedata
 from collections.abc import Iterable
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import Customer, KBEdge, Order, Product
+from app.services.approval_core import find_draft_discount
 from app.services.customer_core import DEFAULT_CUSTOMER_NAME, normalize_vn_phone
 from app.services.pricing_core import (
     INSTALLMENT_MIN_TOTAL,
@@ -18,6 +20,8 @@ from app.services.pricing_core import (
     compute_quote,
 )
 from app.services.vietqr import build_vietqr_url
+
+logger = logging.getLogger(__name__)
 
 REPLACEMENT_EDGE_RELS: tuple[str, ...] = ("REPLACES", "RELATED")
 CROSS_SELL_EDGE_RELS: tuple[str, ...] = ("ACCESSORY_OF", "COMPATIBLE_WITH")
@@ -41,6 +45,15 @@ ACCOUNT_ORDER_PROTECTED_RESULT: dict[str, Any] = {
         "Số điện thoại này thuộc tài khoản TechDesk đã đặt mật khẩu. "
         "Anh/chị vui lòng đăng nhập đúng tài khoản đó (hoặc dùng số điện thoại nhận hàng khác) "
         "trước khi chốt đơn để bảo mật lịch sử đơn hàng nhé."
+    ),
+}
+
+QUOTE_CHANGED_RESULT: dict[str, Any] = {
+    "ok": False,
+    "error": "QUOTE_CHANGED",
+    "message": (
+        "Giá hoặc chiết khấu của đơn đã thay đổi. Hãy báo giá lại, tóm tắt số tiền mới "
+        "và chờ khách xác nhận ở lượt tiếp theo trước khi tạo đơn."
     ),
 }
 
@@ -407,6 +420,9 @@ async def create_order_in_session(
     installment_months: int | None,
     confirmed_by_user: bool,
     authenticated_customer_id: int | None = None,
+    chat_session_id: str | None = None,
+    confirmed_quote_total: int | None = None,
+    confirmed_quote_approval_code: str | None = None,
 ) -> dict[str, Any]:
     if not confirmed_by_user:
         return dict(CONFIRMATION_REQUIRED_RESULT)
@@ -468,6 +484,23 @@ async def create_order_in_session(
 
     try:
         async with session.begin():
+            # Serialize checkout with the owner's decision for this draft.
+            draft_ticket = (
+                await find_draft_discount(session, chat_session_id, normalized_items, lock=True)
+                if chat_session_id
+                else None
+            )
+            approval = (
+                draft_ticket
+                if draft_ticket is not None and draft_ticket.status == "approved"
+                else None
+            )
+            approval_code = approval.code if approval is not None else None
+            if approval_code != confirmed_quote_approval_code or (
+                approval is not None and confirmed_quote_total is None
+            ):
+                return dict(QUOTE_CHANGED_RESULT)
+
             # Lock product rows in deterministic SKU order to prevent deadlocks.
             prod_stmt = (
                 select(Product)
@@ -494,6 +527,9 @@ async def create_order_in_session(
                 products_map,
                 normalized_items,
                 installment_months=effective_installment_months,
+                approved_discount_pct=(
+                    approval.payload["approved_discount_pct"] if approval is not None else None
+                ),
             )
 
             if quote["warnings"] or not quote["lines"]:
@@ -515,6 +551,9 @@ async def create_order_in_session(
                     },
                     problem_skus=problem_skus,
                 )
+
+            if confirmed_quote_total is not None and quote["total"] != confirmed_quote_total:
+                return dict(QUOTE_CHANGED_RESULT)
 
             # Atomic stock deduction on locked rows.
             remaining_stock: dict[str, int] = {}
@@ -585,6 +624,8 @@ async def create_order_in_session(
             session.add(order)
             await session.flush()
             order.order_code = format_order_code(order.id)
+            if draft_ticket is not None:
+                draft_ticket.order_code = order.order_code
             await session.flush()
             order_code = order.order_code
 
@@ -606,14 +647,18 @@ async def create_order_in_session(
         return payload
 
     # Fetch 1-hop cross-sell accessories after commit (locks already released).
-    related_accessories = await _find_related_products(
-        session,
-        source_skus=sorted_skus,
-        exclude_skus=requested_sku_set,
-        allowed_rels=CROSS_SELL_EDGE_RELS,
-        only_in_stock=True,
-        limit=2,
-    )
+    try:
+        related_accessories = await _find_related_products(
+            session,
+            source_skus=sorted_skus,
+            exclude_skus=requested_sku_set,
+            allowed_rels=CROSS_SELL_EDGE_RELS,
+            only_in_stock=True,
+            limit=2,
+        )
+    except Exception:
+        logger.warning("Cross-sell lookup failed for order %s", order_code, exc_info=True)
+        related_accessories = []
 
     vietqr_url: str | None = None
     artifact: dict[str, Any] | None = None
@@ -657,4 +702,6 @@ async def create_order_in_session(
     }
     if artifact is not None:
         result["artifact"] = artifact
+    if approval_code is not None:
+        result["approval_code"] = approval_code
     return result

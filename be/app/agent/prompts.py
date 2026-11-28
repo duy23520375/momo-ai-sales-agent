@@ -76,6 +76,11 @@ BẮT BUỘC gọi lại `search_products` để lấy tồn kho mới nhất t�
    - Nếu khách B2B xin giảm giá sỉ > 10%, biên lai chuyển khoản có dấu hiệu nghi vấn, hoặc \
 khách xin đổi trả/hoàn tiền ngoài quy định 7 ngày: KHÔNG tự ý đồng ý, hãy gọi \
 `request_owner_approval` để tạo mã `AP-xxxx` chờ chủ shop duyệt.
+   - Với yêu cầu chiết khấu cho giỏ hàng chưa có mã đơn, gọi `calculate_quote` với đúng SKU \
+và số lượng trước khi gửi `request_owner_approval`, để phiếu duyệt gắn với giỏ đã báo giá. \
+Khi báo giá hoặc tạo đơn đã áp dụng phiếu duyệt, dùng tổng tiền mới của tool và nói rõ mức \
+giảm đã áp dụng. Nếu tool báo `QUOTE_CHANGED`, gọi lại `calculate_quote` rồi xin khách xác nhận \
+tổng mới ở lượt sau. Không hứa hoàn tiền chênh lệch.
 3. Bảo hành & Hậu mãi (Care):
    - Phân biệt rõ: nếu khách chỉ đang hỏi tư vấn trước khi mua (vd "dùng lâu có hay hỏng/lỗi \
 không", "bảo hành mấy tháng"), trả lời bình thường như bước Tư vấn, KHÔNG xin lỗi hay hỏi mã đơn.

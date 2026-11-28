@@ -192,12 +192,15 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
   "total": 1780000,
   "installment": {
     "months": 6,
-    "monthly": 296667
+    "monthly": 296667,
+    "final_monthly": 296665
   },
   "warnings": []
 }
 ```
 *(Nếu không chọn trả góp hoặc không đủ điều kiện `>= 1.500.000₫` / kỳ hạn khác `3|6`, `installment` trả `null` và kèm mã cảnh báo trong `warnings`.)*
+
+`monthly` áp dụng cho các kỳ đầu. `final_monthly` là số tiền kỳ cuối đã điều chỉnh làm tròn để tổng các kỳ khớp `total`. Báo giá lưu từ trước có thể thiếu `final_monthly`.
 
 3. **`qr`** — Mã VietQR thanh toán động (`amount` luôn khớp `Order.total` để đối chiếu biên lai):
 ```json
@@ -328,11 +331,11 @@ Tải lại lịch sử hội thoại, tool trace, trạng thái Guardrail và `
 
 ## 5. Quản trị Hàng đợi Chủ shop duyệt (HITL — `AP-xxxx`)
 
+Toàn bộ nhóm `/api/approvals` yêu cầu `Authorization: Bearer <owner_token>` theo mục 8. Thiếu token hoặc token không hợp lệ trả `401`, token khách hàng trả `403`.
+
 ### `GET /api/approvals`
 
 Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `tickets`), sắp xếp mới nhất trước. Trường `total` trả về **tổng số bản ghi khớp bộ lọc trước khi cắt `limit`**.
-Toàn bộ nhóm `/api/approvals` yêu cầu `Authorization: Bearer <owner_token>` theo mục 8. Thiếu token hoặc token không hợp lệ trả `401`, token khách hàng trả `403`.
-
 
 **Query params:**
 - `status` *(string, optional)*: `pending` | `open` | `approved` | `rejected` *(truyền `pending` hoặc `open` đều trả các phiếu đang chờ duyệt `pending` và `open`)*
@@ -375,6 +378,7 @@ Toàn bộ nhóm `/api/approvals` yêu cầu `Authorization: Bearer <owner_token
 
 Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `FOR UPDATE`; trả `404` nếu không tồn tại, `409` nếu đã xử lý trước đó):
 - Khi duyệt `b2b_discount` gắn với đơn hàng đang ở trạng thái `payment_status = "pending"`, hệ thống tự tính lại `orders.discount` và `orders.total` theo % được duyệt (`Decimal` + `ROUND_HALF_UP`, `order_updated = true`); không sửa đơn đã `paid` (`order_updated = false`).
+- Với phiếu chiết khấu tạo trước khi có đơn từ chat, backend lưu phiên và danh sách SKU/số lượng của báo giá. Sau khi duyệt, báo giá lại đúng giỏ hàng trong cùng phiên dùng mức đã duyệt. Khách xác nhận tổng mới ở lượt riêng trước khi backend tạo đơn và VietQR, rồi liên kết phiếu với đơn trong cùng transaction. Phiếu cũ thiếu dữ liệu giỏ hàng hoặc phiên cần được duyệt lại với giỏ hàng xác định.
 - Khi duyệt/từ chối `receipt_review` hoặc duyệt `refund_exception` có `order_code`, hệ thống cập nhật trạng thái đơn tương ứng (`order_updated = true`); riêng duyệt `refund_exception` lần đầu trên đơn chưa hủy/hoàn sẽ khóa dòng `Product` (`FOR UPDATE` theo thứ tự SKU) và cộng hoàn tồn kho nguyên tử trong cùng transaction.
 
 **Request body (optional):**
@@ -449,6 +453,10 @@ Khi khách gửi ảnh biên lai kèm mã `DH-xxxx`, Agent gọi `verify_payment
 
 Endpoint không chứa PII và gắn chặt với `session_id` sở hữu artifact đơn hàng (chống dò tuần tự `DH-xxxx`) để Frontend kiểm tra nhanh trạng thái thanh toán của đơn vừa tạo và tự động chuyển thẻ `QrBlock` / `OrderCard` sang trạng thái **Đã nhận thanh toán · Đang chuẩn bị giao hàng** ngay khi tiền về.
 
+`total` và `discount` là tổng tiền phải trả và số tiền chiết khấu hiện tại, tính theo VND. Sau khi Chủ shop duyệt chiết khấu, frontend dùng các giá trị mới để cập nhật thẻ đơn và số tiền trong URL VietQR. Khi tải lại lịch sử phiên, backend đồng bộ các thẻ với cùng dữ liệu đơn hàng.
+
+Khi phiếu `approval` chuyển sang `approved` hoặc `rejected`, `GET /api/chat/sessions/{session_id}` bổ sung `customer_message` vào thẻ phiếu. Phiếu chiết khấu được duyệt có thể có `approved_discount_pct`. Chat cập nhật thẻ đang chờ trong lúc mở phiên. Với đơn VietQR hoặc trả góp đã được xác minh trong phiên và còn chờ thanh toán, API đặt thẻ `qr` hoặc `vietqr` ngay sau phiếu chiết khấu đã duyệt. Thẻ QR có `approval_code` và dùng tổng hiện tại của đơn. Nếu đã có QR cho đơn trong phiên, API chuyển thẻ đó đến phiếu duyệt và giữ thông tin nhận tiền. Phiếu duyệt chưa gắn đơn không tạo đơn hoặc QR.
+
 **Response `200 OK`:**
 ```json
 {
@@ -457,6 +465,7 @@ Endpoint không chứa PII và gắn chặt với `session_id` sở hữu artifa
   "payment_status": "paid",
   "payment_method": "vietqr",
   "total": 1890000,
+  "discount": 0,
   "allow_simulation": true
 }
 ```

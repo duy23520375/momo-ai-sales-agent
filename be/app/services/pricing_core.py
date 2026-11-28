@@ -20,6 +20,8 @@ def compute_quote(
     products: dict[str, ProductLike],
     items: list[dict[str, Any]],
     installment_months: int | None = None,
+    *,
+    approved_discount_pct: int | None = None,
 ) -> dict[str, Any]:
     products_lookup = {k.strip().upper(): v for k, v in products.items()}
     lines: list[dict[str, Any]] = []
@@ -76,14 +78,15 @@ def compute_quote(
         )
 
     discount_dec = Decimal("0")
-    if matched_products and total_qty > 0:
+    pct = approved_discount_pct
+    if pct is None and matched_products and total_qty > 0:
         min_wholesale_qty = min(p.wholesale_min_qty for p in matched_products)
         if total_qty >= min_wholesale_qty:
             pct = min(p.wholesale_discount_pct for p in matched_products)
-            if pct > 0:
-                discount_dec = (subtotal_dec * Decimal(pct) / Decimal("100")).quantize(
-                    Decimal("1"), rounding=ROUND_HALF_UP
-                )
+    if pct is not None and pct > 0:
+        discount_dec = (subtotal_dec * Decimal(pct) / Decimal("100")).quantize(
+            Decimal("1"), rounding=ROUND_HALF_UP
+        )
 
     total_dec = max(Decimal("0"), subtotal_dec - discount_dec)
     subtotal_int = int(subtotal_dec)
@@ -102,7 +105,11 @@ def compute_quote(
                     Decimal("1"), rounding=ROUND_UP
                 )
             )
-            installment = {"months": installment_months, "monthly": monthly}
+            installment = {
+                "months": installment_months,
+                "monthly": monthly,
+                "final_monthly": total_int - monthly * (installment_months - 1),
+            }
 
     return {
         "type": "quote",

@@ -3,6 +3,10 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Ticket
 from app.services.aftersale_core import normalize_order_code
 
 APPROVAL_CODE_RE = re.compile(r"^AP-\d{4,}$")
@@ -11,6 +15,83 @@ VALID_APPROVAL_STATUSES = {"pending", "open", "approved", "rejected"}
 MIN_B2B_APPROVAL_DISCOUNT_PCT = 11
 MAX_B2B_APPROVAL_DISCOUNT_PCT = 50
 ORDER_REQUIRED_APPROVAL_KINDS = {"receipt_review", "refund_exception"}
+
+
+def discount_items_key(items: Any) -> dict[str, int]:
+    if not isinstance(items, list):
+        return {}
+    quantities: dict[str, int] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            return {}
+        sku, qty = item.get("sku"), item.get("qty")
+        if not isinstance(sku, str) or not sku.strip() or type(qty) is not int or qty < 1:
+            return {}
+        normalized = sku.strip().upper()
+        quantities[normalized] = quantities.get(normalized, 0) + qty
+    return quantities
+
+
+def _draft_discounts(chat_session_id: str):
+    return select(Ticket).where(
+        Ticket.kind == "approval",
+        Ticket.payload["approval_kind"].astext == "b2b_discount",
+        Ticket.payload["draft_session_id"].astext == chat_session_id,
+    )
+
+
+def _approved_draft_pct(ticket: Ticket) -> int | None:
+    pct = (ticket.payload or {}).get("approved_discount_pct")
+    if ticket.status == "approved" and type(pct) is int and 1 <= pct <= 50:
+        return pct
+    return None
+
+
+async def find_draft_discount(
+    session: AsyncSession, chat_session_id: str, items: list[dict[str, Any]], *, lock: bool = False,
+) -> Ticket | None:
+    """Only the latest approval for the same session and exact basket can apply."""
+    basket = discount_items_key(items)
+    if not chat_session_id or not basket:
+        return None
+    stmt = (
+        _draft_discounts(chat_session_id)
+        .where(Ticket.payload["draft_items"] == basket)
+        .order_by(Ticket.id.desc())
+        .limit(1)
+    )
+    ticket = (await session.execute(stmt.with_for_update() if lock else stmt)).scalars().first()
+    if ticket is None or ticket.order_code is not None or ticket.status == "rejected":
+        return None
+    if _approved_draft_pct(ticket) is not None:
+        return ticket
+    if lock and ticket.status in AWAITING_APPROVAL_STATUSES:
+        return ticket
+    return None
+
+
+async def load_approved_discount_context(
+    session: AsyncSession, chat_session_id: str,
+) -> list[tuple[str, int]]:
+    tickets = (await session.execute(
+        _draft_discounts(chat_session_id).order_by(Ticket.id.desc()).limit(20)
+    )).scalars().all()
+    decisions: list[tuple[str, int]] = []
+    seen: set[tuple[tuple[str, int], ...]] = set()
+    for ticket in tickets:
+        basket = (ticket.payload or {}).get("draft_items")
+        if not isinstance(basket, dict) or not basket:
+            continue
+        key = tuple(sorted(basket.items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        if ticket.order_code is not None:
+            continue
+        pct = _approved_draft_pct(ticket)
+        if pct is not None:
+            decisions.append((ticket.code, pct))
+    return decisions
 
 APPROVAL_KIND_ALIASES = {
     "b2b_discount": "b2b_discount",

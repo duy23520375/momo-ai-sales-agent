@@ -33,6 +33,10 @@ async def create_order_with_qr(
 
     raw_items = [{"sku": item.sku, "qty": item.qty} for item in items]
     auth_id = _authenticated_customer_id(config)
+    checkout = (config or {}).get("configurable") or {}
+    chat_session_id = checkout.get("chat_session_id")
+    confirmed_total = checkout.get("confirmed_quote_total")
+    approval_code = checkout.get("confirmed_quote_approval_code")
     try:
         async with SessionLocal() as session:
             return await create_order_in_session(
@@ -45,6 +49,11 @@ async def create_order_with_qr(
                 installment_months=installment_months,
                 confirmed_by_user=confirmed_by_user,
                 authenticated_customer_id=auth_id,
+                chat_session_id=chat_session_id if isinstance(chat_session_id, str) else None,
+                confirmed_quote_total=confirmed_total if type(confirmed_total) is int else None,
+                confirmed_quote_approval_code=(
+                    approval_code if isinstance(approval_code, str) else None
+                ),
             )
     except Exception:
         logger.exception("create_order_with_qr failed unexpectedly")
