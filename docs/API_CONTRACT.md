@@ -192,12 +192,15 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
   "total": 1780000,
   "installment": {
     "months": 6,
-    "monthly": 296667
+    "monthly": 296667,
+    "final_monthly": 296665
   },
   "warnings": []
 }
 ```
 *(Nếu không chọn trả góp hoặc không đủ điều kiện `>= 1.500.000₫` / kỳ hạn khác `3|6`, `installment` trả `null` và kèm mã cảnh báo trong `warnings`.)*
+
+`monthly` áp dụng cho các kỳ đầu. `final_monthly` là số tiền kỳ cuối đã điều chỉnh làm tròn để tổng các kỳ khớp `total`. Báo giá lưu từ trước có thể thiếu `final_monthly`.
 
 3. **`qr`** — Mã VietQR thanh toán động (`amount` luôn khớp `Order.total` để đối chiếu biên lai):
 ```json
@@ -328,6 +331,8 @@ Tải lại lịch sử hội thoại, tool trace, trạng thái Guardrail và `
 
 ## 5. Quản trị Hàng đợi Chủ shop duyệt (HITL — `AP-xxxx`)
 
+Toàn bộ nhóm `/api/approvals` yêu cầu `Authorization: Bearer <owner_token>` theo mục 8. Thiếu token hoặc token không hợp lệ trả `401`, token khách hàng trả `403`.
+
 ### `GET /api/approvals`
 
 Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `tickets`), sắp xếp mới nhất trước. Trường `total` trả về **tổng số bản ghi khớp bộ lọc trước khi cắt `limit`**.
@@ -373,6 +378,7 @@ Lấy danh sách yêu cầu chờ/đã duyệt (`kind="approval"` trong bảng `
 
 Chủ shop duyệt hoặc từ chối một yêu cầu `AP-xxxx` (khóa dòng `FOR UPDATE`; trả `404` nếu không tồn tại, `409` nếu đã xử lý trước đó):
 - Khi duyệt `b2b_discount` gắn với đơn hàng đang ở trạng thái `payment_status = "pending"`, hệ thống tự tính lại `orders.discount` và `orders.total` theo % được duyệt (`Decimal` + `ROUND_HALF_UP`, `order_updated = true`); không sửa đơn đã `paid` (`order_updated = false`).
+- Với phiếu chiết khấu tạo trước khi có đơn từ chat, backend lưu phiên và danh sách SKU/số lượng của báo giá. Sau khi duyệt, báo giá lại đúng giỏ hàng trong cùng phiên dùng mức đã duyệt. Khách xác nhận tổng mới ở lượt riêng trước khi backend tạo đơn và VietQR, rồi liên kết phiếu với đơn trong cùng transaction. Phiếu cũ thiếu dữ liệu giỏ hàng hoặc phiên cần được duyệt lại với giỏ hàng xác định.
 - Khi duyệt/từ chối `receipt_review` hoặc duyệt `refund_exception` có `order_code`, hệ thống cập nhật trạng thái đơn tương ứng (`order_updated = true`); riêng duyệt `refund_exception` lần đầu trên đơn chưa hủy/hoàn sẽ khóa dòng `Product` (`FOR UPDATE` theo thứ tự SKU) và cộng hoàn tồn kho nguyên tử trong cùng transaction.
 
 **Request body (optional):**
@@ -439,13 +445,17 @@ Nhận Webhook biến động số dư chuẩn SePay (xác thực header `Author
 ### `POST /api/chat/stream` — Tool `verify_payment_receipt` (Vision đọc biên lai)
 
 Khi khách gửi ảnh biên lai kèm mã `DH-xxxx`, Agent gọi `verify_payment_receipt(order_code, image_ref)` để trích xuất JSON (`tx_ref`, `amount`, `bank_name`, `receiver_account`, `transfer_time`, `memo`, `status`, `tamper_suspected`) qua Vision LLM, chèn nguyên tử `UNIQUE(tx_ref)` vào `payment_receipts`, phát `order` artifact (và `approval` artifact `AP-xxxx` nếu cần duyệt):
-- `risk_status = "valid"` → cập nhật `payment_status = "paid"`, `order_status = "confirmed"` (chỉ tự động xác nhận khi ảnh vượt qua đủ chốt kiểm tra và không bị chặn bởi chế độ đối soát bắt buộc webhook ngân hàng).
-- Khi đã cấu hình `PAYMENT_WEBHOOK_API_KEY` (đang bật SePay thật), ảnh người dùng tải lên (`img_...`) sẽ chuyển `review_required` (`risk_status = "pending_bank"`) + mở `AP-xxxx` (`awaiting_bank_webhook = true`) cho tới khi SePay báo tiền vào (và tự động duyệt đóng phiếu `AP-xxxx` khi tiền về đủ).
+- Biên lai tải lên khớp thông tin đơn sẽ chuyển `review_required` (`risk_status = "pending_bank"`) và mở `AP-xxxx` để Chủ shop đối chiếu, kể cả khi chưa cấu hình SePay. Khi SePay báo có đủ tiền, Backend tự động xác nhận thanh toán và đóng phiếu đang chờ.
+- Biên lai mẫu đi kèm repo có thể tự chuyển đơn sang `paid` khi khớp đủ thông tin, đã bật `ALLOW_PAYMENT_SIMULATION=true` và để trống `PAYMENT_WEBHOOK_API_KEY`. Chỉ dùng chế độ này với dữ liệu demo giả lập.
 - Các ca rủi ro (`duplicate_tx_ref`, `amount_mismatch`, `memo_mismatch`, `account_mismatch`, `unreadable`, `tampered`, `failed_transfer`) đều chuyển `review_required` và tạo/gộp phiếu `AP-xxxx` (`receipt_review`) trình chủ shop. Ảnh không phải biên lai trả `error = "NOT_A_RECEIPT"` (không đụng đơn).
 
 ### `GET /api/orders/{order_code}/payment-status?session_id={session_id}`
 
 Endpoint không chứa PII và gắn chặt với `session_id` sở hữu artifact đơn hàng (chống dò tuần tự `DH-xxxx`) để Frontend kiểm tra nhanh trạng thái thanh toán của đơn vừa tạo và tự động chuyển thẻ `QrBlock` / `OrderCard` sang trạng thái **Đã nhận thanh toán · Đang chuẩn bị giao hàng** ngay khi tiền về.
+
+`total` và `discount` là tổng tiền phải trả và số tiền chiết khấu hiện tại, tính theo VND. Sau khi Chủ shop duyệt chiết khấu, frontend dùng các giá trị mới để cập nhật thẻ đơn và số tiền trong URL VietQR. Khi tải lại lịch sử phiên, backend đồng bộ các thẻ với cùng dữ liệu đơn hàng.
+
+Khi phiếu `approval` chuyển sang `approved` hoặc `rejected`, `GET /api/chat/sessions/{session_id}` bổ sung `customer_message` vào thẻ phiếu. Phiếu chiết khấu được duyệt có thể có `approved_discount_pct`. Chat cập nhật thẻ đang chờ trong lúc mở phiên. Với đơn VietQR hoặc trả góp đã được xác minh trong phiên và còn chờ thanh toán, API đặt thẻ `qr` hoặc `vietqr` ngay sau phiếu chiết khấu đã duyệt. Thẻ QR có `approval_code` và dùng tổng hiện tại của đơn. Nếu đã có QR cho đơn trong phiên, API chuyển thẻ đó đến phiếu duyệt và giữ thông tin nhận tiền. Phiếu duyệt chưa gắn đơn không tạo đơn hoặc QR.
 
 **Response `200 OK`:**
 ```json
@@ -455,6 +465,7 @@ Endpoint không chứa PII và gắn chặt với `session_id` sở hữu artifa
   "payment_status": "paid",
   "payment_method": "vietqr",
   "total": 1890000,
+  "discount": 0,
   "allow_simulation": true
 }
 ```
@@ -506,8 +517,8 @@ Nhóm endpoint tách biệt hoàn toàn với tài khoản khách hàng (`§7`):
 | Endpoint | Bảo vệ | Chức năng & Kết quả |
 | --- | --- | --- |
 | `GET /api/admin/auth/config` | Công khai | Trả `{demo_login_enabled, owner_name, owner_username_hint}` (chỉ hiện `owner_username_hint` khi `ALLOW_OWNER_DEMO_LOGIN=true`). |
-| `POST /api/admin/auth/login` | Rate-limit IP (`AUTH_RATE_PER_IP`) | Body `{username, password}` → `200 {token, owner}` hoặc `401`. |
-| `POST /api/admin/auth/demo` | Rate-limit IP | Khi `ALLOW_OWNER_DEMO_LOGIN=true`, cấp nhanh token Chủ shop (`auth_mode="demo"`) cho Ban Giám Khảo bấm thử 1 chạm; khi `false` trả `403`. |
+| `POST /api/admin/auth/login` | Rate-limit IP (`AUTH_RATE_PER_IP`) | Body `{username, password}` → `200 {token, owner}` khi khớp thông tin đã cấu hình. Khi thiếu `OWNER_PASSWORD` hoặc đăng nhập sai, trả `401`. |
+| `POST /api/admin/auth/demo` | Rate-limit IP | Khi `ALLOW_OWNER_DEMO_LOGIN=true`, cấp nhanh token Chủ shop (`auth_mode="demo"`) cho Ban Giám Khảo. Mặc định tắt và trả `403`. Token demo bị từ chối khi chế độ này tắt. |
 | `GET /api/admin/me` | `require_owner` | Trả thông tin Chủ shop đang đăng nhập `{username, name, auth_mode}`. |
 | `GET /api/admin/overview` | `require_owner` | Tổng hợp thời gian thực theo **số nguyên VND** ở Backend: số ca chờ duyệt theo từng loại, `unmatched_transfers_count`, `paid_revenue_vnd`, `pending_revenue_vnd`, thống kê tồn kho, phiếu bảo hành mở và tỷ lệ 5 Khiên Guardrails (`passed`, `retried`, `blocked`, `avg_latency_ms`). |
 | `GET /api/admin/approvals` | `require_owner` | Danh sách `AP-xxxx` kèm `order_context` (bao gồm `preview_discount_vnd` / `preview_total_vnd` tính bằng `Decimal` ở Backend) và `receipt_context` (`image_url`, `receipt_risk`, `risk_reason`, `extracted` OCR, `ledger_rows` từ `payment_receipts`). |

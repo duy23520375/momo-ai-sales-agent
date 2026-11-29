@@ -9,8 +9,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.api import admin as admin_api
-from app.api import approvals as approvals_api
-from app.config import settings
+from app.config import Settings, settings
 from app.db import get_session
 from app.main import app
 from app.models import (
@@ -450,8 +449,16 @@ async def test_owner_demo_login_respects_flag(monkeypatch: pytest.MonkeyPatch) -
     assert ok_demo.status_code == 200
     assert ok_demo.json()["owner"]["auth_mode"] == "demo"
 
+    headers = {"Authorization": f"Bearer {ok_demo.json()['token']}"}
+    assert (await _call(db, "GET", "/api/admin/me", headers=headers)).status_code == 200
+    monkeypatch.setattr(settings, "allow_owner_demo_login", False)
+    assert (await _call(db, "GET", "/api/admin/me", headers=headers)).status_code == 401
 
-async def test_admin_overview_approvals_inventory_warranty_and_traces() -> None:
+
+async def test_admin_overview_approvals_inventory_warranty_and_traces(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "allow_owner_demo_login", True)
     db = _FakeAdminDB()
     token = issue_owner_token(auth_mode="demo")
     headers = {"Authorization": f"Bearer {token}"}
@@ -529,6 +536,7 @@ async def test_admin_overview_approvals_inventory_warranty_and_traces() -> None:
 async def test_admin_approve_delegates_to_decide_approval(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "allow_owner_demo_login", True)
     db = _FakeAdminDB()
     token = issue_owner_token(auth_mode="demo")
     captured: dict[str, Any] = {}
@@ -572,9 +580,39 @@ async def test_admin_approve_delegates_to_decide_approval(
     assert captured["req"].approved_discount_pct == 12
 
 
-async def test_legacy_approvals_remains_open_when_owner_password_unset(
+def test_owner_demo_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ALLOW_OWNER_DEMO_LOGIN", raising=False)
+    assert Settings(_env_file=None).allow_owner_demo_login is False
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/approvals"),
+        ("POST", "/api/approvals/AP-9999/approve"),
+        ("POST", "/api/approvals/AP-9999/reject"),
+    ],
+)
+async def test_legacy_approvals_require_owner_even_without_password_configured(
+    method: str,
+    path: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "owner_password", SecretStr(""))
-    # Bảo đảm không lỗi 401 khi OWNER_PASSWORD rỗng (tương thích ngược test_approvals.py).
-    assert approvals_api.settings.is_owner_password_configured is False
+
+    def unexpected_session() -> None:
+        pytest.fail("An unauthenticated approval request must not access the database")
+
+    monkeypatch.setattr("app.api.approvals.SessionLocal", unexpected_session)
+    db = _FakeAdminDB()
+    assert (await _call(db, method, path)).status_code == 401
+
+
+async def test_password_owner_token_requires_configured_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "owner_password", SecretStr(""))
+    monkeypatch.setattr(settings, "allow_owner_demo_login", False)
+    db = _FakeAdminDB()
+    headers = {"Authorization": f"Bearer {issue_owner_token()}"}
+    assert (await _call(db, "GET", "/api/admin/me", headers=headers)).status_code == 401

@@ -334,6 +334,7 @@ async def test_sepay_webhook_auth_outgoing_filter_and_zero_pii_status_api(
         payment_status="pending",
         payment_method="vietqr",
         total=1_890_000,
+        discount=210_000,
         shipping_address="99 Địa Chỉ Bí Mật",
     )
     fake_session = _FakeWebhookSession(
@@ -410,6 +411,7 @@ async def test_sepay_webhook_auth_outgoing_filter_and_zero_pii_status_api(
             status_body = r_status.json()
             assert status_body["payment_status"] == "paid"
             assert status_body["order_status"] == "confirmed"
+            assert status_body["discount"] == 210_000
             assert "shipping_address" not in status_body
             assert "phone" not in status_body
             assert "items" not in status_body

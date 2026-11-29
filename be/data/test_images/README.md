@@ -4,7 +4,7 @@ Toàn bộ ảnh trong thư mục này được tạo mới 100% dưới dạng 
 
 | File ảnh | Kịch bản kiểm thử | Kết quả kỳ vọng |
 | :--- | :--- | :--- |
-| `bill_valid_DH0005.png` | Biên lai chuyển khoản hợp lệ cho đơn `DH-0005` (`2.280.000 VND`, `tx_ref`: `FT263280005999`) | `verify_payment_receipt` đối soát khớp tiền + mã đơn → `orders.payment_status = "paid"` |
+| `bill_valid_DH0005.png` | Biên lai chuyển khoản hợp lệ cho đơn `DH-0005` (`2.280.000 VND`, `tx_ref`: `FT263280005999`) | Mặc định `review_required` cho tới khi có xác nhận ngân hàng hoặc chủ shop đối chiếu. Đơn tự chuyển sang `paid` trong demo khi chọn ảnh bằng `sample:bill_valid_DH0005.png`, bật `ALLOW_PAYMENT_SIMULATION=true` và để trống `PAYMENT_WEBHOOK_API_KEY`. |
 | `bill_wrong_amount_DH0005.png` | Biên lai chuyển thiếu tiền cho đơn `DH-0005` (`1.280.000 VND`, `tx_ref`: `FT263280005888`) | Phát hiện lệch số tiền → `review_required` + tạo yêu cầu chờ duyệt `AP-xxxx` |
 | `bill_duplicate_txref.png` | Biên lai gửi lại mã giao dịch đã dùng `FT263280001001` (đã seed sẵn ở `DH-0001`) | Guardrail #4 (`UNIQUE(tx_ref)`) chặn phát lại bill → `review_required` + `AP-xxxx` |
 | `b2b_shopping_list.png` | Ảnh bảng danh sách thiết bị B2B cần mua sỉ (`10x KB-001`, `10x MS-001`, `10x HUB-001`) | Vision OCR danh sách → map SKU → `calculate_quote` tính báo giá sỉ giảm 5% |

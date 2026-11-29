@@ -26,6 +26,7 @@ from app.guardrails.checks import (
     run_guardrails,
 )
 from app.services.account_store import load_customer_context
+from app.services.approval_core import normalize_approval_code, normalize_approval_kind
 from app.services.customer_core import normalize_vn_phone, sanitize_single_line_text
 from app.services.order_core import (
     CONFIRMATION_REQUIRED_RESULT,
@@ -203,11 +204,60 @@ def _coerce_item_dict(raw_item: Any) -> dict[str, Any]:
     return item
 
 
-def _has_confirmed_prior_quote(
+def _is_unlinked_discount_request(args: dict[str, Any]) -> bool:
+    kind = args.get("kind")
+    if not isinstance(kind, str) or str(args.get("order_code") or "").strip():
+        return False
+    try:
+        return normalize_approval_kind(kind) == "b2b_discount"
+    except ValueError:
+        return False
+
+
+def _latest_draft_items(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    for record in reversed(records):
+        if record.get("name") == "create_order_with_qr" and record.get("ok") is True:
+            break
+        if record.get("name") != "calculate_quote":
+            continue
+        output = record.get("output")
+        if record.get("ok") is not True or not isinstance(output, dict) or output.get("warnings"):
+            break
+        lines = output.get("lines")
+        if not isinstance(lines, list) or not all(isinstance(line, dict) for line in lines):
+            break
+        try:
+            return aggregate_order_items(lines)
+        except (TypeError, ValueError):
+            break
+    return []
+
+
+def _has_previous_draft_discount(records: list[dict[str, Any]], turn_id: str) -> bool:
+    for record in reversed(records):
+        if record.get("name") == "create_order_with_qr" and record.get("ok") is True:
+            return False
+        if (
+            record.get("turn_id") != turn_id
+            and record.get("name") == "request_owner_approval"
+            and record.get("ok") is True
+        ):
+            output = record.get("output")
+            approval = output.get("approval") if isinstance(output, dict) else None
+            if (
+                isinstance(approval, dict)
+                and approval.get("approval_kind") == "b2b_discount"
+                and not approval.get("order_code")
+            ):
+                return True
+    return False
+
+
+def _get_confirmed_prior_quote(
     state: AgentState,
     turn_id: str,
     order_args: dict[str, Any],
-) -> bool:
+) -> tuple[int | None, str | None] | None:
     """Enforce strict two-step confirmation at the Graph level:
     1. An unconsumed `calculate_quote` (ok=True) from an earlier turn_id must exist with NO
        successful `create_order_with_qr` after it (prevents Turn-2 quote+order chaining AND
@@ -227,19 +277,19 @@ def _has_confirmed_prior_quote(
             last_user_idx = idx
             break
     if last_user_idx <= 0:
-        return False
+        return None
 
     current_user_text = _extract_text(messages[last_user_idx].content)
     if not is_explicit_user_confirmation(current_user_text):
-        return False
+        return None
 
     raw_items = order_args.get("items")
     if not isinstance(raw_items, list) or not raw_items:
-        return False
+        return None
     try:
         req_normalized = aggregate_order_items([_coerce_item_dict(item) for item in raw_items])
     except (TypeError, ValueError):
-        return False
+        return None
     req_map = {it["sku"]: it["qty"] for it in req_normalized}
 
     raw_method = order_args.get("payment_method")
@@ -270,11 +320,11 @@ def _has_confirmed_prior_quote(
             try:
                 quote_normalized = aggregate_order_items(rec["output"]["lines"])
             except (AttributeError, TypeError, ValueError):
-                return False
+                return None
             quote_map = {it["sku"]: it["qty"] for it in quote_normalized}
             if quote_map != req_map:
                 # Latest quote supersedes older quotes/searches; never fall back to stale ones.
-                return False
+                return None
             prior_quote_output = rec["output"]
             raw_call_id = rec.get("tool_call_id")
             prior_quote_call_id = str(raw_call_id) if raw_call_id else None
@@ -316,7 +366,7 @@ def _has_confirmed_prior_quote(
                 or not isinstance(req_months, int)
                 or prior_installment.get("months") != req_months
             ):
-                return False
+                return None
         raw_total = prior_quote_output.get("total")
         if isinstance(raw_total, int) and not isinstance(raw_total, bool):
             expected_total = raw_total
@@ -328,10 +378,10 @@ def _has_confirmed_prior_quote(
             or len(req_normalized) != 1
             or req_normalized[0]["qty"] != 1
         ):
-            return False
+            return None
         single_sku = req_normalized[0]["sku"]
         if single_sku not in prior_search_prices:
-            return False
+            return None
         using_single_item_search_fallback = True
         expected_single_sku = single_sku
         expected_total = prior_search_prices[single_sku]
@@ -362,27 +412,27 @@ def _has_confirmed_prior_quote(
             next_human_after_anchor = idx
             break
     if next_human_after_anchor <= 0:
-        return False
+        return None
 
     anchor_turn_reply_idx = next_human_after_anchor - 1
     if not _is_delivered_assistant_reply(messages, anchor_turn_reply_idx):
-        return False
+        return None
 
     # The bot message IMMEDIATELY preceding the customer's confirmation turn must itself be
     # a delivered order-summary reply containing the quoted total (prevents replying "ok" to
     # an unrelated upsell or name-check question from triggering order creation).
     summary_reply_idx = last_user_idx - 1
     if not _is_delivered_assistant_reply(messages, summary_reply_idx):
-        return False
+        return None
     summary_text = _extract_text(messages[summary_reply_idx].content)
     if not _summary_contains_total(summary_text, expected_total):
-        return False
+        return None
     if using_single_item_search_fallback and expected_single_sku:
         # In the single-item search fallback, the summary must reference ONLY that exact SKU
         # (blocks confirming "ok" to a multi-SKU comparison question like "KB-001 hay KB-002?").
         mentioned_skus = {sku.upper() for sku in SKU_RE.findall(summary_text)}
         if mentioned_skus != {expected_single_sku}:
-            return False
+            return None
     summary_folded = _fold_text(summary_text)
 
     # Cross-check customer contact, shipping, and payment details against THAT exact summary
@@ -391,17 +441,17 @@ def _has_confirmed_prior_quote(
     if isinstance(raw_phone, str) and raw_phone.strip():
         clean_phone = normalize_vn_phone(raw_phone)
         if clean_phone is not None and not _reply_contains_phone(summary_text, clean_phone):
-            return False
+            return None
 
     raw_name = order_args.get("name")
     if isinstance(raw_name, str) and raw_name.strip():
         if not _summary_matches_name(summary_folded, raw_name):
-            return False
+            return None
 
     raw_address = order_args.get("address")
     if isinstance(raw_address, str) and raw_address.strip():
         if not _summary_matches_address(summary_text, raw_address):
-            return False
+            return None
 
     quote_has_installment = (
         prior_quote_output is not None and prior_quote_output.get("installment") is not None
@@ -409,22 +459,28 @@ def _has_confirmed_prior_quote(
     summary_mentions_installment = _summary_matches_payment_method(summary_folded, "installment")
     if isinstance(raw_method, str) and raw_method.strip():
         if not _summary_matches_payment_method(summary_folded, normalized_method):
-            return False
+            return None
         if (
             normalized_method != "installment"
             and quote_has_installment
             and summary_mentions_installment
         ):
-            return False
+            return None
     else:
         # Tool defaults omitted payment_method to vietqr: block whenever the quote or
         # summary actually specifies a non-vietqr method (installment or COD).
         if quote_has_installment or summary_mentions_installment:
-            return False
+            return None
         if _summary_matches_payment_method(summary_folded, "cod"):
-            return False
+            return None
 
-    return True
+    raw_approval_code = (prior_quote_output or {}).get("approval_code")
+    approval_code = (
+        normalize_approval_code(raw_approval_code)
+        if isinstance(raw_approval_code, str)
+        else None
+    )
+    return expected_total, approval_code
 
 
 def _has_inline_image_block(content: Any) -> bool:
@@ -698,6 +754,32 @@ async def _fetch_live_order_statuses(order_codes: set[str]) -> dict[str, dict[st
         return {}
 
 
+async def _fetch_live_draft_discounts(session_id: str) -> list[tuple[str, int]]:
+    from app.db import SessionLocal
+    from app.services.approval_core import load_approved_discount_context
+
+    try:
+        async with SessionLocal() as session:
+            return await load_approved_discount_context(session, session_id)
+    except Exception:
+        logger.warning("Failed to fetch approved discounts for checkout context", exc_info=True)
+        return []
+
+
+def _format_draft_discount_context(approved: list[tuple[str, int]]) -> str:
+    if not approved:
+        return ""
+    decisions = ", ".join(f"{code} đã duyệt {pct}%" for code, pct in approved)
+    return (
+        "\n[CHIẾT KHẤU ĐÃ DUYỆT CHO GIỎ HÀNG TRONG PHIÊN]\n"
+        f"{decisions}. Ưu tiên quyết định này hơn tin nhắn chờ duyệt cũ. "
+        "Khi khách hỏi giá, chốt đơn hoặc xin QR cho giỏ hàng, gọi calculate_quote cho đúng SKU "
+        "và số lượng. Tóm tắt tổng tiền mới để khách xác nhận ở lượt riêng trước khi tạo đơn. "
+        "Chỉ dùng tổng tiền do tool trả về và không hứa hoàn chênh lệch. "
+        "Khi khách xác nhận bản tóm tắt đã dùng giá mới, tiếp tục tạo đơn theo quy tắc chốt đơn.\n"
+    )
+
+
 class CustomerFetcher(Protocol):
     def __call__(
         self, customer_id: int, *, password_tag: str | None = None
@@ -712,6 +794,7 @@ def build_graph(
     graceful_live_error: bool = False,
     order_status_fetcher: Callable[[set[str]], Awaitable[dict[str, dict[str, Any]]]] | None = None,
     customer_fetcher: CustomerFetcher | None = None,
+    draft_discount_fetcher: Callable[[str], Awaitable[list[tuple[str, int]]]] | None = None,
 ) -> Any:
     active_tools = tools_by_name if tools_by_name is not None else TOOLS_BY_NAME
     active_llm = llm if llm is not None else get_llm(list(active_tools.values()))
@@ -740,6 +823,22 @@ def build_graph(
         return cached_live_orders[cache_key]
 
     cached_profiles: dict[tuple[str, int, str], dict[str, Any] | None] = {}
+    cached_draft_discounts: dict[tuple[str, str], list[tuple[str, int]]] = {}
+
+    async def _get_draft_discounts(
+        state: AgentState, config: RunnableConfig
+    ) -> list[tuple[str, int]]:
+        thread_id = (config.get("configurable") or {}).get("thread_id")
+        if draft_discount_fetcher is None or not isinstance(thread_id, str):
+            return []
+        cache_key = (thread_id, state["turn_id"])
+        if cache_key not in cached_draft_discounts:
+            if not _has_previous_draft_discount(state.get("tool_records", []), state["turn_id"]):
+                return []
+            if len(cached_draft_discounts) >= _LIVE_ORDER_CACHE_MAX:
+                cached_draft_discounts.pop(next(iter(cached_draft_discounts)))
+            cached_draft_discounts[cache_key] = await draft_discount_fetcher(thread_id)
+        return cached_draft_discounts[cache_key]
 
     async def _get_customer_profile(
         state: AgentState, config: RunnableConfig | None
@@ -766,10 +865,12 @@ def build_graph(
         prepared_history, use_vision = _prepare_prompt_messages(state["messages"])
         live_orders = await _get_session_live_orders(state)
         profile = await _get_customer_profile(state, config)
+        draft_discounts = await _get_draft_discounts(state, config)
         sys_prompt = (
             build_system_prompt()
             + _format_customer_context(profile)
             + _format_live_order_context(live_orders)
+            + _format_draft_discount_context(draft_discounts)
         )
         prompt_messages = [SystemMessage(content=sys_prompt), *prepared_history]
         if turn_tool_count >= MAX_TOOL_CALLS_PER_TURN:
@@ -826,30 +927,42 @@ def build_graph(
             None,
         )
 
-        tool_config: RunnableConfig = {
-            "configurable": {
-                "customer_id": ((config or {}).get("configurable") or {}).get("customer_id")
-            }
-        }
+        runtime_config = config.get("configurable") or {}
+        tool_config_base = {"customer_id": runtime_config.get("customer_id")}
+        thread_id = runtime_config.get("thread_id")
+        if isinstance(thread_id, str):
+            tool_config_base["chat_session_id"] = thread_id
         for call in tool_calls:
             name = str(call.get("name", ""))
             raw_args = call.get("args")
             args = raw_args if isinstance(raw_args, dict) else {}
             call_id = str(call.get("id") or uuid4().hex)
             tool_fn = active_tools.get(name)
+            confirmed_quote = (
+                _get_confirmed_prior_quote(state, turn_id, args)
+                if name == "create_order_with_qr"
+                and existing_turn_order is None
+                and args.get("confirmed_by_user") is True
+                else None
+            )
             if name == "create_order_with_qr" and existing_turn_order is not None:
                 out = {**existing_turn_order, "already_created": True}
-            elif name == "create_order_with_qr" and (
-                args.get("confirmed_by_user") is not True
-                or not _has_confirmed_prior_quote(state, turn_id, args)
-            ):
+            elif name == "create_order_with_qr" and confirmed_quote is None:
                 out = dict(CONFIRMATION_REQUIRED_RESULT)
             elif tool_fn is None:
                 out = {"ok": False, "error": f"Unknown tool: {name}"}
             else:
                 try:
-                    # Chỉ chuyển customer_id đã xác thực xuống tool (save_customer_profile).
-                    raw_out = await tool_fn.ainvoke(args, config=tool_config)
+                    configurable = dict(tool_config_base)
+                    if name == "request_owner_approval" and _is_unlinked_discount_request(args):
+                        configurable["discount_draft_items"] = _latest_draft_items(
+                            [*state.get("tool_records", []), *new_records]
+                        )
+                    if confirmed_quote is not None:
+                        total, approval_code = confirmed_quote
+                        configurable["confirmed_quote_total"] = total
+                        configurable["confirmed_quote_approval_code"] = approval_code
+                    raw_out = await tool_fn.ainvoke(args, config={"configurable": configurable})
                     out = raw_out if isinstance(raw_out, dict) else {"ok": True, "data": raw_out}
                 except Exception as exc:
                     out = {"ok": False, "error": str(exc)}
@@ -1034,4 +1147,5 @@ def get_graph() -> Any:
         graceful_live_error=True,
         order_status_fetcher=_fetch_live_order_statuses,
         customer_fetcher=load_customer_context,
+        draft_discount_fetcher=_fetch_live_draft_discounts,
     )

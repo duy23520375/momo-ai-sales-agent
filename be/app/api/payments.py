@@ -177,6 +177,7 @@ async def get_order_payment_status(
                 Order.payment_status,
                 Order.payment_method,
                 Order.total,
+                Order.discount,
             )
             .where(Order.order_code == norm_code)
             .limit(1)
@@ -191,6 +192,7 @@ async def get_order_payment_status(
         payment_status=str(row.payment_status),
         payment_method=str(row.payment_method),
         total=int(row.total),
+        discount=int(row.discount),
         allow_simulation=bool(settings.allow_payment_simulation),
     )
 

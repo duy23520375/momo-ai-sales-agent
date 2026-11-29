@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from sqlalchemy import or_, select
 
@@ -10,6 +11,7 @@ from app.db import SessionLocal
 from app.models import Order, Ticket
 from app.services.approval_core import (
     AWAITING_APPROVAL_STATUSES,
+    discount_items_key,
     format_approval_code,
     prepare_approval_request,
 )
@@ -24,11 +26,14 @@ async def request_owner_approval(
     summary: str,
     order_code: str | None = None,
     requested_discount_pct: int | None = None,
+    *,
+    config: RunnableConfig,
 ) -> dict[str, Any]:
     """Tạo yêu cầu chờ chủ shop duyệt (AP-xxxx) khi vượt thẩm quyền tự động.
     Tham số `kind` bắt buộc dùng một trong 3 giá trị:
     - `b2b_discount`: giảm giá sỉ >10%, bắt buộc `requested_discount_pct` (11–50),
       `order_code` tùy chọn (nếu truyền phải là đơn tồn tại trong hệ thống).
+      Nếu chưa có đơn, gọi calculate_quote cho đúng sản phẩm và số lượng trước khi xin duyệt.
     - `receipt_review`: bill nghi giả/trùng mã, bắt buộc `order_code` tồn tại trong hệ thống.
     - `refund_exception`: đổi trả/hoàn tiền ngoài chính sách, bắt buộc `order_code` tồn tại.
     """
@@ -46,8 +51,25 @@ async def request_owner_approval(
                 "message": "Thông tin yêu cầu phê duyệt chưa hợp lệ.",
             }
 
+        draft_payload: dict[str, Any] = {}
+        summary = data.summary
+        if data.approval_kind == "b2b_discount" and not data.order_code:
+            configurable = config.get("configurable") or {}
+            chat_session_id = configurable.get("chat_session_id")
+            if isinstance(chat_session_id, str) and chat_session_id:
+                basket = discount_items_key(configurable.get("discount_draft_items"))
+                if not basket:
+                    return {
+                        "ok": False,
+                        "error": "QUOTE_REQUIRED",
+                        "message": "Cần báo giá đủ SKU và số lượng trước khi xin duyệt chiết khấu.",
+                    }
+                draft_payload = {"draft_session_id": chat_session_id, "draft_items": basket}
+                scope = ", ".join(f"{sku} × {qty}" for sku, qty in sorted(basket.items()))
+                summary = f"Giỏ hàng xin duyệt: {scope}. {summary}"
+
         new_comment = {
-            "text": data.summary,
+            "text": summary,
             "created_at": datetime.now(UTC).isoformat(),
         }
 
@@ -124,6 +146,7 @@ async def request_owner_approval(
                     payload = {
                         "approval_kind": data.approval_kind,
                         "requested_discount_pct": data.requested_discount_pct,
+                        **draft_payload,
                     }
                     if candidate_transfers is not None:
                         payload["candidate_transfers"] = candidate_transfers
@@ -133,7 +156,7 @@ async def request_owner_approval(
                         order_code=data.order_code,
                         status="pending",
                         priority=data.priority,
-                        summary=data.summary,
+                        summary=summary,
                         payload=payload,
                         comments=[new_comment],
                     )

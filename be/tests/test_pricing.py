@@ -43,7 +43,15 @@ def test_wholesale_discount_applied_at_threshold():
     assert quote["total"] == 8_455_000
 
 
-def test_installment_eligible_rounds_up_monthly():
+def test_owner_discount_replaces_automatic_discount():
+    quote = compute_quote(
+        _sample_catalog(), [{"sku": "HUB-001", "qty": 10}], approved_discount_pct=15,
+    )
+    assert quote["discount"] == 1_335_000
+    assert quote["total"] == 7_565_000
+
+
+def test_installment_transfers_rounding_difference_to_last_month():
     # 2 * 890_000 + 690_000 = 2_470_000 -> / 6 = 411_666.666... -> 411_667
     quote = compute_quote(
         _sample_catalog(),
@@ -51,8 +59,14 @@ def test_installment_eligible_rounds_up_monthly():
         installment_months=6,
     )
     assert quote["total"] == 2_470_000
-    assert quote["installment"] == {"months": 6, "monthly": 411_667}
+    assert quote["installment"] == {"months": 6, "monthly": 411_667, "final_monthly": 411_665}
     assert quote["warnings"] == []
+
+
+def test_three_month_installment_totals_exact_order_amount():
+    quote = compute_quote(_sample_catalog(), [{"sku": "HUB-001", "qty": 2}], installment_months=3)
+    assert quote["total"] == 1_780_000
+    assert quote["installment"] == {"months": 3, "monthly": 593_334, "final_monthly": 593_332}
 
 
 def test_installment_not_eligible_below_min_total_or_bad_months():

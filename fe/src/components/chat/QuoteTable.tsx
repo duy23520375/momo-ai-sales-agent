@@ -143,6 +143,7 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
               <CreditCard className="size-4 shrink-0 text-[var(--plum)]" />
               <span>
                 Trả góp 0% ({artifact.installment.months} tháng):{" "}
+                {artifact.installment.final_monthly === undefined ? "khoảng " : null}
                 <strong className="tabular-nums">
                   {(typeof artifact.installment.monthly === "number"
                     ? artifact.installment.monthly
@@ -150,6 +151,15 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
                   ).toLocaleString("vi-VN")}
                   ₫/tháng
                 </strong>
+                {typeof artifact.installment.final_monthly === "number" &&
+                artifact.installment.final_monthly !== artifact.installment.monthly ? (
+                  <>
+                    {" "}cho {artifact.installment.months - 1} kỳ đầu, kỳ cuối{" "}
+                    <strong className="tabular-nums">
+                      {artifact.installment.final_monthly.toLocaleString("vi-VN")}₫
+                    </strong>
+                  </>
+                ) : null}
               </span>
             </div>
           ) : null}

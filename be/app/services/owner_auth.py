@@ -23,18 +23,20 @@ class OwnerIdentity:
 
 
 def _owner_password_tag(secret: bytes) -> str:
-    return auth_core.password_tag(f"owner:{settings.effective_owner_password}", secret=secret)
+    password = settings.owner_password.get_secret_value().strip()
+    return auth_core.password_tag(f"owner:{password}", secret=secret)
 
 
 def verify_owner_credentials(username: str, password: str) -> bool:
     """So khớp hằng thời gian thông tin đăng nhập Chủ shop từ cấu hình."""
     clean_user = username.strip()
     expected_user = settings.owner_username.strip()
-    if not clean_user or not expected_user or not password:
+    expected_password = settings.owner_password.get_secret_value().strip()
+    if not clean_user or not expected_user or not password or not expected_password:
         return False
     user_ok = hmac.compare_digest(clean_user.encode("utf-8"), expected_user.encode("utf-8"))
     pwd_ok = hmac.compare_digest(
-        password.encode("utf-8"), settings.effective_owner_password.encode("utf-8")
+        password.encode("utf-8"), expected_password.encode("utf-8")
     )
     return user_ok and pwd_ok
 
@@ -110,6 +112,14 @@ def verify_owner_authorization(authorization: str | None) -> OwnerIdentity:
             detail="Phiên đăng nhập Chủ shop đã hết hạn hoặc không hợp lệ.",
         )
     mode, tag = parsed
+    mode_enabled = (
+        settings.allow_owner_demo_login if mode == "demo" else settings.is_owner_password_configured
+    )
+    if not mode_enabled:
+        raise HTTPException(
+            status_code=401,
+            detail="Chế độ đăng nhập này của Chủ shop đang tắt. Vui lòng đăng nhập lại.",
+        )
     expected_tag = _owner_password_tag(auth_core._secret())
     if not hmac.compare_digest(tag, expected_tag):
         raise HTTPException(

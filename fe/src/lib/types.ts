@@ -39,6 +39,7 @@ export interface QuoteArtifact {
   installment: {
     months: number;
     monthly: number;
+    final_monthly?: number;
   } | null;
   warnings: string[];
 }
@@ -46,6 +47,7 @@ export interface QuoteArtifact {
 export interface QrArtifact {
   type: "qr" | "vietqr";
   order_code: string;
+  approval_code?: string | null;
   amount: number;
   url: string;
   bank_id?: string | null;
@@ -63,6 +65,7 @@ export interface OrderPaymentStatusResponse {
   payment_status: string;
   payment_method: string;
   total: number;
+  discount?: number;
   allow_simulation: boolean;
 }
 
@@ -125,6 +128,8 @@ export interface ApprovalArtifact {
   priority: string;
   summary: string;
   requested_discount_pct?: number | null;
+  approved_discount_pct?: number | null;
+  customer_message?: string | null;
 }
 
 export type ChatArtifact =

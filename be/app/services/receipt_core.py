@@ -756,8 +756,7 @@ async def verify_and_reconcile_receipt_in_session(
             customer_msg = (
                 f"Biên lai mã giao dịch {clean_tx_ref} ({_fmt_vnd(transfer_amount)}) khớp "
                 f"thông tin đơn {norm_code}, nhưng hệ thống ngân hàng chưa ghi nhận tiền về. "
-                f"Em đã mở phiếu {ap_code} để chủ shop đối chiếu sao kê và tự động xác nhận "
-                "ngay khi tiền vào ạ."
+                f"Em đã mở phiếu {ap_code} để chủ shop đối chiếu với giao dịch ngân hàng ạ."
             )
         else:
             customer_msg = (
@@ -789,13 +788,17 @@ async def verify_and_reconcile_receipt(
     order_code: str,
     image_ref: str,
     extracted: ReceiptExtraction,
-    require_bank_webhook: bool,
 ) -> dict[str, Any]:
+    offline_demo_receipt = (
+        settings.allow_payment_simulation
+        and not settings.payment_webhook_api_key.strip()
+        and image_ref in _MOCK_SAMPLE_RECEIPTS
+    )
     async with SessionLocal() as session:
         return await verify_and_reconcile_receipt_in_session(
             session,
             order_code=order_code,
             image_ref=image_ref,
             extracted=extracted,
-            require_bank_webhook=require_bank_webhook,
+            require_bank_webhook=not offline_demo_receipt,
         )

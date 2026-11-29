@@ -1,12 +1,15 @@
 import logging
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import SessionLocal
 from app.models import ChatMessage, ChatSession, Customer, Order, Ticket
+from app.services.vietqr import build_vietqr_url
 
 logger = logging.getLogger(__name__)
 
@@ -282,29 +285,99 @@ async def load_session_history(session: AsyncSession, session_id: str) -> dict[s
     }
 
 
+def _refresh_qr_amount(artifact: dict[str, Any], total: int) -> None:
+    if artifact.get("amount") == total:
+        return
+    artifact["amount"] = total
+    url = artifact.get("url")
+    if not isinstance(url, str):
+        return
+    try:
+        parts = urlsplit(url)
+        query = [
+            (key, value)
+            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+            if key != "amount"
+        ]
+        query.insert(0, ("amount", str(total)))
+        artifact["url"] = parts._replace(query=urlencode(query, quote_via=quote)).geturl()
+    except ValueError:
+        logger.warning("Invalid VietQR URL for order %s", artifact.get("order_code"))
+
+
+def _approval_payment_qr(
+    order: Any, approval_code: str, existing: dict[str, Any] | None
+) -> dict[str, Any]:
+    order_code = str(order.order_code)
+    total = int(order.total)
+    qr = dict(existing) if existing and existing.get("url") else {
+        "type": "qr",
+        "amount": total,
+        "order_code": order_code,
+        "url": build_vietqr_url(
+            total, order_code, settings.shop_bank_id, settings.shop_account_no,
+            settings.shop_account_name,
+        ),
+        "bank_id": settings.shop_bank_id,
+        "account_no": settings.shop_account_no,
+        "account_name": settings.shop_account_name,
+        "add_info": order_code,
+    }
+    _refresh_qr_amount(qr, total)
+    qr.update(
+        approval_code=approval_code,
+        order_status=order.order_status,
+        payment_status=order.payment_status,
+        allow_simulation=settings.allow_payment_simulation,
+    )
+    return qr
+
+
 async def _overlay_live_artifact_statuses(
     session: AsyncSession,
     messages: list[dict[str, Any]],
 ) -> None:
-    """Đồng bộ trạng thái mới nhất từ bảng orders/tickets lên các thẻ artifact khi F5."""
+    """Đồng bộ trạng thái và số tiền mới nhất lên các thẻ artifact khi F5."""
     order_codes: set[str] = set()
     ticket_codes: set[str] = set()
+    verified_order_codes: set[str] = set()
+    existing_qrs: dict[str, dict[str, Any]] = {}
+    approvals: list[dict[str, Any]] = []
     for msg in messages:
         for art in msg.get("artifacts") or []:
             if not isinstance(art, dict):
                 continue
             art_type = art.get("type")
             if art_type in {"order", "qr", "vietqr"} and art.get("order_code"):
-                order_codes.add(str(art["order_code"]))
+                order_code = str(art["order_code"])
+                order_codes.add(order_code)
+                if art_type in {"qr", "vietqr"}:
+                    existing_qrs[order_code] = art
+                    verified_order_codes.add(order_code)
+                elif isinstance(art.get("items_warranty"), list):
+                    # Only the order lookup tool returns this field after checking the owner.
+                    verified_order_codes.add(order_code)
             elif art_type in {"ticket", "approval"} and art.get("code"):
                 ticket_codes.add(str(art["code"]))
+                if art_type == "approval":
+                    approvals.append(art)
 
     if not order_codes and not ticket_codes:
         return
 
-    order_map: dict[str, tuple[str, str, int]] = {}
-    ticket_map: dict[str, str] = {}
+    order_map: dict[str, Any] = {}
+    ticket_map: dict[str, Any] = {}
     try:
+        if ticket_codes:
+            # Read the decision first so approval cannot expose the pre-approval total.
+            ticket_rows = (
+                await session.execute(
+                    select(
+                        Ticket.code, Ticket.status, Ticket.kind, Ticket.order_code, Ticket.payload,
+                    ).where(Ticket.code.in_(sorted(ticket_codes)))
+                )
+            ).all()
+            ticket_map = {str(row.code): row for row in ticket_rows}
         if order_codes:
             order_rows = (
                 await session.execute(
@@ -313,25 +386,34 @@ async def _overlay_live_artifact_statuses(
                         Order.order_status,
                         Order.payment_status,
                         Order.total,
+                        Order.discount,
+                        Order.payment_method,
                     ).where(Order.order_code.in_(sorted(order_codes)))
                 )
             ).all()
-            order_map = {
-                str(r.order_code): (str(r.order_status), str(r.payment_status), int(r.total))
-                for r in order_rows
-            }
-        if ticket_codes:
-            ticket_rows = (
-                await session.execute(
-                    select(Ticket.code, Ticket.status).where(
-                        Ticket.code.in_(sorted(ticket_codes))
-                    )
-                )
-            ).all()
-            ticket_map = {str(r.code): str(r.status) for r in ticket_rows}
+            order_map = {str(row.order_code): row for row in order_rows}
     except Exception:
         logger.warning("Failed to overlay live artifact statuses", exc_info=True)
         return
+
+    payable_approvals: dict[str, dict[str, Any]] = {}
+    for approval in approvals:
+        ticket = ticket_map.get(approval["code"])
+        if not ticket or ticket.kind != "approval" or ticket.status != "approved":
+            continue
+        order_code = ticket.order_code
+        if order_code not in verified_order_codes:
+            continue
+        order = order_map.get(order_code)
+        if (
+            (ticket.payload or {}).get("approval_kind", "b2b_discount") == "b2b_discount"
+            and order is not None
+            and order.payment_method in {"vietqr", "installment"}
+            and order.payment_status == "pending"
+            and order.order_status not in {"cancelled", "refund_approved"}
+            and order.total > 0
+        ):
+            payable_approvals[order_code] = approval
 
     for msg in messages:
         if not msg.get("artifacts"):
@@ -342,13 +424,53 @@ async def _overlay_live_artifact_statuses(
                 continue
             art_copy = dict(art)
             art_type = art_copy.get("type")
-            if art_type in {"order", "qr", "vietqr"} and art_copy.get("order_code") in order_map:
-                o_status, p_status, o_total = order_map[str(art_copy["order_code"])]
-                art_copy["order_status"] = o_status
-                art_copy["payment_status"] = p_status
+            order_code = art_copy.get("order_code")
+            if art_type in {"order", "qr", "vietqr"} and order_code in order_map:
+                if art_type in {"qr", "vietqr"} and order_code in payable_approvals:
+                    continue
+                order = order_map[order_code]
+                art_copy["order_status"] = str(order.order_status)
+                art_copy["payment_status"] = str(order.payment_status)
                 if art_type == "order":
-                    art_copy["total"] = o_total
+                    art_copy["total"] = int(order.total)
+                    art_copy["discount"] = int(order.discount)
+                else:
+                    _refresh_qr_amount(art_copy, int(order.total))
             elif art_type in {"ticket", "approval"} and art_copy.get("code") in ticket_map:
-                art_copy["status"] = ticket_map[str(art_copy["code"])]
+                ticket = ticket_map[art_copy["code"]]
+                art_copy["status"] = str(ticket.status)
+                if art_type == "approval" and ticket.kind == "approval":
+                    if ticket.status == "approved":
+                        pct = (ticket.payload or {}).get("approved_discount_pct")
+                        if type(pct) is int:
+                            art_copy["approved_discount_pct"] = pct
+                        suffix = f" chiết khấu {pct}%" if type(pct) is int else " yêu cầu"
+                        art_copy["customer_message"] = f"Chủ shop đã duyệt{suffix}."
+                        if ticket.order_code in verified_order_codes:
+                            art_copy["order_code"] = ticket.order_code
+                        elif (
+                            (ticket.payload or {}).get("approval_kind") == "b2b_discount"
+                            and not ticket.order_code
+                        ):
+                            if (ticket.payload or {}).get("draft_items"):
+                                art_copy["customer_message"] += (
+                                    " Bạn có thể yêu cầu báo giá mới rồi xác nhận để nhận VietQR."
+                                )
+                            else:
+                                art_copy["customer_message"] += " Phiếu này chưa gắn với đơn hàng."
+                    elif ticket.status == "rejected":
+                        art_copy["customer_message"] = "Chủ shop đã từ chối yêu cầu này."
+                    if payable_approvals.get(ticket.order_code) is art:
+                        art_copy["customer_message"] += (
+                            " Bạn có thể thanh toán qua VietQR bên dưới."
+                        )
+                        updated_arts.append(art_copy)
+                        updated_arts.append(
+                            _approval_payment_qr(
+                                order_map[ticket.order_code], ticket.code,
+                                existing_qrs.get(ticket.order_code),
+                            )
+                        )
+                        continue
             updated_arts.append(art_copy)
         msg["artifacts"] = updated_arts

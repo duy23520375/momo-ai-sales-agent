@@ -211,6 +211,7 @@ class OrderPaymentStatusResponse(BaseModel):
     payment_status: str
     payment_method: str
     total: int
+    discount: int
     allow_simulation: bool = False
 
 

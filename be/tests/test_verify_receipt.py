@@ -6,6 +6,7 @@ import pytest
 from langchain_core.messages import AIMessage
 from sqlalchemy.dialects import postgresql
 
+from app.agent.tools import payments as receipt_tool
 from app.api.chat import _extract_tool_artifacts, _summarize_tool_output
 from app.config import settings
 from app.guardrails.checks import ToolRecord, check_receipt_replay, run_guardrails
@@ -164,6 +165,48 @@ def _make_order(code: str = "DH-0005", total: int = 2_280_000, **kw: Any) -> Sim
     }
     base.update(kw)
     return SimpleNamespace(**base)
+
+
+@pytest.mark.parametrize(
+    ("image_ref", "simulation_enabled", "webhook_key", "expected_payment_status"),
+    [
+        ("img_receipt_fixture", False, "", "review_required"),
+        ("img_receipt_fixture", True, "", "review_required"),
+        ("sample:bill_valid_DH0005.png", False, "", "review_required"),
+        ("sample:bill_valid_DH0005.png", True, "test-webhook-key", "review_required"),
+        ("sample:bill_valid_DH0005.png", True, "", "paid"),
+    ],
+)
+async def test_receipt_tool_settles_only_explicit_offline_demo_fixture(
+    monkeypatch: pytest.MonkeyPatch,
+    image_ref: str,
+    simulation_enabled: bool,
+    webhook_key: str,
+    expected_payment_status: str,
+) -> None:
+    order = _make_order()
+    session = _FakeReceiptSession(orders=[order])
+    monkeypatch.setattr(settings, "llm_mode", "mock")
+    monkeypatch.setattr(settings, "allow_payment_simulation", simulation_enabled)
+    monkeypatch.setattr(settings, "payment_webhook_api_key", webhook_key)
+    monkeypatch.setattr(receipt_tool, "SessionLocal", lambda: session)
+    monkeypatch.setattr("app.services.receipt_core.SessionLocal", lambda: session)
+    monkeypatch.setattr(
+        receipt_tool,
+        "load_image_data_url",
+        lambda ref: (SimpleNamespace(image_ref=ref), "data:image/png;base64,AA=="),
+    )
+
+    result = await receipt_tool.verify_payment_receipt.ainvoke({
+        "order_code": "DH-0005", "image_ref": image_ref,
+    })
+
+    assert result["ok"] is True
+    assert result["payment_status"] == expected_payment_status
+    assert order.payment_status == expected_payment_status
+    assert result["risk_status"] == (
+        "valid" if expected_payment_status == "paid" else "pending_bank"
+    )
 
 
 @pytest.mark.asyncio
@@ -467,6 +510,7 @@ async def test_already_paid_order_and_artifacts_and_guardrail_and_sse_e2e(
     # E2E /api/chat/stream with mock LLM & sample:bill_valid_DH0005.png
     monkeypatch.setattr(settings, "llm_mode", "mock")
     monkeypatch.setattr(settings, "payment_webhook_api_key", "")
+    monkeypatch.setattr(settings, "allow_payment_simulation", True)
     order_5 = _make_order("DH-0005", 2_280_000)
     e2e_session = _FakeReceiptSession(orders=[order_5])
     monkeypatch.setattr("app.agent.tools.payments.SessionLocal", lambda: e2e_session)

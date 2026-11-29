@@ -86,6 +86,13 @@ interface ApprovalsDeskProps {
   compactLayout?: boolean;
 }
 
+interface ApprovalDraft {
+  code: string;
+  note?: string;
+  discountPct?: number;
+  assignOrderCode?: string;
+}
+
 export function ApprovalsDesk({
   items,
   onRefresh,
@@ -93,22 +100,39 @@ export function ApprovalsDesk({
   onStatusFilterChange,
   compactLayout = false,
 }: ApprovalsDeskProps) {
-  const [selectedCode, setSelectedCode] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [discountPct, setDiscountPct] = useState<number>(12);
-  const [assignOrderCode, setAssignOrderCode] = useState("");
+  const [draft, setDraft] = useState<ApprovalDraft | null>(null);
   const [preview, setPreview] = useState<DiscountPreviewResponse | null>(null);
   const [busyDecision, setBusyDecision] = useState<"approved" | "rejected" | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    code: string;
+    tone: "ok" | "err";
+    text: string;
+  } | null>(null);
 
-  const selected = items.find((it) => it.code === selectedCode) ?? items[0] ?? null;
+  const selected = items.find((it) => it.code === draft?.code) ?? items[0] ?? null;
+  const selectedDraft = draft?.code === selected?.code ? draft : null;
+  const note = selectedDraft?.note ?? selected?.reviewer_note ?? "";
+  const discountPct =
+    selectedDraft?.discountPct ??
+    selected?.approved_discount_pct ??
+    selected?.requested_discount_pct ??
+    12;
+  const assignOrderCode =
+    selectedDraft?.assignOrderCode ?? selected?.candidate_orders?.[0]?.order_code ?? "";
 
-  function selectItem(item: AdminApprovalItem) {
-    setSelectedCode(item.code);
-    setNote(item.reviewer_note ?? "");
-    setDiscountPct(item.approved_discount_pct ?? item.requested_discount_pct ?? 12);
-    setAssignOrderCode(item.candidate_orders?.[0]?.order_code ?? "");
+  function selectItem(item: AdminApprovalItem, orderCode?: string) {
+    setDraft({ code: item.code, assignOrderCode: orderCode });
     setFeedback(null);
+  }
+
+  function updateDraft(changes: Omit<ApprovalDraft, "code">) {
+    if (selected) {
+      setDraft((current) => ({
+        ...(current?.code === selected.code ? current : null),
+        code: selected.code,
+        ...changes,
+      }));
+    }
   }
 
   // Nạp bảng tính trước chiết khấu từ Backend (BR-01: không tự tính % ở Frontend).
@@ -154,12 +178,14 @@ export function ApprovalsDesk({
       }
       const res = await ownerAdmin.decideApproval(selected.code, decision, payload);
       setFeedback({
+        code: selected.code,
         tone: "ok",
         text: `${res.message}${res.order_updated ? " Đơn hàng & tồn kho đã được cập nhật đồng bộ." : ""}`,
       });
       await onRefresh();
     } catch (err) {
       setFeedback({
+        code: selected.code,
         tone: "err",
         text: err instanceof Error ? err.message : "Không thể xử lý yêu cầu phê duyệt.",
       });
@@ -209,6 +235,23 @@ export function ApprovalsDesk({
           <span className="font-semibold text-[var(--ink)] tabular-nums">{items.length}</span> phiếu
         </p>
       </div>
+
+      {feedback ? (
+        <div
+          role={feedback.tone === "err" ? "alert" : "status"}
+          className={cn(
+            "rounded-2xl border px-4 py-3 text-[13.5px] font-medium",
+            feedback.tone === "err"
+              ? "border-rose-200 bg-rose-50 text-rose-700"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          )}
+        >
+          {!feedback.text.includes(feedback.code) ? (
+            <span translate="no" className="font-mono">{feedback.code}{" "}</span>
+          ) : null}
+          {feedback.text}
+        </div>
+      ) : null}
 
       {items.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-[var(--line-strong)] bg-[var(--surface)] p-10 text-center">
@@ -323,20 +366,6 @@ export function ApprovalsDesk({
                   <p className="text-sm leading-relaxed text-[var(--ink)]">{selected.summary}</p>
                 </div>
               </div>
-
-              {feedback ? (
-                <div
-                  role={feedback.tone === "err" ? "alert" : "status"}
-                  className={cn(
-                    "mt-4 rounded-2xl border px-4 py-3 text-[13.5px] font-medium",
-                    feedback.tone === "err"
-                      ? "border-rose-200 bg-rose-50 text-rose-700"
-                      : "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  )}
-                >
-                  {feedback.text}
-                </div>
-              ) : null}
 
               {/* Trạm Đối soát Chống Bill Giả & Giao dịch SePay */}
               {selected.approval_kind === "receipt_review" ? (
@@ -484,10 +513,7 @@ export function ApprovalsDesk({
                             onClick={() => {
                               const target = items.find((it) => it.code === cand.approval_code);
                               if (target) {
-                                selectItem(target);
-                                if (selected.order_code) {
-                                  setAssignOrderCode(selected.order_code);
-                                }
+                                selectItem(target, selected.order_code ?? undefined);
                               }
                             }}
                             className="press inline-flex min-h-10 items-center gap-1.5 rounded-full border border-amber-300 bg-[var(--surface)] px-3 py-1 font-semibold text-[var(--ink)] hover:border-[var(--plum)]"
@@ -508,7 +534,9 @@ export function ApprovalsDesk({
                       <input
                         type="text"
                         value={assignOrderCode}
-                        onChange={(e) => setAssignOrderCode(e.target.value.toUpperCase())}
+                        onChange={(e) =>
+                          updateDraft({ assignOrderCode: e.target.value.toUpperCase() })
+                        }
                         placeholder="Ví dụ: DH-0005"
                         className="mt-1.5 h-11 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--paper)] px-3 font-mono text-sm text-[var(--ink)] focus-visible:border-[var(--plum)] focus-visible:outline-none"
                       />
@@ -521,7 +549,7 @@ export function ApprovalsDesk({
                             <button
                               key={ord.order_code}
                               type="button"
-                              onClick={() => setAssignOrderCode(ord.order_code)}
+                              onClick={() => updateDraft({ assignOrderCode: ord.order_code })}
                               className={cn(
                                 "press min-h-9 rounded-full border px-3 py-1 font-mono font-semibold",
                                 assignOrderCode === ord.order_code
@@ -646,7 +674,7 @@ export function ApprovalsDesk({
                         min={1}
                         max={50}
                         value={discountPct}
-                        onChange={(e) => setDiscountPct(Number(e.target.value) || 1)}
+                        onChange={(e) => updateDraft({ discountPct: Number(e.target.value) || 1 })}
                         className="h-10 w-24 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] pr-7 pl-3 text-right font-mono text-sm font-bold text-[var(--ink)] tabular-nums focus-visible:border-[var(--plum)] focus-visible:outline-none"
                       />
                       <span
@@ -694,7 +722,7 @@ export function ApprovalsDesk({
                       id="reviewer-note"
                       rows={2}
                       value={note}
-                      onChange={(e) => setNote(e.target.value)}
+                      onChange={(e) => updateDraft({ note: e.target.value })}
                       placeholder="Ví dụ: Đã đối chiếu sao kê VCB / Chốt ưu đãi B2B 12%..."
                       className="mt-1.5 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus-visible:border-[var(--plum)] focus-visible:outline-none"
                     />

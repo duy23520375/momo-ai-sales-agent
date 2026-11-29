@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
@@ -12,8 +13,8 @@ from app.agent.graph import build_graph
 from app.agent.llm import MockLLM
 from app.db import get_session
 from app.main import app
-from app.models import ChatMessage, ChatSession, Customer
-from app.services.session_store import persist_chat_turn_in_session
+from app.models import ChatMessage, ChatSession, Customer, Order, Ticket
+from app.services.session_store import load_session_history, persist_chat_turn_in_session
 
 
 class _FakeScalars:
@@ -34,6 +35,9 @@ class _FakeResult:
     def scalars(self) -> _FakeScalars:
         return _FakeScalars(self._values)
 
+    def all(self) -> list[Any]:
+        return list(self._values)
+
 
 class _FakeTx:
     async def __aenter__(self) -> "_FakeTx":
@@ -49,6 +53,8 @@ class FakeChatAsyncSession:
     def __init__(self, customer_ids: list[int] | None = None) -> None:
         self.sessions: dict[str, ChatSession] = {}
         self.messages: list[ChatMessage] = []
+        self.orders: dict[str, Order] = {}
+        self.tickets: dict[str, Ticket] = {}
         self.customer_ids: set[int] = set(customer_ids or [])
         self._next_msg_id = 1
 
@@ -96,7 +102,131 @@ class FakeChatAsyncSession:
             matched.sort(key=lambda m: m.id or 0)
             return _FakeResult(matched)
 
+        if "FROM orders" in sql:
+            codes = params.get("order_code_1", [])
+            return _FakeResult([self.orders[code] for code in codes if code in self.orders])
+
+        if "FROM tickets" in sql:
+            codes = params.get("code_1", [])
+            return _FakeResult([self.tickets[code] for code in codes if code in self.tickets])
+
         return _FakeResult([])
+
+
+@pytest.mark.parametrize("qr_type", ["qr", "vietqr"])
+async def test_history_refreshes_qr_amount_and_order_discount_after_approval(qr_type: str):
+    db = FakeChatAsyncSession()
+    order_code = "DH-0012"
+    original_url = (
+        "https://img.vietqr.io/image/970422-1234-compact2.png"
+        "?amount=1780000&addInfo=DH-0012&accountName=TEST%20SHOP"
+    )
+    await persist_chat_turn_in_session(
+        db,
+        session_id="sess-discount",
+        turn_id="turn-discount",
+        user_text="Xác nhận",
+        assistant_text="Đã tạo đơn.",
+        latency_ms=4,
+        tool_calls=[],
+        guardrail=None,
+        artifacts=[
+            {"type": "order", "order_code": order_code, "total": 1_780_000, "discount": 0},
+            {"type": qr_type, "order_code": order_code, "amount": 1_780_000, "url": original_url},
+        ],
+    )
+    db.orders[order_code] = Order(
+        order_code=order_code,
+        order_status="created",
+        payment_status="pending",
+        subtotal=1_780_000,
+        total=1_477_400,
+        discount=302_600,
+    )
+
+    history = await load_session_history(db, "sess-discount")
+    order, qr = history["messages"][1]["artifacts"]
+    assert qr["amount"] == 1_477_400
+    assert urlsplit(qr["url"]).path == "/image/970422-1234-compact2.png"
+    assert parse_qs(urlsplit(qr["url"]).query) == {
+        "amount": ["1477400"],
+        "addInfo": [order_code],
+        "accountName": ["TEST SHOP"],
+    }
+    assert order["total"] == 1_477_400
+    assert order["discount"] == 302_600
+    assert db.messages[1].trace["artifacts"][1]["url"] == original_url
+
+
+@pytest.mark.parametrize(
+    ("decision", "method", "payment_status", "verified", "existing_qr", "expects_qr"),
+    [
+        ("approved", "vietqr", "pending", True, False, True),
+        ("approved", "vietqr", "pending", True, True, True),
+        ("approved", "vietqr", "pending", False, False, False),
+        ("rejected", "vietqr", "pending", True, False, False),
+        ("pending", "vietqr", "pending", True, False, False),
+        ("approved", "cod", "pending", True, False, False),
+        ("approved", "vietqr", "paid", True, False, False),
+        ("approved", "vietqr", "cancelled", True, False, False),
+        ("approved", "vietqr", "unlinked", True, False, False),
+    ],
+)
+async def test_history_delivers_owner_decision_and_eligible_missing_qr(
+    decision, method, payment_status, verified, existing_qr, expects_qr,
+):
+    db = FakeChatAsyncSession()
+    order_code, code = "DH-0012", "AP-0003"
+    artifacts = []
+    if verified:
+        artifacts.append({"type": "order", "order_code": order_code, "items_warranty": []})
+    if existing_qr:
+        artifacts.append({
+            "type": "qr", "order_code": order_code, "amount": 1_780_000,
+            "url": "https://img.vietqr.io/image/970422-1234-compact2.png?amount=1780000"
+                   "&addInfo=DH-0012&accountName=TEST%20SHOP",
+        })
+    linked_order_code = None if payment_status == "unlinked" else order_code
+    artifacts.append({"type": "approval", "code": code, "order_code": linked_order_code,
+                      "status": "pending", "approval_kind": "b2b_discount"})
+    await persist_chat_turn_in_session(
+        db, session_id="approval-chat", turn_id="approval-turn", user_text="Xin giảm giá",
+        assistant_text="Đang chờ chủ shop duyệt", latency_ms=4, tool_calls=[], guardrail=None,
+        artifacts=artifacts,
+    )
+    db.orders[order_code] = Order(
+        order_code=order_code,
+        order_status="cancelled" if payment_status == "cancelled" else "created",
+        payment_status="paid" if payment_status == "paid" else "pending",
+        payment_method=method, total=1_477_400, discount=302_600,
+    )
+    db.tickets[code] = Ticket(
+        code=code, kind="approval", order_code=linked_order_code, status=decision,
+        payload={"approval_kind": "b2b_discount", "approved_discount_pct": 17,
+                 "reviewer_note": "internal-only"},
+    )
+
+    history = await load_session_history(db, "approval-chat")
+    updated = history["messages"][1]["artifacts"]
+    approval = next(art for art in updated if art["type"] == "approval")
+    assert approval["status"] == decision
+    assert bool(approval.get("customer_message")) is (decision != "pending")
+    assert "internal-only" not in str(approval)
+    if decision == "approved":
+        assert approval["approved_discount_pct"] == 17
+    generated = [art for art in updated if art.get("approval_code") == code]
+    assert len(generated) == int(expects_qr)
+    if generated:
+        qr = generated[0]
+        assert qr["type"] == "qr"
+        assert qr["amount"] == 1_477_400
+        query = parse_qs(urlsplit(qr["url"]).query)
+        assert query["addInfo"] == [order_code]
+        assert query["amount"] == ["1477400"]
+        assert sum(art["type"] == "qr" for art in updated) == 1
+        if existing_qr:
+            assert query["accountName"] == ["TEST SHOP"]
+    assert db.messages[1].trace["artifacts"] == artifacts
 
 
 @pytest.mark.parametrize(
