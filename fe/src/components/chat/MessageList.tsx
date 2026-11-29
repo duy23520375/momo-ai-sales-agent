@@ -312,6 +312,12 @@ export function MessageList({
               </div>
 
               <div className="flex min-w-0 flex-1 flex-col gap-3">
+                {msg.proactive ? (
+                  <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--plum)]">
+                    <span className="size-1.5 rounded-full bg-[var(--plum)]" aria-hidden="true" />
+                    Cập nhật từ chủ shop
+                  </span>
+                ) : null}
                 <ToolChips tools={msg.tools} guardrail={msg.guardrail} />
 
                 <div className="min-w-0 break-words rounded-2xl rounded-tl-sm border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] @lg:px-5 @lg:py-4">

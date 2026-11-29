@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../src/lib/chat-approval-updates.ts", impor
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { mergeApprovalUpdates } = await import(
+const { appendProactiveMessages, mergeApprovalUpdates } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
@@ -70,4 +70,38 @@ test("attaches an authorized QR returned after the approval is already shown", (
   const local = [message("approval", [approved])];
   const history = [message("msg-2", [approved, qr]), message("msg-3", [approved])];
   assert.deepEqual(mergeApprovalUpdates(local, history)[0].artifacts, [approved, qr]);
+});
+
+test("appends proactive owner messages once and syncs earlier order card totals", () => {
+  const orderBefore = {
+    type: "order",
+    order_code: "DH-0042",
+    order_status: "created",
+    payment_status: "pending",
+    payment_method: "cod",
+    subtotal: 890000,
+    discount: 0,
+    total: 890000,
+  };
+  const orderAfter = { ...orderBefore, discount: 151300, total: 738700 };
+  const proactiveMsg = {
+    id: "msg-99",
+    role: "assistant",
+    text: "Dạ chủ shop đã duyệt chiết khấu 17%.",
+    tools: [],
+    guardrail: null,
+    artifacts: [approved, orderAfter],
+    created_at: "2026-11-29T10:00:00Z",
+    proactive: true,
+  };
+  const local = [message("order-turn", [orderBefore]), message("ask-turn", [pending])];
+  const history = [proactiveMsg];
+  const withProactive = appendProactiveMessages(local, history);
+  assert.equal(withProactive.length, 3);
+  assert.equal(withProactive[2].proactive, true);
+  assert.equal(appendProactiveMessages(withProactive, history), withProactive);
+
+  const synced = mergeApprovalUpdates(withProactive, history);
+  assert.equal(synced[0].artifacts[0].total, 738700);
+  assert.equal(synced[0].artifacts[0].discount, 151300);
 });

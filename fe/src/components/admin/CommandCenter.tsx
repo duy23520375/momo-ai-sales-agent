@@ -6,6 +6,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import {
   Activity,
   ArrowLeft,
+  BarChart3,
   Boxes,
   Columns2,
   Cpu,
@@ -32,6 +33,7 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { AdminAssistant } from "./AdminAssistant";
 import { ApprovalsDesk } from "./ApprovalsDesk";
 import { InventoryCareDesk } from "./InventoryCareDesk";
 import { OrdersLedger } from "./OrdersLedger";
@@ -39,10 +41,10 @@ import { OwnerGate } from "./OwnerGate";
 import { SplitArenaPane } from "./SplitArenaPane";
 import { TracesXRay } from "./TracesXRay";
 
-type AdminTab = "approvals" | "traces" | "orders" | "inventory";
+type AdminTab = "approvals" | "traces" | "orders" | "inventory" | "assistant";
 
 const TAB_CLASS =
-  "press relative z-10 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-[12.5px] font-semibold whitespace-nowrap text-[var(--ink-dim)] transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] data-[active]:bg-[var(--carbon)] data-[active]:text-white sm:rounded-full sm:px-3.5 sm:text-[13px] sm:data-[active]:bg-transparent";
+  "press relative z-10 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-[12.5px] font-semibold whitespace-nowrap text-[var(--ink-dim)] transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] data-[active]:bg-[var(--carbon)] data-[active]:text-white data-[active]:shadow-xs lg:rounded-full lg:px-3.5 lg:text-[13px]";
 
 export function CommandCenter() {
   const session = useOwnerAuth();
@@ -362,7 +364,7 @@ export function CommandCenter() {
                 <span className="truncate">Ca chờ duyệt</span>
                 <ShieldCheck className="size-4 shrink-0 text-[var(--plum-bright)]" aria-hidden="true" />
               </div>
-              <p className="font-display mt-1.5 text-xl font-extrabold text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
+              <p className="font-display mt-1.5 truncate text-[17px] leading-tight font-extrabold tracking-tight text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
                 {overview?.pending_approvals_count ?? 0} phiếu
               </p>
               <p className="mt-1 line-clamp-1 text-xs text-[var(--ink-dim)] tabular-nums">
@@ -380,7 +382,7 @@ export function CommandCenter() {
                 <span className="truncate">Doanh thu đã thu</span>
                 <ReceiptText className="size-4 shrink-0 text-[var(--success)]" aria-hidden="true" />
               </div>
-              <p className="font-display mt-1.5 text-xl font-extrabold text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
+              <p className="font-display mt-1.5 truncate text-[17px] leading-tight font-extrabold tracking-tight text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
                 {formatVnd(overview?.paid_revenue_vnd ?? 0)}
               </p>
               <p className="mt-1 line-clamp-1 text-xs text-[var(--ink-dim)] tabular-nums">
@@ -398,7 +400,7 @@ export function CommandCenter() {
                 <span className="truncate">Kho &amp; Hậu mãi</span>
                 <Boxes className="size-4 shrink-0 text-[var(--warning)]" aria-hidden="true" />
               </div>
-              <p className="font-display mt-1.5 text-xl font-extrabold text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
+              <p className="font-display mt-1.5 truncate text-[17px] leading-tight font-extrabold tracking-tight text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
                 {overview?.out_of_stock_count ?? 0} hết · {overview?.low_stock_count ?? 0} ít
               </p>
               <p className="mt-1 line-clamp-1 text-xs text-[var(--ink-dim)] tabular-nums">
@@ -415,7 +417,7 @@ export function CommandCenter() {
                 <span className="truncate">5 Khiên Guardrails</span>
                 <Activity className="size-4 shrink-0 text-[var(--plum-bright)]" aria-hidden="true" />
               </div>
-              <p className="font-display mt-1.5 text-xl font-extrabold text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
+              <p className="font-display mt-1.5 truncate text-[17px] leading-tight font-extrabold tracking-tight text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
                 {guardTotal > 0
                   ? `${overview?.guardrail_passed_count ?? 0}/${guardTotal} đạt`
                   : "Chưa có lượt"}
@@ -432,7 +434,7 @@ export function CommandCenter() {
           <Tabs.Root value={activeTab} onValueChange={(v) => setActiveTab(v as AdminTab)}>
             <Tabs.List
               aria-label="Khu vực quản trị"
-              className="relative grid w-full grid-cols-2 gap-1 rounded-2xl border border-[var(--line)] bg-[rgb(var(--tint)/0.05)] p-1 sm:inline-flex sm:w-auto sm:rounded-full"
+              className="relative grid w-full grid-cols-2 gap-1 rounded-2xl border border-[var(--line)] bg-[rgb(var(--tint)/0.05)] p-1 sm:grid-cols-3 lg:inline-flex lg:w-auto lg:max-w-full lg:flex-wrap lg:rounded-full"
             >
               <Tabs.Tab value="approvals" className={TAB_CLASS}>
                 <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
@@ -450,7 +452,13 @@ export function CommandCenter() {
                 <Boxes className="size-4 shrink-0" aria-hidden="true" />
                 Kho &amp; Bảo hành
               </Tabs.Tab>
-              <Tabs.Indicator className="hidden sm:block absolute top-1/2 left-0 z-0 h-[calc(100%-0.5rem)] w-[var(--active-tab-width)] translate-x-[var(--active-tab-left)] -translate-y-1/2 rounded-full bg-[var(--carbon)] shadow-xs transition-[translate,width] duration-200 ease-[var(--ease-out)]" />
+              <Tabs.Tab
+                value="assistant"
+                className={cn(TAB_CLASS, "col-span-2 sm:col-span-2 lg:col-span-1")}
+              >
+                <BarChart3 className="size-4 shrink-0" aria-hidden="true" />
+                Trợ lý số liệu
+              </Tabs.Tab>
             </Tabs.List>
 
             <Tabs.Panel value="approvals" className="mt-4 focus-visible:outline-none">
@@ -496,6 +504,10 @@ export function CommandCenter() {
                 onRefresh={loadAll}
                 compactLayout={splitMode}
               />
+            </Tabs.Panel>
+
+            <Tabs.Panel value="assistant" className="mt-4 focus-visible:outline-none">
+              <AdminAssistant />
             </Tabs.Panel>
           </Tabs.Root>
         </main>

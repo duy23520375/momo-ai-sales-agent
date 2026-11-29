@@ -126,7 +126,15 @@ export function QuoteTable({ artifact }: QuoteTableProps) {
 
           {discount > 0 ? (
             <div className="flex items-center justify-between text-emerald-700">
-              <span>Chiết khấu đơn sỉ</span>
+              <span>
+                {artifact.approval_code
+                  ? `Chiết khấu${
+                      typeof artifact.approved_discount_pct === "number"
+                        ? ` ${artifact.approved_discount_pct}%`
+                        : ""
+                    } đã duyệt · ${artifact.approval_code}`
+                  : "Chiết khấu đơn sỉ"}
+              </span>
               <span className="font-semibold tabular-nums">
                 -{discount.toLocaleString("vi-VN")}₫
               </span>

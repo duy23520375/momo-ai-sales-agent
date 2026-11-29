@@ -532,6 +532,60 @@ async def test_admin_overview_approvals_inventory_warranty_and_traces(
     assert sess["turns"][0]["tools"][0]["name"] == "verify_payment_receipt"
     assert sess["turns"][0]["image_url"] == "/api/uploads/sample:bill_duplicate_txref.png"
 
+    # Refunded/cancelled paid orders must NOT inflate paid_revenue_vnd on Overview KPI
+    db.orders.append(
+        Order(
+            id=4,
+            order_code="DH-0099",
+            customer_id=2,
+            items=[],
+            subtotal=999_000,
+            discount=0,
+            total=999_000,
+            payment_method="vietqr",
+            payment_status="paid",
+            order_status="refund_approved",
+            shipping_address="Test",
+            created_at=datetime.now(UTC),
+        )
+    )
+    ov_after = await _call(db, "GET", "/api/admin/overview", headers=headers)
+    assert ov_after.json()["paid_revenue_vnd"] == 1_890_000
+    assert ov_after.json()["paid_orders_count"] == 1
+
+    # Unlinked draft-cart B2B discount ticket gets full item breakdown & live VND preview
+    db.tickets.append(
+        Ticket(
+            id=9,
+            code="AP-0009",
+            kind="approval",
+            order_code=None,
+            status="pending",
+            priority="normal",
+            summary="Giỏ nháp CHG-003 × 10 xin giảm 15%",
+            payload={
+                "approval_kind": "b2b_discount",
+                "requested_discount_pct": 15,
+                "draft_session_id": "sess-draft",
+                "draft_items": {"CHG-003": 10},
+            },
+            comments=[],
+            created_at=datetime.now(UTC),
+        )
+    )
+    aps_draft = await _call(db, "GET", "/api/admin/approvals", headers=headers)
+    draft_item = next(it for it in aps_draft.json()["items"] if it["code"] == "AP-0009")
+    assert draft_item["order_context"]["order_status"] == "draft"
+    assert draft_item["order_context"]["subtotal"] == 12_900_000
+    assert draft_item["order_context"]["preview_total_vnd"] == 10_965_000
+
+    draft_prev = await _call(
+        db, "GET", "/api/admin/approvals/AP-0009/preview-discount?pct=20", headers=headers
+    )
+    assert draft_prev.status_code == 200
+    assert draft_prev.json()["discount_vnd"] == 2_580_000
+    assert draft_prev.json()["total_vnd"] == 10_320_000
+
 
 async def test_admin_approve_delegates_to_decide_approval(
     monkeypatch: pytest.MonkeyPatch,
@@ -541,7 +595,9 @@ async def test_admin_approve_delegates_to_decide_approval(
     token = issue_owner_token(auth_mode="demo")
     captured: dict[str, Any] = {}
 
-    async def _fake_decide(*, code: str, decision: str, req: Any) -> SimpleNamespace:
+    async def _fake_decide(
+        *, code: str, decision: str, req: Any, background_tasks: Any = None
+    ) -> SimpleNamespace:
         captured["code"] = code
         captured["decision"] = decision
         captured["req"] = req

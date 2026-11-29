@@ -95,7 +95,9 @@ def test_customers_orders_receipts_and_tickets_consistency() -> None:
         phones.add(norm)
     assert len(phones) == len(customers)
 
-    assert len(orders) == 8
+    assert len(orders) == 49
+    # Order codes follow the insert order so new orders continue the DH-xxxx sequence.
+    assert [o["order_code"] for o in orders] == [f"DH-{i:04d}" for i in range(1, 50)]
     order_codes = set()
     for o in orders:
         assert CODE_RE.fullmatch(o["order_code"])
@@ -131,6 +133,18 @@ def test_customers_orders_receipts_and_tickets_consistency() -> None:
     for t in tickets:
         assert CODE_RE.fullmatch(t["code"])
         assert t["order_code"] in order_codes
+
+    # The seeded discount request must sit on an order that can still be repriced.
+    by_code = {o["order_code"]: o for o in orders}
+    for t in tickets:
+        if t["kind"] == "approval" and t["payload"].get("approval_kind") == "b2b_discount":
+            assert by_code[t["order_code"]]["payment_status"] == "pending"
+            assert by_code[t["order_code"]]["order_status"] == "created"
+
+    # 12 months of history so the owner's weekly/monthly/quarterly/yearly stats are meaningful.
+    ages = [o["days_ago"] for o in orders]
+    assert min(ages) == 0 and max(ages) >= 300
+    assert sum(1 for a in ages if a <= 30) >= 10
 
 
 def test_vision_test_images_exist() -> None:

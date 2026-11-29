@@ -187,9 +187,12 @@ export function TracesXRay({
 
                     <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
                       <div className="rounded-2xl border border-[var(--line)] bg-[var(--paper)]/70 p-3 text-xs">
-                        <p className="font-semibold text-[var(--ink-dim)]">Khách hỏi</p>
+                        <p className="font-semibold text-[var(--ink-dim)]">
+                          {turn.user_text.trim() ? "Khách hỏi" : "Sự kiện hệ thống"}
+                        </p>
                         <p className="mt-1 whitespace-pre-wrap text-[13px] text-[var(--ink)]">
-                          {turn.user_text}
+                          {turn.user_text.trim() ||
+                            "Chủ shop quyết định phiếu phê duyệt — Trợ lý AI chủ động nhắn kết quả cho khách."}
                         </p>
                         {turn.image_url ? (
                           <div className="mt-2">

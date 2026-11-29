@@ -1,7 +1,8 @@
+import logging
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select, update
 
 from app.db import SessionLocal
@@ -20,12 +21,19 @@ from app.services.approval_core import (
     normalize_approval_code,
     normalize_approval_kind,
 )
+from app.services.approval_notify import (
+    DecisionNotice,
+    stage_decision_notices,
+    sync_agent_memory,
+)
 from app.services.owner_auth import require_owner
 from app.services.payment_webhook_core import (
     UNMATCHED_TRANSFER_KEY,
     extract_order_code_from_transfer,
     is_open_customer_claim,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/approvals", tags=["approvals"], dependencies=[Depends(require_owner)]
@@ -219,7 +227,7 @@ async def _settle_unmatched_transfer(
     transfer: dict[str, Any],
     raw_order_code: str | None,
     now_iso: str,
-) -> None:
+) -> list[Ticket]:
     """Gán khoản tiền chưa khớp vào đơn chủ shop chọn và gạch nợ đơn đó.
 
     Thứ tự khóa: phiếu AP này (đã khóa) -> advisory lock theo đơn -> các phiếu chờ của đơn ->
@@ -311,6 +319,7 @@ async def _settle_unmatched_transfer(
         )
     )
 
+    auto_settled: list[Ticket] = []
     for other in order_tickets:
         other_payload = dict(other.payload or {})
         if other_payload.get("approval_kind") != "receipt_review" or other_payload.get(
@@ -344,12 +353,15 @@ async def _settle_unmatched_transfer(
                 "created_at": now_iso,
             },
         ]
+        auto_settled.append(other)
+    return auto_settled
 
 
 async def _decide_approval(
     code: str,
     decision: Literal["approved", "rejected"],
     req: ApprovalDecisionRequest | None,
+    background_tasks: BackgroundTasks | None = None,
 ) -> ApprovalDecisionResponse:
     norm_code = normalize_approval_code(code)
     if norm_code is None:
@@ -419,8 +431,9 @@ async def _decide_approval(
                         ),
                     )
             order_updated = False
+            auto_settled_tickets: list[Ticket] = []
             if is_unmatched_transfer and decision == "approved":
-                await _settle_unmatched_transfer(
+                auto_settled_tickets = await _settle_unmatched_transfer(
                     session,
                     ticket=ticket,
                     transfer=dict(payload.get("transfer") or {}),
@@ -435,9 +448,13 @@ async def _decide_approval(
                     if req is not None and req.approved_discount_pct is not None
                     else payload.get("requested_discount_pct")
                 )
-                if raw_pct is not None:
-                    effective_discount_pct = int(raw_pct)
-                    payload["approved_discount_pct"] = effective_discount_pct
+                if raw_pct is None:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Cần nhập mức chiết khấu (1%–50%) khi duyệt phiếu chiết khấu sỉ.",
+                    )
+                effective_discount_pct = int(raw_pct)
+                payload["approved_discount_pct"] = effective_discount_pct
 
             decision_label = "Đã duyệt" if decision == "approved" else "Đã từ chối"
             comment_text = f"{decision_label}: {note}" if note else decision_label
@@ -561,8 +578,22 @@ async def _decide_approval(
                             order_updated = True
 
             await session.flush()
+            # Same transaction as the decision: the chat never shows the new status without
+            # the bot's follow-up message. A failure here must not undo the owner's decision.
+            notices: list[DecisionNotice] = []
+            try:
+                for decided_ticket in (ticket, *auto_settled_tickets):
+                    notices.extend(await stage_decision_notices(session, decided_ticket))
+            except Exception:
+                logger.warning("Failed to stage customer notice for %s", norm_code, exc_info=True)
+            await session.flush()
             approval_out = _serialize_approval(ticket)
             await _drop_stale_candidates(session, [approval_out])
+
+    if background_tasks is not None:
+        background_tasks.add_task(sync_agent_memory, notices)
+    else:
+        await sync_agent_memory(notices)
 
     verb = "đã duyệt" if decision == "approved" else "đã từ chối"
     return ApprovalDecisionResponse(
@@ -570,20 +601,27 @@ async def _decide_approval(
         approval=approval_out,
         order_updated=order_updated,
         message=f"Chủ shop {verb} yêu cầu {norm_code}.",
+        customer_notified_sessions=len({n.session_id for n in notices}),
     )
 
 
 @router.post("/{code}/approve", response_model=ApprovalDecisionResponse)
 async def approve_request(
     code: str,
+    background_tasks: BackgroundTasks,
     req: ApprovalDecisionRequest | None = None,
 ) -> ApprovalDecisionResponse:
-    return await _decide_approval(code=code, decision="approved", req=req)
+    return await _decide_approval(
+        code=code, decision="approved", req=req, background_tasks=background_tasks
+    )
 
 
 @router.post("/{code}/reject", response_model=ApprovalDecisionResponse)
 async def reject_request(
     code: str,
+    background_tasks: BackgroundTasks,
     req: ApprovalDecisionRequest | None = None,
 ) -> ApprovalDecisionResponse:
-    return await _decide_approval(code=code, decision="rejected", req=req)
+    return await _decide_approval(
+        code=code, decision="rejected", req=req, background_tasks=background_tasks
+    )

@@ -42,6 +42,9 @@ export interface QuoteArtifact {
     final_monthly?: number;
   } | null;
   warnings: string[];
+  /** Báo giá do bot gửi lại sau khi chủ shop duyệt chiết khấu (phiếu AP-xxxx đã áp dụng). */
+  approval_code?: string | null;
+  approved_discount_pct?: number | null;
 }
 
 export interface QrArtifact {
@@ -170,6 +173,8 @@ export interface ChatMessageItem {
   guardrail?: GuardrailResult | null;
   artifacts?: ChatArtifact[];
   error?: string | null;
+  /** Tin bot tự gửi (vd sau khi chủ shop duyệt/từ chối AP-xxxx), không do khách hỏi. */
+  proactive?: boolean;
 }
 
 export type SseEvent =
@@ -251,6 +256,8 @@ export interface ApprovalDecisionResponse {
   approval: ApprovalItem;
   order_updated: boolean;
   message: string;
+  /** Số phiên chat của khách đã nhận tin bot chủ động báo kết quả duyệt. */
+  customer_notified_sessions?: number;
 }
 
 export interface ChatHistoryMessageOut {
@@ -264,6 +271,7 @@ export interface ChatHistoryMessageOut {
   artifacts: ChatArtifact[];
   latency_ms?: number | null;
   created_at: string;
+  proactive?: boolean;
 }
 
 export interface ChatSessionHistoryResponse {
@@ -544,4 +552,32 @@ export interface AdminTraceSession {
   blocked_count: number;
   updated_at: string;
   turns: AdminTraceTurn[];
+}
+
+/** `POST /api/admin/assistant` — trợ lý số liệu của Chủ shop (số liệu tính tại Backend). */
+export type AdminAssistantIntent =
+  | "revenue"
+  | "top_selling"
+  | "overstock"
+  | "low_stock"
+  | "overview"
+  | "help";
+
+export interface AdminAssistantMetric {
+  label: string;
+  value: number;
+  unit: "vnd" | "count";
+  change_pct?: number | null;
+}
+
+export interface AdminAssistantResponse {
+  intent: AdminAssistantIntent;
+  question: string;
+  answer: string;
+  period?: "day" | "week" | "month" | "quarter" | "year" | null;
+  period_label?: string | null;
+  metrics: AdminAssistantMetric[];
+  table: { columns: string[]; rows: (string | number)[][] } | null;
+  series: { label: string; value: number }[];
+  suggestions: string[];
 }
