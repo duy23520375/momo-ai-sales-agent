@@ -423,9 +423,36 @@ Phiếu giao dịch chưa khớp kèm `candidate_orders` = tối đa 5 đơn **c
     "created_at": "2026-11-24T13:00:00+00:00"
   },
   "order_updated": true,
-  "message": "Chủ shop đã duyệt yêu cầu AP-0001."
+  "message": "Chủ shop đã duyệt yêu cầu AP-0001.",
+  "customer_notified_sessions": 1
 }
 ```
+
+**Bot chủ động nhắn khách:** cùng transaction với quyết định, Backend ghi một tin nhắn trợ lý vào mọi phiên chat đã hiện thẻ phiếu đó (hoặc phiên tạo phiếu, lưu ở `payload.chat_session_id` / `draft_session_id`), rồi chép tin vào bộ nhớ LangGraph sau commit. `customer_notified_sessions` = số phiên đã nhận tin. Mỗi phiếu chỉ nhắn khách **một lần** (`payload.customer_notified_at`). Nội dung do Backend soạn, mọi số tiền lấy từ `compute_quote` / tổng đơn trong DB:
+- `b2b_discount` duyệt, phiếu giỏ hàng chưa có đơn → báo % đã duyệt + thẻ `approval` (đã duyệt) + thẻ `quote` tính lại với `approval_code` & `approved_discount_pct` ("đưa lại" giá đã giảm, khách nhắn "chốt đơn" để lấy VietQR).
+- `b2b_discount` duyệt, phiếu gắn đơn còn chờ thanh toán → thẻ `approval` + `order` (tổng mới) + `qr` (VietQR/trả góp, số tiền mới, có `approval_code`).
+- `b2b_discount` từ chối → báo không duyệt được + thẻ `quote` theo giá thường (vẫn giữ chiết khấu sỉ tự động nếu đủ điều kiện).
+- `receipt_review` / `refund_exception` → lời báo kết quả cho đơn tương ứng (kèm thẻ `order` khi có).
+
+Ghi chú `reviewer_note` là ghi chú nội bộ, **không** gửi cho khách.
+
+Agent: phiếu `b2b_discount` có `order_code` chỉ được tạo khi đơn đó còn `pending` và chưa `cancelled`/`refund_approved` (ngược lại trả `ORDER_NOT_DISCOUNTABLE`). Một phiếu đang chờ chỉ được gộp thêm yêu cầu từ **cùng phiên chat** (`payload.chat_session_id`); phiên khác luôn tạo phiếu mới nên không kế thừa ghi chú hay % của phiên cũ.
+
+### `POST /api/webhooks/approval-decided`
+
+Webhook cho hệ thống bên ngoài (n8n, bot Zalo/Telegram của chủ shop, cổng nội bộ, job chạy lại) chốt quyết định phiếu `AP-xxxx` hoặc đồng bộ báo khách để bot chủ động nhắn lại (kèm bảng giá / mã VietQR đã giảm giá nếu là ca chiết khấu). Bàn điều hành `/admin` đã tự nhắn khách nên không cần gọi thêm webhook này sau khi bấm duyệt.
+
+- Header: `Authorization: Apikey <APPROVAL_WEBHOOK_API_KEY>` (hoặc `Bearer`). Chưa cấu hình khóa → `503`; sai khóa → `401`.
+- Body:
+  - Chốt quyết định trực tiếp từ webhook (khi phiếu đang `pending`/`open`): `{"code": "AP-0007", "decision": "approved", "approved_discount_pct": 15, "reviewer_note": "...", "assign_order_code": null}`.
+  - Hoặc đồng bộ thông báo cho phiếu đã được chốt trong DB: `{"code": "AP-0007"}`.
+- `400` mã sai định dạng hoặc thiếu % chiết khấu khi duyệt sỉ, `404` không tìm thấy phiếu, `409` phiếu chưa được quyết định (khi không gửi `decision`) hoặc xung đột quyết định đã chốt trước đó.
+
+**Response `200 OK`:**
+```json
+{ "ok": true, "code": "AP-0007", "status": "approved", "order_updated": true, "already_notified": false, "notified_sessions": 1 }
+```
+Gọi lại lần nữa với cùng quyết định trả `already_notified: true`, `notified_sessions: 0` (idempotent).
 
 
 ---
@@ -455,7 +482,7 @@ Endpoint không chứa PII và gắn chặt với `session_id` sở hữu artifa
 
 `total` và `discount` là tổng tiền phải trả và số tiền chiết khấu hiện tại, tính theo VND. Sau khi Chủ shop duyệt chiết khấu, frontend dùng các giá trị mới để cập nhật thẻ đơn và số tiền trong URL VietQR. Khi tải lại lịch sử phiên, backend đồng bộ các thẻ với cùng dữ liệu đơn hàng.
 
-Khi phiếu `approval` chuyển sang `approved` hoặc `rejected`, `GET /api/chat/sessions/{session_id}` bổ sung `customer_message` vào thẻ phiếu. Phiếu chiết khấu được duyệt có thể có `approved_discount_pct`. Chat cập nhật thẻ đang chờ trong lúc mở phiên. Với đơn VietQR hoặc trả góp đã được xác minh trong phiên và còn chờ thanh toán, API đặt thẻ `qr` hoặc `vietqr` ngay sau phiếu chiết khấu đã duyệt. Thẻ QR có `approval_code` và dùng tổng hiện tại của đơn. Nếu đã có QR cho đơn trong phiên, API chuyển thẻ đó đến phiếu duyệt và giữ thông tin nhận tiền. Phiếu duyệt chưa gắn đơn không tạo đơn hoặc QR.
+Tin nhắn bot chủ động gửi (xem `§5`) có `"proactive": true` trong `messages[]` của `GET /api/chat/sessions/{session_id}`; frontend nối các tin này vào khung chat khi đang theo dõi phiếu chờ duyệt. Khi phiếu `approval` chuyển sang `approved` hoặc `rejected`, `GET /api/chat/sessions/{session_id}` bổ sung `customer_message` vào thẻ phiếu. Phiếu chiết khấu được duyệt có thể có `approved_discount_pct`. Chat cập nhật thẻ đang chờ trong lúc mở phiên. Với đơn VietQR hoặc trả góp đã được xác minh trong phiên và còn chờ thanh toán, API đặt thẻ `qr` hoặc `vietqr` ngay sau phiếu chiết khấu đã duyệt. Thẻ QR có `approval_code` và dùng tổng hiện tại của đơn. Nếu đã có QR cho đơn trong phiên, API chuyển thẻ đó đến phiếu duyệt và giữ thông tin nhận tiền. Phiếu duyệt chưa gắn đơn không tạo đơn hoặc QR.
 
 **Response `200 OK`:**
 ```json
@@ -527,4 +554,5 @@ Nhóm endpoint tách biệt hoàn toàn với tài khoản khách hàng (`§7`):
 | `GET /api/admin/orders` | `require_owner` | Danh sách đơn `DH-xxxx` (lọc `payment_status`, tìm kiếm `q`) kèm sổ phụ `payment_receipts`. |
 | `GET /api/admin/inventory` | `require_owner` | Tồn kho SKU sắp xếp cạn kho trước (`stock_filter`: `all \| alert \| out_of_stock \| low_stock`), kèm gợi ý thay thế `REPLACES` từ `kb_edges`. |
 | `GET /api/admin/tickets` & `PATCH /api/admin/tickets/{code}` | `require_owner` | Theo dõi & cập nhật trạng thái phiếu bảo hành `BH-xxxx` (`open \| in_progress \| resolved \| closed`) + ghi chú Chủ shop (khóa dòng `FOR UPDATE`). |
+| `POST /api/admin/assistant` | `require_owner` | Trợ lý số liệu: body `{"question": "Doanh thu quý này"}` (≤ 500 ký tự). Backend nhận diện `intent` (`revenue \| top_selling \| overstock \| low_stock \| overview \| help`) và kỳ `period` (`day \| week \| month \| quarter \| year`, giờ Việt Nam, "trước" = kỳ liền trước), trả `answer` (markdown), `period_label`, `metrics[]` (`label, value, unit: vnd\|count, change_pct`), `table` (`columns, rows`), `series[]` (`label, value`) và `suggestions[]`. Doanh thu chỉ tính đơn `paid` không `cancelled`/`refund_approved`; mọi số tính bằng số nguyên VND tại Backend, không qua LLM. |
 | `GET /api/admin/traces` | `require_owner` | Lịch sử các phiên chat kèm `stage`, `slots`, lượt user (có `image_url`), `tools`, `latency_ms`, kết quả 5 Khiên Guardrails và `artifacts` (`only_flagged=true` lọc riêng phiên có tool/retry). |

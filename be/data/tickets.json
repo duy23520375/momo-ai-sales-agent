@@ -20,14 +20,20 @@
   {
     "code": "AP-0001",
     "kind": "approval",
-    "order_code": "DH-0002",
+    "order_code": "DH-0049",
     "status": "open",
-    "priority": "high",
-    "summary": "Công ty NovaTech xin chiết khấu sỉ 12% cho lô 20 bộ phụ kiện văn phòng tiếp theo",
+    "priority": "normal",
+    "summary": "Công ty NovaTech đặt lô 20 bàn phím KB-001 + 20 kê tay WR-001 (đơn DH-0049 chờ thanh toán), xin nâng chiết khấu sỉ từ 5% lên 15%",
     "payload": {
-      "requested_discount_pct": 12,
+      "approval_kind": "b2b_discount",
+      "requested_discount_pct": 15,
       "customer_phone": "0902000222"
     },
-    "comments": []
+    "comments": [
+      {
+        "text": "Khách cần chốt trong tuần để cấp máy cho nhân sự mới, cam kết đặt lại quý sau.",
+        "created_at": "2026-11-28T08:30:00+00:00"
+      }
+    ]
   }
 ]

@@ -238,10 +238,13 @@ def _match_ticket_clause(ticket: Ticket, crit: object) -> bool:
         return ticket.status in right_val
     if left_name == "order_code" and isinstance(right_val, (list, tuple, set)):
         return ticket.order_code in right_val
+    if left_name == "order_code" and right.__class__.__name__ == "Null":
+        return ticket.order_code is None
     if left_name == "order_code" and right_val is not None:
         return ticket.order_code == right_val
     if getattr(getattr(left, "left", None), "name", None) == "payload":
-        actual = (ticket.payload or {}).get("approval_kind")
+        key = getattr(getattr(left, "right", None), "value", None)
+        actual = (ticket.payload or {}).get(key if isinstance(key, str) else "approval_kind")
         if right.__class__.__name__ == "Null":
             return actual is None
         return actual == right_val
@@ -479,7 +482,8 @@ async def test_request_owner_approval_dedups_seeded_open_ticket_without_kind(
     session = _FakeApprovalSession(tickets=[seeded], orders=[order], next_ticket_id=3)
     monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
 
-    merged = await request_owner_approval.ainvoke(
+    # DH-0002 is already paid: a new purchase must not reopen (and inherit 12% from) its ticket.
+    refused = await request_owner_approval.ainvoke(
         {
             "kind": "b2b_discount",
             "summary": "NovaTech nhắc duyệt 15% cho đơn DH-0002",
@@ -487,11 +491,10 @@ async def test_request_owner_approval_dedups_seeded_open_ticket_without_kind(
             "requested_discount_pct": 15,
         }
     )
-    assert merged["ok"] is True
-    assert merged["action"] == "updated"
-    assert merged["code"] == "AP-0001"
-    assert merged["approval"]["approval_kind"] == "b2b_discount"
-    assert merged["approval"]["requested_discount_pct"] == 15
+    assert refused["ok"] is False
+    assert refused["error"] == "ORDER_NOT_DISCOUNTABLE"
+    assert seeded.comments == []
+    assert seeded.payload["requested_discount_pct"] == 12
     assert len(session.tickets) == 1
 
     separate = await request_owner_approval.ainvoke(
@@ -505,6 +508,110 @@ async def test_request_owner_approval_dedups_seeded_open_ticket_without_kind(
     assert separate["action"] == "created"
     assert separate["code"] == "AP-0003"
     assert len(session.tickets) == 2
+
+
+async def test_request_owner_approval_never_merges_into_another_chat_session(monkeypatch):
+    order = SimpleNamespace(
+        id=1, order_code="DH-0009", payment_status="pending", order_status="created", total=10
+    )
+    session = _FakeApprovalSession(orders=[order], next_ticket_id=1)
+    monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
+
+    def _args(summary: str, pct: int) -> dict:
+        return {
+            "kind": "b2b_discount",
+            "summary": summary,
+            "order_code": "DH-0009",
+            "requested_discount_pct": pct,
+        }
+
+    old = await request_owner_approval.ainvoke(
+        _args("Phiên cũ xin 12%", 12),
+        config={"configurable": {"chat_session_id": "old-chat"}},
+    )
+    new = await request_owner_approval.ainvoke(
+        _args("Phiên mới xin 20%", 20),
+        config={"configurable": {"chat_session_id": "new-chat"}},
+    )
+    again = await request_owner_approval.ainvoke(
+        _args("Phiên mới nhắc lại 18%", 18),
+        config={"configurable": {"chat_session_id": "new-chat"}},
+    )
+
+    assert old["action"] == "created" and new["action"] == "created"
+    assert old["code"] != new["code"]
+    assert again["action"] == "updated" and again["code"] == new["code"]
+    old_ticket, new_ticket = session.tickets
+    assert [c["text"] for c in old_ticket.comments] == ["Phiên cũ xin 12%"]
+    assert old_ticket.payload["requested_discount_pct"] == 12
+    assert new_ticket.payload["chat_session_id"] == "new-chat"
+    assert new_ticket.payload["requested_discount_pct"] == 18
+    assert again["approval"]["summary"] == "Phiên mới nhắc lại 18%"
+
+
+async def test_request_owner_approval_dedups_draft_and_isolates_seeded(monkeypatch):
+    order = SimpleNamespace(
+        id=1, order_code="DH-0009", payment_status="pending", order_status="created", total=10
+    )
+    seeded = Ticket(
+        id=1,
+        code="AP-0001",
+        kind="approval",
+        order_code="DH-0009",
+        status="open",
+        priority="normal",
+        summary="Seeded ticket without chat_session_id",
+        payload={"approval_kind": "b2b_discount", "requested_discount_pct": 15},
+        comments=[],
+    )
+    session = _FakeApprovalSession(tickets=[seeded], orders=[order], next_ticket_id=2)
+    monkeypatch.setattr("app.agent.tools.approvals.SessionLocal", lambda: session)
+
+    # Real runtime chat_session_id must NEVER merge into seeded AP-0001 (chat_session_id=None).
+    real_sid = await request_owner_approval.ainvoke(
+        {
+            "kind": "b2b_discount",
+            "summary": "Phiên thật xin giảm 12%",
+            "order_code": "DH-0009",
+            "requested_discount_pct": 12,
+        },
+        config={"configurable": {"chat_session_id": "real-session-1"}},
+    )
+    assert real_sid["action"] == "created" and real_sid["code"] == "AP-0002"
+
+    # Unlinked draft basket: second call in SAME session + basket updates existing pending ticket.
+    cfg_a = {
+        "configurable": {
+            "chat_session_id": "sess-a",
+            "discount_draft_items": [{"sku": "KB-001", "qty": 15}],
+        }
+    }
+    cfg_b = {
+        "configurable": {
+            "chat_session_id": "sess-b",
+            "discount_draft_items": [{"sku": "KB-001", "qty": 15}],
+        }
+    }
+    d1 = await request_owner_approval.ainvoke(
+        {"kind": "b2b_discount", "summary": "Xin giảm 15%", "requested_discount_pct": 15},
+        config=cfg_a,
+    )
+    d2 = await request_owner_approval.ainvoke(
+        {
+            "kind": "b2b_discount",
+            "summary": "Bổ sung ghi chú giao sáng thứ Hai",
+            "requested_discount_pct": 16,
+        },
+        config=cfg_a,
+    )
+    d3 = await request_owner_approval.ainvoke(
+        {"kind": "b2b_discount", "summary": "Phiên khác xin 14%", "requested_discount_pct": 14},
+        config=cfg_b,
+    )
+    assert d1["action"] == "created"
+    assert d2["action"] == "updated" and d2["code"] == d1["code"]
+    assert d2["approval"]["requested_discount_pct"] == 16
+    assert d3["action"] == "created" and d3["code"] != d1["code"]
 
 
 def _make_approval_ticket(

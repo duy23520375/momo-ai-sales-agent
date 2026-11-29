@@ -3,6 +3,7 @@ import type {
   ChatArtifact,
   ChatHistoryMessageOut,
   ChatMessageItem,
+  OrderArtifact,
   QrArtifact,
 } from "./types";
 
@@ -14,17 +15,51 @@ function isQr(artifact: ChatArtifact): artifact is QrArtifact {
   return artifact.type === "qr" || artifact.type === "vietqr";
 }
 
+function isOrder(artifact: ChatArtifact): artifact is OrderArtifact {
+  return artifact.type === "order";
+}
+
+/** Nối các tin bot chủ động gửi (sau khi chủ shop quyết định) mà khung chat chưa có. */
+export function appendProactiveMessages(
+  messages: ChatMessageItem[],
+  history: ChatHistoryMessageOut[]
+): ChatMessageItem[] {
+  const known = new Set(messages.map((m) => m.id));
+  const fresh = history.filter(
+    (m) => m.role === "assistant" && m.proactive === true && !known.has(m.id)
+  );
+  if (fresh.length === 0) return messages;
+  return [
+    ...messages,
+    ...fresh.map((m) => ({
+      id: m.id,
+      role: "assistant" as const,
+      text: m.text,
+      tools: [],
+      guardrail: null,
+      artifacts: m.artifacts,
+      error: null,
+      proactive: true,
+    })),
+  ];
+}
+
 export function mergeApprovalUpdates(
   messages: ChatMessageItem[],
   history: ChatHistoryMessageOut[]
 ): ChatMessageItem[] {
   const decisions = new Map<string, { approval: ApprovalArtifact; qr?: QrArtifact }>();
+  const latestOrders = new Map<string, OrderArtifact>();
   for (const message of history) {
     if (message.role !== "assistant") continue;
     const qrByApproval = new Map(
       message.artifacts.filter(isQr).map((qr) => [qr.approval_code, qr])
     );
     for (const artifact of message.artifacts) {
+      if (isOrder(artifact) && artifact.order_code) {
+        latestOrders.set(artifact.order_code, artifact);
+        continue;
+      }
       if (artifact.type !== "approval" || !["approved", "rejected"].includes(artifact.status)) {
         continue;
       }
@@ -65,6 +100,29 @@ export function mergeApprovalUpdates(
     const original = message.artifacts ?? [];
     const artifacts = original.flatMap((artifact): ChatArtifact[] => {
       if (isQr(artifact) && destinations.has(artifact.order_code)) return [];
+      if (isOrder(artifact)) {
+        const live = latestOrders.get(artifact.order_code);
+        if (!live) return [artifact];
+        const nextTotal = live.total ?? artifact.total;
+        const nextDiscount = live.discount ?? artifact.discount;
+        if (
+          artifact.order_status === live.order_status &&
+          artifact.payment_status === live.payment_status &&
+          artifact.total === nextTotal &&
+          artifact.discount === nextDiscount
+        ) {
+          return [artifact];
+        }
+        return [
+          {
+            ...artifact,
+            order_status: live.order_status,
+            payment_status: live.payment_status,
+            total: nextTotal,
+            discount: nextDiscount,
+          },
+        ];
+      }
       if (artifact.type !== "approval") return [artifact];
       const decision = decisions.get(artifact.code)?.approval;
       if (!decision || (!isPendingApproval(artifact) && artifact.status !== decision.status)) {

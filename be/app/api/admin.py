@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,8 @@ from app.admin_schemas import (
     AdminApprovalOrderContext,
     AdminApprovalReceiptContext,
     AdminApprovalsListResponse,
+    AdminAssistantRequest,
+    AdminAssistantResponse,
     AdminInventoryItemOut,
     AdminInventoryListResponse,
     AdminOrderOut,
@@ -46,6 +48,7 @@ from app.models import (
     Ticket,
 )
 from app.schemas import ApprovalDecisionRequest, ApprovalDecisionResponse
+from app.services.admin_analytics import answer_question
 from app.services.aftersale_core import normalize_ticket_code
 from app.services.approval_core import (
     AWAITING_APPROVAL_STATUSES,
@@ -63,6 +66,7 @@ from app.services.owner_auth import (
     verify_owner_credentials,
 )
 from app.services.payment_webhook_core import UNMATCHED_TRANSFER_KEY
+from app.services.pricing_core import ProductLike, compute_quote
 from app.services.session_store import serialize_chat_message
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -203,12 +207,14 @@ async def admin_overview(session: SessionDep) -> AdminOverviewResponse:
         o_status = str(o.order_status or "")
         p_status = str(o.payment_status or "")
         total = int(o.total)
+        if o_status in {"cancelled", "refund_approved"}:
+            continue
         if p_status == "paid":
             paid_orders += 1
             paid_revenue += total
         elif p_status == "review_required":
             review_required_orders += 1
-        elif o_status not in {"cancelled", "refund_approved"}:
+        else:
             pending_orders += 1
             pending_revenue += total
 
@@ -359,6 +365,34 @@ async def admin_list_approvals(
         ).scalars().all()
         customers_by_id = {int(c.id): c for c in cust_rows}
 
+    draft_skus = sorted(
+        {
+            str(sku).strip().upper()
+            for row in rows
+            if not row.order_code and isinstance((row.payload or {}).get("draft_items"), dict)
+            for sku in (row.payload or {})["draft_items"]
+            if isinstance(sku, str) and sku.strip()
+        }
+    )
+    draft_products_map: dict[str, ProductLike] = {}
+    if draft_skus:
+        prod_rows = (
+            await session.execute(select(Product).where(Product.sku.in_(draft_skus)))
+        ).scalars().all()
+        draft_products_map = {
+            str(p.sku).upper(): ProductLike(
+                sku=p.sku,
+                name=p.name,
+                price=p.price,
+                stock=p.stock,
+                wholesale_min_qty=p.wholesale_min_qty if p.wholesale_min_qty is not None else 10,
+                wholesale_discount_pct=(
+                    p.wholesale_discount_pct if p.wholesale_discount_pct is not None else 5
+                ),
+            )
+            for p in prod_rows
+        }
+
     receipts_rows: list[PaymentReceipt] = []
     if order_codes or tx_refs:
         rec_filters = []
@@ -418,6 +452,43 @@ async def admin_list_approvals(
                 preview_discount_vnd=preview_disc,
                 preview_total_vnd=preview_tot,
             )
+        elif not item.order_code and isinstance(payload.get("draft_items"), dict):
+            raw_basket = [
+                {"sku": str(sku), "qty": int(qty)}
+                for sku, qty in sorted(payload["draft_items"].items())
+                if isinstance(sku, str) and type(qty) is int and qty > 0
+            ]
+            if raw_basket and draft_products_map:
+                base_q = compute_quote(draft_products_map, raw_basket)
+                if not base_q["warnings"] and base_q["lines"]:
+                    pct_for_preview = item.approved_discount_pct or item.requested_discount_pct
+                    preview_disc = None
+                    preview_tot = None
+                    if (
+                        item.approval_kind == "b2b_discount"
+                        and pct_for_preview is not None
+                        and 1 <= int(pct_for_preview) <= MAX_B2B_APPROVAL_DISCOUNT_PCT
+                    ):
+                        prev_q = compute_quote(
+                            draft_products_map,
+                            raw_basket,
+                            approved_discount_pct=int(pct_for_preview),
+                        )
+                        preview_disc = int(prev_q["discount"])
+                        preview_tot = int(prev_q["total"])
+                    order_ctx = AdminApprovalOrderContext(
+                        order_code="Giỏ hàng chờ chốt",
+                        subtotal=int(base_q["subtotal"]),
+                        discount=int(base_q["discount"]),
+                        total=int(base_q["total"]),
+                        payment_method="vietqr",
+                        installment_months=None,
+                        payment_status="pending",
+                        order_status="draft",
+                        items=list(base_q["lines"]),
+                        preview_discount_vnd=preview_disc,
+                        preview_total_vnd=preview_tot,
+                    )
 
         receipt_ctx: AdminApprovalReceiptContext | None = None
         if item.approval_kind == "receipt_review":
@@ -482,9 +553,42 @@ async def preview_b2b_discount(
     if ticket is None:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy yêu cầu duyệt {norm_code}.")
     if not ticket.order_code:
-        raise HTTPException(
-            status_code=409,
-            detail="Phiếu duyệt này chưa gắn với đơn hàng DH-xxxx.",
+        draft_items = (ticket.payload or {}).get("draft_items")
+        if not isinstance(draft_items, dict) or not draft_items:
+            raise HTTPException(
+                status_code=409,
+                detail="Phiếu duyệt này chưa gắn với đơn hàng hoặc giỏ hàng báo giá.",
+            )
+        raw_basket = [
+            {"sku": str(sku), "qty": int(qty)}
+            for sku, qty in sorted(draft_items.items())
+            if isinstance(sku, str) and type(qty) is int and qty > 0
+        ]
+        skus = sorted({it["sku"].strip().upper() for it in raw_basket if it["sku"].strip()})
+        prod_rows = (
+            await session.execute(select(Product).where(Product.sku.in_(skus)))
+        ).scalars().all()
+        products_map = {
+            str(p.sku).upper(): ProductLike(
+                sku=p.sku,
+                name=p.name,
+                price=p.price,
+                stock=p.stock,
+                wholesale_min_qty=p.wholesale_min_qty if p.wholesale_min_qty is not None else 10,
+                wholesale_discount_pct=(
+                    p.wholesale_discount_pct if p.wholesale_discount_pct is not None else 5
+                ),
+            )
+            for p in prod_rows
+        }
+        quote = compute_quote(products_map, raw_basket, approved_discount_pct=int(pct))
+        return DiscountPreviewResponse(
+            code=norm_code,
+            order_code="Giỏ hàng chờ chốt",
+            subtotal=int(quote["subtotal"]),
+            discount_pct=int(pct),
+            discount_vnd=int(quote["discount"]),
+            total_vnd=int(quote["total"]),
         )
     order = (
         await session.execute(select(Order).where(Order.order_code == ticket.order_code).limit(1))
@@ -511,9 +615,12 @@ async def preview_b2b_discount(
 )
 async def admin_approve_request(
     code: str,
+    background_tasks: BackgroundTasks,
     req: ApprovalDecisionRequest | None = None,
 ) -> ApprovalDecisionResponse:
-    return await _decide_approval(code=code, decision="approved", req=req)
+    return await _decide_approval(
+        code=code, decision="approved", req=req, background_tasks=background_tasks
+    )
 
 
 @router.post(
@@ -523,9 +630,12 @@ async def admin_approve_request(
 )
 async def admin_reject_request(
     code: str,
+    background_tasks: BackgroundTasks,
     req: ApprovalDecisionRequest | None = None,
 ) -> ApprovalDecisionResponse:
-    return await _decide_approval(code=code, decision="rejected", req=req)
+    return await _decide_approval(
+        code=code, decision="rejected", req=req, background_tasks=background_tasks
+    )
 
 
 # ───────────────────────────── Đơn hàng & Sổ phụ Thanh toán ─────────────────────────────
@@ -891,3 +1001,31 @@ async def admin_list_traces(
         )
 
     return AdminTracesResponse(items=out_sessions, total=len(out_sessions))
+
+
+# ───────────────────────────── Trợ lý số liệu cho Chủ shop ─────────────────────────────
+
+
+@router.post(
+    "/assistant",
+    response_model=AdminAssistantResponse,
+    dependencies=[Depends(require_owner)],
+)
+async def admin_assistant(
+    req: AdminAssistantRequest, session: SessionDep
+) -> AdminAssistantResponse:
+    """Chủ shop hỏi bằng tiếng Việt; số liệu luôn được tính tại Backend từ orders/products."""
+    orders = list((await session.execute(select(Order))).scalars().all())
+    products = list((await session.execute(select(Product))).scalars().all())
+    result = answer_question(req.question, orders=orders, products=products)
+    return AdminAssistantResponse(
+        intent=result.intent,
+        question=req.question.strip(),
+        answer=result.answer,
+        period=result.period,
+        period_label=result.period_label,
+        metrics=result.metrics,
+        table=result.table,
+        series=result.series,
+        suggestions=result.suggestions,
+    )

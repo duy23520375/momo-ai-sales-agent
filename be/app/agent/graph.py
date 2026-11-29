@@ -1018,6 +1018,7 @@ def build_graph(
                 "verify_and_lookup_order",
                 "upsert_support_ticket",
                 "request_owner_approval",
+                "proactive_approval_notice",
             }
         ]
         user_codes: set[str] = set()

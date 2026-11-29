@@ -217,3 +217,36 @@ class AdminTraceSessionOut(BaseModel):
 class AdminTracesResponse(BaseModel):
     items: list[AdminTraceSessionOut]
     total: int
+
+
+class AdminAssistantRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=500)
+
+
+class AdminAssistantMetric(BaseModel):
+    label: str
+    value: int
+    unit: Literal["vnd", "count"]
+    change_pct: float | None = None
+
+
+class AdminAssistantTable(BaseModel):
+    columns: list[str]
+    rows: list[list[str | int]]
+
+
+class AdminAssistantPoint(BaseModel):
+    label: str
+    value: int
+
+
+class AdminAssistantResponse(BaseModel):
+    intent: Literal["revenue", "top_selling", "overstock", "low_stock", "overview", "help"]
+    question: str
+    answer: str
+    period: Literal["day", "week", "month", "quarter", "year"] | None = None
+    period_label: str | None = None
+    metrics: list[AdminAssistantMetric] = Field(default_factory=list)
+    table: AdminAssistantTable | None = None
+    series: list[AdminAssistantPoint] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)

@@ -117,6 +117,7 @@ def serialize_chat_message(msg: Any) -> dict[str, Any]:
         "artifacts": artifacts,
         "latency_ms": latency_ms,
         "created_at": created_at,
+        "proactive": role == "assistant" and trace.get("proactive") is True,
     }
 
 
@@ -440,34 +441,55 @@ async def _overlay_live_artifact_statuses(
                 ticket = ticket_map[art_copy["code"]]
                 art_copy["status"] = str(ticket.status)
                 if art_type == "approval" and ticket.kind == "approval":
+                    t_payload = ticket.payload or {}
+                    t_kind = str(t_payload.get("approval_kind") or "b2b_discount")
+                    preserve_proactive_msg = bool(
+                        msg.get("proactive") and art_copy.get("customer_message")
+                    )
                     if ticket.status == "approved":
-                        pct = (ticket.payload or {}).get("approved_discount_pct")
+                        pct = t_payload.get("approved_discount_pct")
                         if type(pct) is int:
                             art_copy["approved_discount_pct"] = pct
-                        suffix = f" chiết khấu {pct}%" if type(pct) is int else " yêu cầu"
-                        art_copy["customer_message"] = f"Chủ shop đã duyệt{suffix}."
-                        if ticket.order_code in verified_order_codes:
-                            art_copy["order_code"] = ticket.order_code
-                        elif (
-                            (ticket.payload or {}).get("approval_kind") == "b2b_discount"
-                            and not ticket.order_code
-                        ):
-                            if (ticket.payload or {}).get("draft_items"):
-                                art_copy["customer_message"] += (
-                                    " Bạn có thể yêu cầu báo giá mới rồi xác nhận để nhận VietQR."
+                        if not preserve_proactive_msg:
+                            if t_kind == "receipt_review":
+                                art_copy["customer_message"] = "Chủ shop đã xác nhận thanh toán."
+                            elif t_kind == "refund_exception":
+                                art_copy["customer_message"] = (
+                                    "Chủ shop đã chấp thuận yêu cầu đổi trả/hoàn tiền."
                                 )
                             else:
-                                art_copy["customer_message"] += " Phiếu này chưa gắn với đơn hàng."
-                    elif ticket.status == "rejected":
-                        art_copy["customer_message"] = "Chủ shop đã từ chối yêu cầu này."
-                    if payable_approvals.get(ticket.order_code) is art:
-                        art_copy["customer_message"] += (
-                            " Bạn có thể thanh toán qua VietQR bên dưới."
+                                suffix = f" chiết khấu {pct}%" if type(pct) is int else " yêu cầu"
+                                art_copy["customer_message"] = f"Chủ shop đã duyệt{suffix}."
+                        if ticket.order_code in verified_order_codes:
+                            art_copy["order_code"] = ticket.order_code
+                        elif t_kind == "b2b_discount" and not ticket.order_code:
+                            if not preserve_proactive_msg:
+                                if t_payload.get("draft_items"):
+                                    art_copy["customer_message"] += (
+                                        " Bạn có thể yêu cầu báo giá mới rồi xác nhận "
+                                        "để nhận VietQR."
+                                    )
+                                else:
+                                    art_copy["customer_message"] += (
+                                        " Phiếu này chưa gắn với đơn hàng."
+                                    )
+                    elif ticket.status == "rejected" and not preserve_proactive_msg:
+                        art_copy["customer_message"] = (
+                            "Chủ shop chưa xác nhận được giao dịch này."
+                            if t_kind == "receipt_review"
+                            else "Chủ shop đã từ chối yêu cầu này."
                         )
+                    if payable_approvals.get(ticket.order_code) is art:
+                        cur_msg = str(art_copy.get("customer_message") or "")
+                        if "VietQR" not in cur_msg:
+                            art_copy["customer_message"] = (
+                                f"{cur_msg} Bạn có thể thanh toán qua VietQR bên dưới.".strip()
+                            )
                         updated_arts.append(art_copy)
                         updated_arts.append(
                             _approval_payment_qr(
-                                order_map[ticket.order_code], ticket.code,
+                                order_map[ticket.order_code],
+                                ticket.code,
                                 existing_qrs.get(ticket.order_code),
                             )
                         )

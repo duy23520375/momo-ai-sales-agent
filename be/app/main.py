@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.checkpoint import close_checkpointer, init_checkpointer
 from app.api.admin import router as admin_router
+from app.api.approval_webhook import router as approval_webhook_router
 from app.api.approvals import router as approvals_router
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
@@ -46,4 +47,5 @@ app.include_router(chat_router)
 app.include_router(approvals_router)
 app.include_router(admin_router)
 app.include_router(payments_router)
+app.include_router(approval_webhook_router)
 app.include_router(uploads_router)

@@ -5,7 +5,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PendingImageAttachment } from "@/components/chat/Composer";
 import { coShopping } from "@/components/store/co-shopping";
 import { CHAT_SESSION_KEY, onIdentityChange } from "@/lib/auth";
-import { isPendingApproval, mergeApprovalUpdates } from "@/lib/chat-approval-updates";
+import {
+  appendProactiveMessages,
+  isPendingApproval,
+  mergeApprovalUpdates,
+} from "@/lib/chat-approval-updates";
 import {
   ApiRequestError,
   fetchChatSession,
@@ -144,6 +148,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
               guardrail: item.guardrail,
               artifacts: item.artifacts,
               error: null,
+              proactive: item.proactive === true,
             }));
             if (prev.length === 0) {
               return hydrated;
@@ -698,7 +703,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         if (data.exists && data.session_id === sid && !controller.signal.aborted) {
           setMessages((prev) =>
             sessionIdRef.current === sid && !controller.signal.aborted
-              ? mergeApprovalUpdates(prev, data.messages)
+              ? mergeApprovalUpdates(appendProactiveMessages(prev, data.messages), data.messages)
               : prev
           );
         }

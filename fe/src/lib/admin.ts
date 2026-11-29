@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { ApiRequestError, apiFetch, formatFriendlyNetworkError, readErrorDetail } from "./sse";
 import type {
   AdminApprovalItem,
+  AdminAssistantResponse,
   AdminInventoryListResponse,
   AdminOrderItem,
   AdminOverview,
@@ -309,5 +310,13 @@ export const ownerAdmin = {
       `/api/admin/traces${qStr ? `?${qStr}` : ""}`,
       { signal }
     );
+  },
+
+  askAssistant(question: string, signal?: AbortSignal): Promise<AdminAssistantResponse> {
+    return adminRequest<AdminAssistantResponse>("/api/admin/assistant", {
+      method: "POST",
+      body: JSON.stringify({ question }),
+      signal,
+    });
   },
 };

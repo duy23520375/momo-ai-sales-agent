@@ -114,6 +114,32 @@ class ApprovalDecisionResponse(BaseModel):
     approval: ApprovalItemOut
     order_updated: bool
     message: str
+    # Number of customer chats that received the bot's proactive follow-up message.
+    customer_notified_sessions: int = 0
+
+
+class ApprovalDecidedWebhookRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=32)
+    decision: Literal["approved", "rejected"] | None = None
+    approved_discount_pct: int | None = Field(default=None, ge=1, le=50)
+    reviewer_note: str | None = Field(default=None, max_length=1000)
+    assign_order_code: str | None = Field(default=None, max_length=32)
+
+    @field_validator("approved_discount_pct", mode="before")
+    @classmethod
+    def _reject_bool_webhook_discount(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("approved_discount_pct must be an integer percentage")
+        return value
+
+
+class ApprovalDecidedWebhookResponse(BaseModel):
+    ok: bool
+    code: str
+    status: str
+    order_updated: bool = False
+    already_notified: bool
+    notified_sessions: int
 
 
 class ToolChipOut(BaseModel):
@@ -139,6 +165,8 @@ class ChatHistoryMessageOut(BaseModel):
     artifacts: list[dict[str, Any]] = Field(default_factory=list)
     latency_ms: int | None = None
     created_at: str
+    # True for a message the bot sent on its own (e.g. after the owner decided an AP-xxxx).
+    proactive: bool = False
 
 
 class ChatSessionHistoryResponse(BaseModel):

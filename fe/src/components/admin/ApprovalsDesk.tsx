@@ -89,7 +89,8 @@ interface ApprovalsDeskProps {
 interface ApprovalDraft {
   code: string;
   note?: string;
-  discountPct?: number;
+  /** null = Chủ shop đã xóa ô nhập, bắt buộc nhập lại trước khi duyệt. */
+  discountPct?: number | null;
   assignOrderCode?: string;
 }
 
@@ -112,11 +113,13 @@ export function ApprovalsDesk({
   const selected = items.find((it) => it.code === draft?.code) ?? items[0] ?? null;
   const selectedDraft = draft?.code === selected?.code ? draft : null;
   const note = selectedDraft?.note ?? selected?.reviewer_note ?? "";
-  const discountPct =
-    selectedDraft?.discountPct ??
-    selected?.approved_discount_pct ??
-    selected?.requested_discount_pct ??
-    12;
+  // Không có mức mặc định: chỉ dùng đúng % của chính phiếu đang chọn (khách xin / đã chốt).
+  const discountPct: number | null =
+    selectedDraft?.discountPct !== undefined
+      ? selectedDraft.discountPct
+      : (selected?.approved_discount_pct ?? selected?.requested_discount_pct ?? null);
+  const discountPctValid =
+    discountPct !== null && Number.isInteger(discountPct) && discountPct >= 1 && discountPct <= 50;
   const assignOrderCode =
     selectedDraft?.assignOrderCode ?? selected?.candidate_orders?.[0]?.order_code ?? "";
 
@@ -141,14 +144,15 @@ export function ApprovalsDesk({
       !selected ||
       selected.approval_kind !== "b2b_discount" ||
       !selected.order_context ||
-      selected.order_context.payment_status !== "pending"
+      selected.order_context.payment_status !== "pending" ||
+      !discountPctValid ||
+      discountPct === null
     ) {
       return;
     }
-    const clampedPct = Math.min(50, Math.max(1, Math.round(discountPct || 1)));
     const controller = new AbortController();
     ownerAdmin
-      .previewDiscount(selected.code, clampedPct, controller.signal)
+      .previewDiscount(selected.code, discountPct, controller.signal)
       .then((res) => setPreview(res))
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -156,7 +160,7 @@ export function ApprovalsDesk({
         }
       });
     return () => controller.abort();
-  }, [selected, discountPct]);
+  }, [selected, discountPct, discountPctValid]);
 
   async function handleDecision(decision: "approved" | "rejected") {
     if (!selected) return;
@@ -171,7 +175,10 @@ export function ApprovalsDesk({
         reviewer_note: note.trim() || null,
       };
       if (decision === "approved" && selected.approval_kind === "b2b_discount") {
-        payload.approved_discount_pct = Math.min(50, Math.max(1, Math.round(discountPct || 12)));
+        if (!discountPctValid || discountPct === null) {
+          throw new Error("Nhập mức chiết khấu từ 1% đến 50% trước khi duyệt.");
+        }
+        payload.approved_discount_pct = discountPct;
       }
       if (decision === "approved" && selected.transfer) {
         payload.assign_order_code = assignOrderCode.trim() || null;
@@ -180,7 +187,15 @@ export function ApprovalsDesk({
       setFeedback({
         code: selected.code,
         tone: "ok",
-        text: `${res.message}${res.order_updated ? " Đơn hàng & tồn kho đã được cập nhật đồng bộ." : ""}`,
+        text: [
+          res.message,
+          res.order_updated ? "Đơn hàng & tồn kho đã được cập nhật đồng bộ." : "",
+          res.customer_notified_sessions
+            ? `Trợ lý AI đã nhắn báo kết quả cho khách (${res.customer_notified_sessions} cuộc chat).`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       });
       await onRefresh();
     } catch (err) {
@@ -572,20 +587,34 @@ export function ApprovalsDesk({
                 <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--paper)]/70 p-4 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-[var(--ink)]">
-                      Đơn hàng liên quan:{" "}
-                      <span translate="no" className="font-mono font-bold text-[var(--plum-bright)]">
-                        {selected.order_context.order_code}
-                      </span>
+                      {selected.order_context.order_status === "draft" ? (
+                        "Giỏ hàng khách xin duyệt (chờ chốt đơn)"
+                      ) : (
+                        <>
+                          Đơn hàng liên quan:{" "}
+                          <span
+                            translate="no"
+                            className="font-mono font-bold text-[var(--plum-bright)]"
+                          >
+                            {selected.order_context.order_code}
+                          </span>
+                        </>
+                      )}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       <Badge
                         variant="outline"
                         className={
-                          ORDER_STATUS_META[selected.order_context.order_status]?.className ?? ""
+                          selected.order_context.order_status === "draft"
+                            ? "border-violet-200 bg-violet-50 text-violet-800"
+                            : (ORDER_STATUS_META[selected.order_context.order_status]?.className ??
+                              "")
                         }
                       >
-                        {ORDER_STATUS_META[selected.order_context.order_status]?.label ??
-                          selected.order_context.order_status}
+                        {selected.order_context.order_status === "draft"
+                          ? "Giỏ hàng báo giá"
+                          : (ORDER_STATUS_META[selected.order_context.order_status]?.label ??
+                            selected.order_context.order_status)}
                       </Badge>
                       <Badge
                         variant="outline"
@@ -673,8 +702,13 @@ export function ApprovalsDesk({
                         type="number"
                         min={1}
                         max={50}
-                        value={discountPct}
-                        onChange={(e) => updateDraft({ discountPct: Number(e.target.value) || 1 })}
+                        value={discountPct ?? ""}
+                        aria-invalid={!discountPctValid}
+                        onChange={(e) =>
+                          updateDraft({
+                            discountPct: e.target.value === "" ? null : Number(e.target.value),
+                          })
+                        }
                         className="h-10 w-24 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] pr-7 pl-3 text-right font-mono text-sm font-bold text-[var(--ink)] tabular-nums focus-visible:border-[var(--plum)] focus-visible:outline-none"
                       />
                       <span
@@ -685,7 +719,11 @@ export function ApprovalsDesk({
                       </span>
                     </div>
                   </div>
-                  {activePct ? (
+                  {!discountPctValid ? (
+                    <p role="alert" className="mt-2 font-medium text-[var(--destructive)]">
+                      Nhập mức chiết khấu nguyên từ 1% đến 50% để duyệt.
+                    </p>
+                  ) : activePct ? (
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--plum-border)]/50 pt-2.5 text-[var(--ink)]">
                       <span>
                         Tiền giảm mới ({activePct.discount_pct}%):{" "}
@@ -716,14 +754,17 @@ export function ApprovalsDesk({
                       htmlFor="reviewer-note"
                       className="block text-xs font-semibold text-[var(--ink)]"
                     >
-                      Ghi chú thẩm định của Chủ shop
+                      Ghi chú nội bộ của Chủ shop
+                      <span className="ml-1 font-normal text-[var(--ink-dim)]">
+                        (chỉ lưu ở phiếu này, không gửi cho khách)
+                      </span>
                     </label>
                     <textarea
                       id="reviewer-note"
                       rows={2}
                       value={note}
                       onChange={(e) => updateDraft({ note: e.target.value })}
-                      placeholder="Ví dụ: Đã đối chiếu sao kê VCB / Chốt ưu đãi B2B 12%..."
+                      placeholder="Ghi chú cho riêng phiếu này (tùy chọn)"
                       className="mt-1.5 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus-visible:border-[var(--plum)] focus-visible:outline-none"
                     />
                   </div>
@@ -740,7 +781,10 @@ export function ApprovalsDesk({
                     </button>
                     <button
                       type="button"
-                      disabled={busyDecision !== null}
+                      disabled={
+                        busyDecision !== null ||
+                        (selected.approval_kind === "b2b_discount" && !discountPctValid)
+                      }
                       onClick={() => void handleDecision("approved")}
                       className="press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--plum)] px-6 text-sm font-semibold text-white hover:bg-[var(--plum-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] disabled:opacity-60 sm:order-2 sm:min-w-44"
                     >
