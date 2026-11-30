@@ -69,6 +69,18 @@ def recover_text_tool_calls(message: Any, allowed_tools: set[str]) -> Any:
     return AIMessage(content=remaining, tool_calls=calls, id=message.id)
 
 
+# Model vision yếu (vd glm-4.6v) dễ bỏ qua quy tắc nằm sâu trong system prompt dài; nhắc ngắn
+# ngay cạnh ảnh của lượt hiện tại. Chỉ ghép khi gửi LLM, không lưu vào lịch sử hội thoại.
+VISION_TURN_HINT = (
+    "[HƯỚNG DẪN NỘI BỘ – không nhắc lại cho khách] Xác định loại ảnh và gọi tool TRƯỚC khi trả "
+    "lời: biên lai chuyển khoản → `verify_payment_receipt`; danh sách mua sắm → "
+    "`search_products` rồi `calculate_quote`; góc bàn/setup làm việc, thiết bị, dây cáp, củ sạc "
+    "→ `search_products` với từ khóa các món nên nâng cấp (kể cả khi khách không nói nhu cầu); "
+    "thiết bị đã mua bị lỗi → `search_faq`; ảnh hoàn toàn không liên quan công nghệ → chỉ mô tả "
+    "ngắn và hỏi nhu cầu."
+)
+
+
 IMAGE_TAG_RE = re.compile(r"\n?\[ĐÍNH KÈM ẢNH:\s*image_ref=([^\]]+)\]")
 _IMAGE_DH_RE = re.compile(r"DH[-_]?(\d+)", re.IGNORECASE)
 _RECEIPT_KEYWORDS = ("bill", "biên lai", "chuyển khoản", "thanh toán", "receipt")
@@ -142,7 +154,7 @@ class MockLLM:
                     extra.get("image_ref")
                     or (ref_match.group(1).strip() if ref_match else "uploaded")
                 )
-                clean_text = IMAGE_TAG_RE.sub("", text).strip()
+                clean_text = IMAGE_TAG_RE.sub("", text.replace(VISION_TURN_HINT, "")).strip()
                 lower_hint = f"{clean_text} {img_ref}".lower()
                 if any(kw in lower_hint for kw in _RECEIPT_KEYWORDS):
                     order_code = _extract_order_code(clean_text, img_ref)
@@ -297,9 +309,11 @@ def _build_vision_candidates(
         )
         candidates.append(gemini.bind_tools(tools) if tools is not None else gemini)
 
-    if settings.glm_api_key.strip() and primary_glm_vision != "glm-4.6v":
+    backup_glm_vision = settings.glm_vision_backup_model.strip()
+    use_backup = bool(backup_glm_vision) and backup_glm_vision != primary_glm_vision
+    if settings.glm_api_key.strip() and use_backup:
         glm_backup = ChatOpenAI(
-            model="glm-4.6v",
+            model=backup_glm_vision,
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
             temperature=temperature,

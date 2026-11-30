@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     glm_model: str = "glm-5.3-flash"
     glm_thinking: bool = False
     glm_vision_model: str = ""
+    # Model vision dự phòng cuối trong chuỗi GLM → Gemini → backup (phải đọc được ảnh).
+    glm_vision_backup_model: str = "glm-4.6v"
     google_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
     llm_timeout_seconds: float = Field(default=20.0, ge=3.0)

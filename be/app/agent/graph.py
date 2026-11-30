@@ -15,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agent.catalog_lookup import exact_catalog_reply, requested_product_sku
 from app.agent.llm import (
+    VISION_TURN_HINT,
     _extract_text,
     get_llm,
     get_vision_llm,
@@ -536,6 +537,7 @@ def _prepare_prompt_messages(messages: list[Any]) -> tuple[list[Any], bool]:
                             content=[
                                 {"type": "text", "text": _extract_text(msg.content)},
                                 {"type": "image_url", "image_url": {"url": data_url}},
+                                {"type": "text", "text": VISION_TURN_HINT},
                             ],
                             additional_kwargs=dict(extra),
                         )

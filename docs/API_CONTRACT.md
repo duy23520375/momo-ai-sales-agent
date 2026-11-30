@@ -117,7 +117,7 @@ Trả ảnh đã upload (`img_<24hex>`) hoặc ảnh mẫu kiểm thử trong kh
 
 ## 4. `POST /api/chat/stream`
 
-Gửi một lượt hội thoại (văn bản và/hoặc `image_ref`) và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`). Khi lượt mang theo `image_ref`, Backend nạp dữ liệu ảnh thành `HumanMessage` đa phương thức và định tuyến riêng sang Vision model (ưu tiên `glm-5.3-flash` đa phương thức khi có `GLM_API_KEY`, dự phòng Gemini Vision / `glm-4.6v`). Khi lượt kết thúc, Backend tự động upsert `chat_sessions` (`thread_id = session_id` với LangGraph Postgres Checkpointer) và lưu cặp tin nhắn `user` / `assistant` vào `chat_messages` kèm `trace` (`turn_id`, `image_ref`, `latency_ms`, `tool_calls`, `tools`, `guardrail`, `artifacts`).
+Gửi một lượt hội thoại (văn bản và/hoặc `image_ref`) và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`). Khi lượt mang theo `image_ref`, Backend nạp dữ liệu ảnh thành `HumanMessage` đa phương thức và định tuyến riêng sang Vision model (ưu tiên `glm-5.3-flash` đa phương thức khi có `GLM_API_KEY`, dự phòng Gemini Vision rồi `GLM_VISION_BACKUP_MODEL`, mặc định `glm-4.6v`). Khi lượt kết thúc, Backend tự động upsert `chat_sessions` (`thread_id = session_id` với LangGraph Postgres Checkpointer) và lưu cặp tin nhắn `user` / `assistant` vào `chat_messages` kèm `trace` (`turn_id`, `image_ref`, `latency_ms`, `tool_calls`, `tools`, `guardrail`, `artifacts`).
 
 **Request body:**
 ```json
