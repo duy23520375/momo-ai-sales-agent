@@ -106,7 +106,7 @@ async def test_compatibility_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
         async def execute(self, stmt: object) -> _Rows:
             return _Rows()
 
-    monkeypatch.setattr("app.api.products.SessionLocal", _Session)
+    monkeypatch.setattr("app.api.products.ReadSessionLocal", _Session)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         by_text = await client.get(

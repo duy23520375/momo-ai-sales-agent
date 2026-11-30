@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import or_, select
 from sqlalchemy.orm import defer
 
-from app.db import SessionLocal
+from app.db import ReadSessionLocal
 from app.models import Product
 from app.rag.retrieve import escape_ilike
 from app.rag.sku import normalize_product_sku
@@ -25,7 +25,7 @@ async def list_products(
 ) -> ProductsListResponse:
     q_clean = q.strip()
     exact_sku = normalize_product_sku(q_clean)
-    async with SessionLocal() as session:
+    async with ReadSessionLocal() as session:
         stmt = select(Product).options(defer(Product.embedding))
         if exact_sku:
             stmt = stmt.where(Product.sku == exact_sku)
@@ -74,7 +74,7 @@ async def products_compatibility(
     target = DEVICES.get(key)
     if target is None:
         raise HTTPException(status_code=422, detail="Chưa hỗ trợ loại máy này.")
-    async with SessionLocal() as session:
+    async with ReadSessionLocal() as session:
         rows = (
             await session.execute(select(Product.sku, Product.specs).order_by(Product.sku))
         ).all()

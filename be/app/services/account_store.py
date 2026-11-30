@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import SessionLocal
+from app.db import ReadSessionLocal
 from app.models import ChatSession, Customer, Order
 from app.services.auth_core import token_from_header, token_matches
 from app.services.customer_core import sanitize_single_line_text
@@ -43,7 +43,7 @@ async def logged_in_claims(authorization: str | None) -> tuple[int | None, str |
         return None, None
     _, tag = claims
     try:
-        async with SessionLocal() as session:
+        async with ReadSessionLocal() as session:
             customer = await authenticated_customer(session, authorization)
             return (customer.id, tag) if customer is not None else (None, None)
     except Exception:
@@ -95,7 +95,7 @@ async def get_session_account_owner(
     try:
         if session is not None:
             return await _query(session)
-        async with SessionLocal() as opened:
+        async with ReadSessionLocal() as opened:
             return await _query(opened)
     except Exception:
         logger.warning("Failed to inspect chat session owner for %s", clean_id, exc_info=True)
@@ -155,7 +155,7 @@ async def load_customer_context(
 ) -> dict[str, Any] | None:
     """Hồ sơ + 3 đơn gần nhất của khách đã đăng nhập để đưa vào ngữ cảnh Agent."""
     try:
-        async with SessionLocal() as session:
+        async with ReadSessionLocal() as session:
             customer = await session.get(Customer, customer_id)
             if customer is None or not customer.password_hash:
                 return None
