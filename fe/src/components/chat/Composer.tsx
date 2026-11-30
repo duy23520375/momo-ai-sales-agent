@@ -335,7 +335,8 @@ export function Composer({
                 type="submit"
                 size="sm"
                 disabled={!canSend}
-                className="h-9 shrink-0 gap-1.5 rounded-xl bg-[var(--plum)] px-3.5 text-white hover:bg-[var(--plum-hover)]"
+                aria-label="Gửi tin nhắn"
+                className="h-11 min-w-11 shrink-0 gap-1.5 rounded-xl bg-[var(--plum)] px-3.5 text-white hover:bg-[var(--plum-hover)] sm:h-9"
               >
                 <SendHorizontal className="size-4" />
                 <span className="hidden sm:inline">Gửi</span>

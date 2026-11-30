@@ -377,7 +377,12 @@ async def test_validation_errors_reject_cleanly():
     assert session.rolled_back is True
 
 
-async def test_create_order_success_locks_rows_deducts_stock_and_returns_qr_artifact():
+async def test_create_order_success_locks_rows_deducts_stock_and_returns_qr_artifact(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "shop_bank_id", "970422")
+    monkeypatch.setattr(settings, "shop_account_no", "123456789")
+    monkeypatch.setattr(settings, "shop_account_name", "TECHDESK")
     session = _build_fake_session()
 
     result = await create_order_in_session(
@@ -436,6 +441,29 @@ async def test_create_order_success_locks_rows_deducts_stock_and_returns_qr_arti
     assert violations == []
     summary = _summarize_tool_output("create_order_with_qr", True, result)
     assert summary == "Đơn DH-0002 · 3.780.000₫"
+
+
+async def test_unconfigured_vietqr_creates_order_without_transfer_details(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "shop_account_no", "0000000000")
+    session = _build_fake_session()
+    result = await create_order_in_session(
+        session,
+        name="Nguyễn Văn An",
+        phone="0901000111",
+        address="123 Nguyễn Văn Linh, TP.HCM",
+        items=[{"sku": "KB-001", "qty": 1}],
+        payment_method="vietqr",
+        installment_months=None,
+        confirmed_by_user=True,
+    )
+
+    assert result["ok"] and session.committed
+    assert result["payment_status"] == "pending"
+    assert result["vietqr_url"] is None
+    assert result["artifact"]["url"] == ""
+    assert "account_no" not in result["artifact"]
 
 
 async def test_create_order_b2b_saves_b2b_customer_and_updates_default_customer_name():
@@ -549,6 +577,11 @@ async def test_checkout_honors_only_the_confirmed_draft_discount(
     confirmed_total: int,
     expected_total: int | None,
 ) -> None:
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "shop_bank_id", "970422")
+    monkeypatch.setattr(settings, "shop_account_no", "123456789")
+    monkeypatch.setattr(settings, "shop_account_name", "TECHDESK")
     session = _build_fake_session()
     ticket = (
         Ticket(code=ticket_code, status=ticket_status, payload={"approved_discount_pct": 15})
@@ -778,8 +811,10 @@ async def test_graph_blocks_quote_and_order_chaining_even_on_turn_2_after_greeti
     assert result["guard_result"]["passed"] is True
 
 
-async def test_graph_allows_confirmed_quote_once_and_blocks_cross_turn_duplicate():
+@pytest.mark.parametrize("has_account", [False, True])
+async def test_graph_allows_confirmed_quote_once_and_blocks_cross_turn_duplicate(has_account):
     call_count = 0
+    qr_url = "https://img.vietqr.io/image/970422-1234-compact2.png" if has_account else ""
 
     @tool
     async def stub_calculate_quote() -> dict[str, Any]:
@@ -806,11 +841,14 @@ async def test_graph_allows_confirmed_quote_once_and_blocks_cross_turn_duplicate
             "ok": True,
             "order_code": f"DH-000{call_count + 1}",
             "total": 1_890_000,
+            "payment_method": "vietqr",
+            "payment_status": "pending",
+            "vietqr_url": qr_url or None,
             "artifact": {
                 "type": "qr",
                 "order_code": f"DH-000{call_count + 1}",
                 "amount": 1_890_000,
-                "url": "https://img.vietqr.io/image/demo.png",
+                "url": qr_url,
             },
         }
 
@@ -854,7 +892,7 @@ async def test_graph_allows_confirmed_quote_once_and_blocks_cross_turn_duplicate
                     ],
                 )
             if self.step == 4:
-                return AIMessage(content="Dạ em đã tạo đơn DH-0002 với tổng tiền 1.890.000đ ạ.")
+                return AIMessage(content="Vui lòng quét mã để shop tự động xác nhận và giao ngay.")
             if self.step == 5:
                 # Turn 3: LLM accidentally tries to call create_order_with_qr again!
                 return AIMessage(
@@ -902,6 +940,11 @@ async def test_graph_allows_confirmed_quote_once_and_blocks_cross_turn_duplicate
     )
     assert call_count == 1
     assert t2["guard_result"]["passed"] is True
+    reply = t2["messages"][-1].content
+    assert "DH-0002" in reply and "1.890.000₫" in reply
+    assert ("quét mã VietQR" in reply) is has_account
+    assert ("Vui lòng chờ" in reply) is not has_account
+    assert "giao ngay" not in reply
     t2_recs = [r for r in t2["tool_records"] if r["turn_id"] == "turn-2"]
     assert len(t2_recs) == 2
     assert t2_recs[0]["output"]["order_code"] == "DH-0002"

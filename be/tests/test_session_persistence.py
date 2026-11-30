@@ -11,6 +11,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from app.agent import checkpoint as checkpoint_module
 from app.agent.graph import build_graph
 from app.agent.llm import MockLLM
+from app.config import settings
 from app.db import get_session
 from app.main import app
 from app.models import ChatMessage, ChatSession, Customer, Order, Ticket
@@ -114,7 +115,9 @@ class FakeChatAsyncSession:
 
 
 @pytest.mark.parametrize("qr_type", ["qr", "vietqr"])
-async def test_history_refreshes_qr_amount_and_order_discount_after_approval(qr_type: str):
+async def test_history_refreshes_qr_amount_and_order_discount_after_approval(qr_type, monkeypatch):
+    monkeypatch.setattr(settings, "shop_account_no", "1234")
+    monkeypatch.setattr(settings, "shop_account_name", "TEST SHOP")
     db = FakeChatAsyncSession()
     order_code = "DH-0012"
     original_url = (
@@ -173,8 +176,10 @@ async def test_history_refreshes_qr_amount_and_order_discount_after_approval(qr_
     ],
 )
 async def test_history_delivers_owner_decision_and_eligible_missing_qr(
-    decision, method, payment_status, verified, existing_qr, expects_qr,
+    decision, method, payment_status, verified, existing_qr, expects_qr, monkeypatch,
 ):
+    monkeypatch.setattr(settings, "shop_account_no", "1234")
+    monkeypatch.setattr(settings, "shop_account_name", "TEST SHOP")
     db = FakeChatAsyncSession()
     order_code, code = "DH-0012", "AP-0003"
     artifacts = []
@@ -227,6 +232,67 @@ async def test_history_delivers_owner_decision_and_eligible_missing_qr(
         if existing_qr:
             assert query["accountName"] == ["TEST SHOP"]
     assert db.messages[1].trace["artifacts"] == artifacts
+
+
+@pytest.mark.parametrize("original_url", ["", "https://img.vietqr.io/image/970422-0000-compact2.png"])
+async def test_pending_checkout_recovers_after_shop_configures_payment(original_url, monkeypatch):
+    monkeypatch.setattr(settings, "shop_account_no", "0000")
+    monkeypatch.setattr(settings, "shop_account_name", "TEST SHOP")
+    db = FakeChatAsyncSession()
+    code = "DH-0012"
+    await persist_chat_turn_in_session(
+        db, session_id="payment-setup", turn_id="t-1", user_text="Xác nhận",
+        assistant_text="Quét mã QR để chuyển khoản.", latency_ms=4, guardrail=None,
+        tool_calls=[{"name": "create_order_with_qr", "ok": True}],
+        artifacts=[{"type": "qr", "order_code": code, "amount": 1_450_000, "url": original_url}],
+    )
+    db.orders[code] = Order(
+        order_code=code, order_status="created", payment_status="pending", payment_method="vietqr",
+        total=1_203_500, discount=246_500,
+    )
+
+    waiting = (await load_session_history(db, "payment-setup"))["messages"][1]
+    assert "Vui lòng chờ" in waiting["text"]
+    assert waiting["artifacts"][0]["url"] == ""
+    assert "account_no" not in waiting["artifacts"][0]
+
+    monkeypatch.setattr(settings, "shop_account_no", "123456789")
+    ready = (await load_session_history(db, "payment-setup"))["messages"][1]
+    assert "quét mã VietQR" in ready["text"]
+    assert ready["artifacts"][0]["account_no"] == "123456789"
+    assert "amount=1203500" in ready["artifacts"][0]["url"]
+    assert db.messages[1].trace["artifacts"][0]["url"] == original_url
+
+
+async def test_proactive_discount_notice_recovers_when_payment_is_configured(monkeypatch):
+    from app.services.vietqr import TRANSFER_UNAVAILABLE
+
+    monkeypatch.setattr(settings, "shop_account_no", "1234")
+    monkeypatch.setattr(settings, "shop_account_name", "TEST SHOP")
+    db = FakeChatAsyncSession()
+    code, order_code = "AP-0003", "DH-0012"
+    await persist_chat_turn_in_session(
+        db, session_id="payment-approval", turn_id="t-1", user_text="Xin giảm giá",
+        assistant_text=TRANSFER_UNAVAILABLE, latency_ms=4, guardrail=None, tool_calls=[],
+        artifacts=[
+            {"type": "approval", "code": code, "order_code": order_code, "status": "approved"},
+            {"type": "qr", "order_code": order_code, "amount": 1_203_500, "url": ""},
+        ],
+    )
+    db.messages[1].trace["proactive"] = True
+    db.orders[order_code] = Order(
+        order_code=order_code, order_status="created", payment_status="pending",
+        payment_method="vietqr", total=1_203_500, discount=246_500,
+    )
+    db.tickets[code] = Ticket(
+        code=code, kind="approval", order_code=order_code, status="approved",
+        payload={"approval_kind": "b2b_discount", "approved_discount_pct": 17},
+    )
+
+    notice = (await load_session_history(db, "payment-approval"))["messages"][1]
+    assert "17%" in notice["text"] and "thanh toán qua VietQR" in notice["text"]
+    assert TRANSFER_UNAVAILABLE not in notice["text"]
+    assert "amount=1203500" in notice["artifacts"][1]["url"]
 
 
 @pytest.mark.parametrize(

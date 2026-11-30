@@ -32,6 +32,8 @@ Lấy danh sách sản phẩm trong DB (phục vụ kiểm tra dữ liệu và d
 
 **Query params:**
 - `q` *(string, optional)*: Từ khóa tìm theo tên, SKU, thương hiệu hoặc mô tả (`ILIKE`).
+  Nếu `q` chỉ là mã sản phẩm, các dạng `MS-001`, `ms-001` và `ms001` đều tra đúng SKU
+  và trả tối đa một sản phẩm. Mã không tồn tại trả danh sách rỗng.
 - `limit` *(int, optional, default `10`, min `1`, max `50`)*
 
 **Response `200 OK`:**
@@ -155,6 +157,9 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
 
 ### Định dạng `artifacts` trong event `message`
 
+Khi khách tra thông tin của đúng một mã sản phẩm, artifact `products` có tối đa một
+sản phẩm. Các gợi ý liên quan, nếu có, nằm trong `related` của sản phẩm đó.
+
 1. **`products`** — Thẻ sản phẩm gợi ý:
 ```json
 {
@@ -208,13 +213,13 @@ Mỗi event theo chuẩn `event: <tên_event>\ndata: <json_utf8>\n\n`.
   "type": "qr",
   "order_code": "DH-0002",
   "amount": 1780000,
-  "url": "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=1780000&addInfo=DH-0002&accountName=TECHDESK%20DEMO",
-  "bank_id": "970422",
-  "account_no": "0000000000",
-  "account_name": "TECHDESK DEMO",
-  "add_info": "DH-0002"
+  "url": ""
 }
 ```
+Khi chưa cấu hình tài khoản nhận tiền, `url` là chuỗi rỗng, các trường `bank_id`, `account_no`, `account_name` và `add_info` vắng mặt. Đơn vẫn ở trạng thái chờ thanh toán. FE hiển thị trạng thái chờ thông tin thay cho ảnh và thao tác chuyển khoản. Khi có tài khoản, `url` chứa ảnh VietQR kèm các trường chuyển khoản.
+
+Nếu bật `ALLOW_DEMO_VIETQR=true` trên local, tài khoản mẫu trong `.env` có thể tạo VietQR kiểm thử. Artifact mang `is_demo: true`. Cờ này mặc định tắt và độc lập với `ALLOW_PAYMENT_SIMULATION`.
+
 *(Nếu `create_order_with_qr` thất bại, tool trả `ok: false` với các mã lỗi `CONFIRMATION_REQUIRED`, `MISSING_CUSTOMER_INFO`, `INVALID_PHONE`, `INVALID_PAYMENT_METHOD`, `INVALID_ITEMS`, `UNKNOWN_SKU`, `OUT_OF_STOCK`, `INSUFFICIENT_STOCK`, `INSTALLMENT_NOT_ELIGIBLE`, `ORDER_CREATION_FAILED`; các ca hết/thiếu hàng kèm danh sách `related` sản phẩm thay thế còn kho.)*
 
 4. **`order`** — Thẻ trạng thái đơn hàng `DH-xxxx` (phát khi tạo đơn `create_order_with_qr` — với đơn VietQR/trả góp sẽ phát kèm cả `order` và `qr` — hoặc khi tra cứu xác thực đơn `verify_and_lookup_order` kèm bảo hành từng SKU):
@@ -428,7 +433,7 @@ Phiếu giao dịch chưa khớp kèm `candidate_orders` = tối đa 5 đơn **c
 }
 ```
 
-**Bot chủ động nhắn khách:** cùng transaction với quyết định, Backend ghi một tin nhắn trợ lý vào mọi phiên chat đã hiện thẻ phiếu đó (hoặc phiên tạo phiếu, lưu ở `payload.chat_session_id` / `draft_session_id`), rồi chép tin vào bộ nhớ LangGraph sau commit. `customer_notified_sessions` = số phiên đã nhận tin. Mỗi phiếu chỉ nhắn khách **một lần** (`payload.customer_notified_at`). Nội dung do Backend soạn, mọi số tiền lấy từ `compute_quote` / tổng đơn trong DB:
+**Bot chủ động nhắn khách:** Backend ghi tin nhắn vào phiên đã hiện hoặc tạo phiếu trong một savepoint của transaction quyết định, rồi chép tin vào bộ nhớ LangGraph sau commit. `customer_notified_sessions` là số phiên đã ghi tin thành công. Nếu ghi thông báo lỗi, quyết định vẫn được lưu và có thể gọi lại webhook bên dưới để gửi tin. Dấu `payload.customer_notified_at` giúp mỗi phiếu chỉ nhắn khách **một lần**. Nội dung do Backend soạn, mọi số tiền lấy từ `compute_quote` hoặc tổng đơn trong DB:
 - `b2b_discount` duyệt, phiếu giỏ hàng chưa có đơn → báo % đã duyệt + thẻ `approval` (đã duyệt) + thẻ `quote` tính lại với `approval_code` & `approved_discount_pct` ("đưa lại" giá đã giảm, khách nhắn "chốt đơn" để lấy VietQR).
 - `b2b_discount` duyệt, phiếu gắn đơn còn chờ thanh toán → thẻ `approval` + `order` (tổng mới) + `qr` (VietQR/trả góp, số tiền mới, có `approval_code`).
 - `b2b_discount` từ chối → báo không duyệt được + thẻ `quote` theo giá thường (vẫn giữ chiết khấu sỉ tự động nếu đủ điều kiện).
@@ -556,3 +561,10 @@ Nhóm endpoint tách biệt hoàn toàn với tài khoản khách hàng (`§7`):
 | `GET /api/admin/tickets` & `PATCH /api/admin/tickets/{code}` | `require_owner` | Theo dõi & cập nhật trạng thái phiếu bảo hành `BH-xxxx` (`open \| in_progress \| resolved \| closed`) + ghi chú Chủ shop (khóa dòng `FOR UPDATE`). |
 | `POST /api/admin/assistant` | `require_owner` | Trợ lý số liệu: body `{"question": "Doanh thu quý này"}` (≤ 500 ký tự). Backend nhận diện `intent` (`revenue \| top_selling \| overstock \| low_stock \| overview \| help`) và kỳ `period` (`day \| week \| month \| quarter \| year`, giờ Việt Nam, "trước" = kỳ liền trước), trả `answer` (markdown), `period_label`, `metrics[]` (`label, value, unit: vnd\|count, change_pct`), `table` (`columns, rows`), `series[]` (`label, value`) và `suggestions[]`. Doanh thu chỉ tính đơn `paid` không `cancelled`/`refund_approved`; mọi số tính bằng số nguyên VND tại Backend, không qua LLM. |
 | `GET /api/admin/traces` | `require_owner` | Lịch sử các phiên chat kèm `stage`, `slots`, lượt user (có `image_url`), `tools`, `latency_ms`, kết quả 5 Khiên Guardrails và `artifacts` (`only_flagged=true` lọc riêng phiên có tool/retry). |
+
+Trợ lý số liệu dùng ngày tạo đơn theo giờ Việt Nam cho báo cáo đơn đã thanh toán.
+Hỗ trợ kỳ tương đối, tháng hoặc quý có số và năm cụ thể. Yêu cầu so sánh hai kỳ cùng loại
+dùng đúng cả hai kỳ được nêu. Có thể hỏi tồn kho một SKU và kết hợp doanh thu với top bán chạy.
+Kết quả kết hợp dùng `intent="overview"` với doanh thu trong `metrics` và top bán chạy
+trong `table`. Cột **Giá trị trước chiết khấu** của top bán chạy dùng tổng giá từng dòng hàng
+trước giảm giá. Tổng doanh thu dùng số tiền sau chiết khấu của đơn.

@@ -1,8 +1,8 @@
 """Bot chủ động nhắn khách khi Chủ shop duyệt/từ chối phiếu AP-xxxx.
 
 Luồng: quyết định của Chủ shop (bàn điều hành hoặc webhook) -> `stage_decision_notices` ghi một
-tin nhắn trợ lý vào đúng các phiên chat đã hiện phiếu đó (cùng transaction với quyết định nên
-khách không bao giờ thấy trạng thái mới mà thiếu lời nhắn) -> `sync_agent_memory` chép lời nhắn
+tin nhắn trợ lý vào đúng các phiên chat đã hiện phiếu đó trong savepoint của transaction quyết
+định -> `sync_agent_memory` chép lời nhắn
 và dữ liệu đối chiếu số tiền vào bộ nhớ LangGraph để lượt chat sau Agent lẫn Guardrail đều hiểu.
 
 Mọi con số tiền đều do Backend tính (`compute_quote`, tổng đơn trong DB), không qua LLM.
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ChatMessage, ChatSession, Order, Product, Ticket
 from app.services.pricing_core import ProductLike, compute_quote
+from app.services.vietqr import DEMO_TRANSFER_NOTICE, TRANSFER_UNAVAILABLE
 
 logger = logging.getLogger(__name__)
 
@@ -131,9 +132,9 @@ def compose_decision_message(
                 text = (
                     f"Dạ em báo tin vui: chủ shop đã duyệt {pct_text} cho đơn {order_code} "
                     f"(phiếu {code}) ạ. Anh/chị nhắn giúp em số điện thoại đặt đơn {order_code} "
-                    "để em xác thực và gửi lại thông tin đơn kèm mã VietQR theo giá mới nhé."
+                    "để em xác thực và gửi lại thông tin đơn theo giá mới nhé."
                 )
-                card_msg += " Nhắn SĐT đặt đơn để nhận VietQR theo giá mới."
+                card_msg += " Nhắn số điện thoại đặt đơn để xem thông tin theo giá mới."
             else:
                 text = (
                     f"Dạ em báo tin vui: chủ shop đã duyệt {pct_text} cho đơn {order_code} "
@@ -141,15 +142,20 @@ def compose_decision_message(
                     f" (đã giảm {_vnd(order.discount)})."
                 )
                 extra.append(_order_artifact(order))
-                if qr_artifact is not None:
+                if qr_artifact and qr_artifact.get("is_demo"):
+                    text += f" {DEMO_TRANSFER_NOTICE}"
+                elif qr_artifact and qr_artifact.get("url"):
                     text += (
                         " Mã VietQR bên dưới đã cập nhật đúng số tiền mới, "
                         "anh/chị quét giúp em nhé."
                     )
                     card_msg += " Bạn có thể thanh toán qua VietQR bên dưới."
-                    extra.append(qr_artifact)
-                else:
+                elif order.payment_method == "cod":
                     text += " Anh/chị thanh toán theo tổng mới này khi nhận hàng giúp em nhé."
+                else:
+                    text += f" {TRANSFER_UNAVAILABLE}"
+                if qr_artifact is not None:
+                    extra.append(qr_artifact)
         elif order is not None:
             text = (
                 f"Dạ chủ shop đã duyệt {pct_text} cho phiếu {code} ạ. Tuy nhiên đơn {order_code} "
@@ -161,9 +167,9 @@ def compose_decision_message(
                 f"Dạ em báo tin vui: chủ shop đã duyệt {pct_text} cho yêu cầu {code} ạ. "
                 f"Giỏ hàng của anh/chị sau ưu đãi còn {_vnd(draft_quote['total'])} "
                 f"(đã giảm {_vnd(draft_quote['discount'])}). Anh/chị nhắn \"chốt đơn\" kèm "
-                "thông tin nhận hàng là em lên đơn và gửi mã VietQR theo giá mới ngay nhé."
+                "thông tin nhận hàng để em lên đơn theo giá đã duyệt nhé."
             )
-            card_msg += " Bạn có thể nhắn \"chốt đơn\" để nhận VietQR theo giá mới."
+            card_msg += " Bạn có thể nhắn \"chốt đơn\" để đặt hàng theo giá đã duyệt."
             extra.append(
                 {
                     **draft_quote,
@@ -191,23 +197,38 @@ def compose_decision_message(
             extra.append(draft_quote)
         text += " Anh/chị muốn em chốt đơn theo giá này hay điều chỉnh giỏ hàng không ạ?"
     elif kind == "receipt_review" and approved:
-        card_msg = "Chủ shop đã xác nhận thanh toán."
-        paid = order is not None and order.payment_status == "paid"
-        text = (
-            f"Dạ chủ shop đã đối chiếu và xác nhận thanh toán cho đơn {order_code} (phiếu {code})"
-            " ạ. Đơn đã được xác nhận và đang chuẩn bị đóng gói gửi hàng cho anh/chị."
-            if paid
-            else f"Dạ chủ shop đã xử lý xong phiếu rà soát {code} cho đơn {order_code} ạ."
-        )
+        if payload.get("excess_transfer"):
+            card_msg = "Chủ shop đã xử lý phiếu rà soát khoản chuyển cần hoàn."
+            text = (
+                f"Dạ chủ shop đã xử lý phiếu rà soát khoản chuyển cần hoàn {code} "
+                f"cho đơn {order_code} ạ. Trạng thái đơn được giữ nguyên."
+            )
+        elif (
+            order is not None
+            and order.payment_status == "paid"
+            and order.order_status not in _CLOSED_ORDER_STATUSES
+        ):
+            card_msg = "Chủ shop đã xác nhận thanh toán."
+            text = (
+                f"Dạ chủ shop đã đối chiếu và xác nhận thanh toán cho đơn {order_code} "
+                f"(phiếu {code}) ạ."
+            )
+        else:
+            card_msg = "Chủ shop đã xử lý phiếu rà soát giao dịch."
+            text = f"Dạ chủ shop đã xử lý phiếu rà soát {code} cho đơn {order_code} ạ."
         if order is not None and order_verified:
             extra.append(_order_artifact(order))
     elif kind == "receipt_review":
-        card_msg = "Chủ shop chưa xác nhận được giao dịch này."
-        text = (
-            f"Dạ chủ shop chưa đối chiếu được khoản chuyển khoản cho đơn {order_code} (phiếu "
-            f"{code}) ạ. Anh/chị kiểm tra lại giúp em số tiền và nội dung chuyển khoản có đúng "
-            "mã đơn không, hoặc gửi ảnh biên lai rõ hơn để em hỗ trợ tiếp nhé."
-        )
+        if payload.get("excess_transfer"):
+            card_msg = "Chủ shop chưa duyệt phiếu rà soát khoản chuyển cần hoàn."
+            text = f"Dạ {card_msg} Phiếu {code} của đơn {order_code} ạ."
+        else:
+            card_msg = "Chủ shop chưa xác nhận được giao dịch này."
+            text = (
+                f"Dạ chủ shop chưa đối chiếu được khoản chuyển khoản cho đơn {order_code} (phiếu "
+                f"{code}) ạ. Anh/chị kiểm tra lại giúp em số tiền và nội dung chuyển khoản có đúng "
+                "mã đơn không, hoặc gửi ảnh biên lai rõ hơn để em hỗ trợ tiếp nhé."
+            )
     elif approved:
         card_msg = "Chủ shop đã chấp thuận yêu cầu đổi trả/hoàn tiền."
         text = (

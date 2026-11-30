@@ -3,6 +3,7 @@ from sqlalchemy import or_, select
 
 from app.db import SessionLocal
 from app.models import Product
+from app.rag.sku import normalize_product_sku
 from app.schemas import (
     CompatDeviceOut,
     CompatibilityResponse,
@@ -21,9 +22,12 @@ async def list_products(
     limit: int = Query(default=10, ge=1, le=50),
 ) -> ProductsListResponse:
     q_clean = q.strip()
+    exact_sku = normalize_product_sku(q_clean)
     async with SessionLocal() as session:
         stmt = select(Product)
-        if q_clean:
+        if exact_sku:
+            stmt = stmt.where(Product.sku == exact_sku)
+        elif q_clean:
             pat = f"%{q_clean}%"
             stmt = stmt.where(
                 or_(

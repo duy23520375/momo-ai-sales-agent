@@ -9,7 +9,7 @@ export const TOOL_LABELS: Record<string, string> = {
   search_faq: "Tra cứu chính sách & FAQ",
   calculate_quote: "Tính báo giá & trả góp",
   save_customer_profile: "Lưu hồ sơ khách hàng",
-  create_order_with_qr: "Tạo đơn hàng & VietQR",
+  create_order_with_qr: "Tạo đơn hàng",
   verify_payment_receipt: "Đối soát bill thanh toán",
   verify_and_lookup_order: "Xác thực & tra cứu đơn",
   upsert_support_ticket: "Ghi nhận phiếu bảo hành",

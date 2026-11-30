@@ -96,6 +96,16 @@ def test_approved_order_discount_sends_updated_order_and_qr():
     assert artifacts[1]["total"] == 24_097_500
 
 
+def test_approved_order_without_payment_details_does_not_invite_transfer():
+    ticket = _ticket(status="approved")
+    qr = {"type": "qr", "order_code": "DH-0030", "amount": 24_097_500, "url": ""}
+    message, artifacts = compose_decision_message(ticket, order=_order(), qr_artifact=qr)
+
+    assert "Vui lòng chờ" in message
+    assert "quét" not in message and "khi nhận hàng" not in message
+    assert artifacts[-1] == qr
+
+
 def test_approved_discount_on_paid_order_does_not_promise_new_price():
     ticket = _ticket(order_code="DH-0002", payload={
         "approval_kind": "b2b_discount", "approved_discount_pct": 12,
@@ -541,6 +551,22 @@ async def test_approval_webhook_disabled_without_key(monkeypatch):
             headers={"Authorization": "Apikey anything"},
         )
     assert resp.status_code == 503
+
+
+def test_excess_transfer_notice_preserves_delivered_order():
+    ticket = _ticket(
+        status="approved", order_code="DH-0009",
+        payload={"approval_kind": "receipt_review", "excess_transfer": True},
+    )
+    order = SimpleNamespace(
+        order_code="DH-0009", payment_status="paid", order_status="delivered",
+        payment_method="vietqr", installment_months=None, subtotal=1_000_000,
+        total=1_000_000, discount=0, items=[],
+    )
+    message, artifacts = compose_decision_message(ticket, order=order)
+    assert "khoản chuyển" in message
+    assert "đóng gói" not in message and "đã hoàn tiền" not in message
+    assert artifacts[1]["order_status"] == "delivered"
 
 
 async def test_owner_decision_notifies_customer_and_survives_notify_failure(monkeypatch):

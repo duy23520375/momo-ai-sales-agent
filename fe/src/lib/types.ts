@@ -52,6 +52,8 @@ export interface QrArtifact {
   order_code: string;
   approval_code?: string | null;
   amount: number;
+  is_demo?: boolean;
+  /** Rỗng khi cửa hàng chưa có thông tin nhận chuyển khoản. */
   url: string;
   bank_id?: string | null;
   account_no?: string | null;
