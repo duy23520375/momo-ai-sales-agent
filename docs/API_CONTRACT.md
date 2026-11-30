@@ -133,6 +133,7 @@ Giới hạn `message` là **4.000 ký tự**, `session_id` và `image_ref` tố
 | HTTP | Khi nào |
 | ---: | --- |
 | `401` | Thiếu hoặc sai mã truy cập demo khi đã cấu hình và còn lượt nhập mã |
+| `403` | Gửi ảnh biên lai mẫu `sample:bill_*` khi `LLM_MODE=live` và chưa bật `ALLOW_PAYMENT_SIMULATION` |
 | `413` | Tổng body vượt giới hạn, kể cả upload gửi theo từng chunk |
 | `422` | Input không thỏa schema, ví dụ tin nhắn quá dài |
 | `429` | Hết lượt chat/tải ảnh theo IP hoặc phiên, hoặc hết lượt nhập mã sai theo IP. `Retry-After` cho biết số giây nên chờ. |
@@ -548,9 +549,9 @@ Nhóm endpoint tách biệt hoàn toàn với tài khoản khách hàng (`§7`):
 
 | Endpoint | Bảo vệ | Chức năng & Kết quả |
 | --- | --- | --- |
-| `GET /api/admin/auth/config` | Công khai | Trả `{demo_login_enabled, owner_name, owner_username_hint}` (chỉ hiện `owner_username_hint` khi `ALLOW_OWNER_DEMO_LOGIN=true`). |
+| `GET /api/admin/auth/config` | Công khai | Trả `{demo_login_enabled, owner_name, owner_username_hint}` (`demo_login_enabled=true` chỉ khi `ALLOW_OWNER_DEMO_LOGIN=true` **và** chưa cấu hình `OWNER_PASSWORD`; `owner_username_hint` chỉ hiện khi `demo_login_enabled=true`). |
 | `POST /api/admin/auth/login` | Rate-limit IP (`AUTH_RATE_PER_IP`) | Body `{username, password}` → `200 {token, owner}` khi khớp thông tin đã cấu hình. Khi thiếu `OWNER_PASSWORD` hoặc đăng nhập sai, trả `401`. |
-| `POST /api/admin/auth/demo` | Rate-limit IP | Khi `ALLOW_OWNER_DEMO_LOGIN=true`, cấp nhanh token Chủ shop (`auth_mode="demo"`) cho Ban Giám Khảo. Mặc định tắt và trả `403`. Token demo bị từ chối khi chế độ này tắt. |
+| `POST /api/admin/auth/demo` | Rate-limit IP | Khi `ALLOW_OWNER_DEMO_LOGIN=true` và chưa đặt `OWNER_PASSWORD`, cấp nhanh token Chủ shop (`auth_mode="demo"`) cho Ban Giám Khảo. Mặc định tắt và trả `403`. Token demo bị từ chối khi chế độ này tắt. |
 | `GET /api/admin/me` | `require_owner` | Trả thông tin Chủ shop đang đăng nhập `{username, name, auth_mode}`. |
 | `GET /api/admin/overview` | `require_owner` | Tổng hợp thời gian thực theo **số nguyên VND** ở Backend: số ca chờ duyệt theo từng loại, `unmatched_transfers_count`, `paid_revenue_vnd`, `pending_revenue_vnd`, thống kê tồn kho, phiếu bảo hành mở và tỷ lệ 5 Khiên Guardrails (`passed`, `retried`, `blocked`, `avg_latency_ms`). |
 | `GET /api/admin/approvals` | `require_owner` | Danh sách `AP-xxxx` kèm `order_context` (bao gồm `preview_discount_vnd` / `preview_total_vnd` tính bằng `Decimal` ở Backend) và `receipt_context` (`image_url`, `receipt_risk`, `risk_reason`, `extracted` OCR, `ledger_rows` từ `payment_receipts`). |

@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Integer, and_, case, cast, exists, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only
+from sqlalchemy.orm import defer, load_only
 
 from app.admin_schemas import (
     AdminApprovalItemOut,
@@ -48,6 +48,7 @@ from app.models import (
     Product,
     Ticket,
 )
+from app.rag.retrieve import escape_ilike
 from app.schemas import ApprovalDecisionRequest, ApprovalDecisionResponse
 from app.services.admin_analytics import (
     EXCLUDED_ORDER_STATUSES,
@@ -103,7 +104,7 @@ def _serialize_receipt_row(row: PaymentReceipt) -> AdminReceiptRowOut:
 
 @router.get("/auth/config", response_model=OwnerAuthConfigResponse)
 async def owner_auth_config() -> OwnerAuthConfigResponse:
-    demo_enabled = bool(settings.allow_owner_demo_login)
+    demo_enabled = settings.owner_demo_login_effective
     return OwnerAuthConfigResponse(
         demo_login_enabled=demo_enabled,
         owner_name=settings.owner_name,
@@ -139,7 +140,7 @@ async def owner_login(req: OwnerLoginRequest) -> OwnerAuthResponse:
     dependencies=[Depends(limit_owner_auth_attempts)],
 )
 async def owner_demo_login() -> OwnerAuthResponse:
-    if not settings.allow_owner_demo_login:
+    if not settings.owner_demo_login_effective:
         raise HTTPException(
             status_code=403,
             detail="Chế độ vào nhanh Chủ shop cho Giám khảo đang tắt ở môi trường này.",
@@ -163,15 +164,154 @@ async def owner_me(owner: CurrentOwner) -> OwnerOut:
 # ───────────────────────────── Tổng quan vận hành ─────────────────────────────
 
 
+async def _admin_overview_sql(session: AsyncSession) -> AdminOverviewResponse:
+    """Tổng hợp số liệu vận hành trực tiếp bằng SQL để không nạp cả bảng vào RAM."""
+    ap_awaiting = (Ticket.kind == "approval") & Ticket.status.in_(AWAITING_APPROVAL_STATUSES)
+    ap_kind = func.coalesce(Ticket.payload["approval_kind"].astext, "b2b_discount")
+    t_row = (
+        await session.execute(
+            select(
+                func.count(Ticket.id).filter(ap_awaiting).label("pending_approvals"),
+                func.count(Ticket.id)
+                .filter(ap_awaiting & (ap_kind == "b2b_discount"))
+                .label("pending_b2b"),
+                func.count(Ticket.id)
+                .filter(ap_awaiting & (ap_kind == "receipt_review"))
+                .label("pending_receipt"),
+                func.count(Ticket.id)
+                .filter(ap_awaiting & (ap_kind == "refund_exception"))
+                .label("pending_refund"),
+                func.count(Ticket.id)
+                .filter(
+                    ap_awaiting & (Ticket.payload[UNMATCHED_TRANSFER_KEY].astext == "true")
+                )
+                .label("unmatched_transfers"),
+                func.count(Ticket.id)
+                .filter(
+                    (Ticket.kind == "warranty") & Ticket.status.in_(("open", "in_progress"))
+                )
+                .label("open_warranty"),
+            )
+        )
+    ).one()
+
+    active_order = Order.order_status.notin_(("cancelled", "refund_approved"))
+    o_row = (
+        await session.execute(
+            select(
+                func.count(Order.id).label("orders_total"),
+                func.count(Order.id)
+                .filter(active_order & (Order.payment_status == "paid"))
+                .label("paid_orders"),
+                func.count(Order.id)
+                .filter(active_order & (Order.payment_status == "review_required"))
+                .label("review_orders"),
+                func.count(Order.id)
+                .filter(
+                    active_order & Order.payment_status.notin_(("paid", "review_required"))
+                )
+                .label("pending_orders"),
+                func.coalesce(
+                    func.sum(Order.total).filter(active_order & (Order.payment_status == "paid")),
+                    0,
+                ).label("paid_revenue"),
+                func.coalesce(
+                    func.sum(Order.total).filter(
+                        active_order & Order.payment_status.notin_(("paid", "review_required"))
+                    ),
+                    0,
+                ).label("pending_revenue"),
+            )
+        )
+    ).one()
+
+    p_row = (
+        await session.execute(
+            select(
+                func.count(Product.sku).label("products_total"),
+                func.count(Product.sku).filter(Product.stock <= 0).label("out_of_stock"),
+                func.count(Product.sku)
+                .filter((Product.stock > 0) & (Product.stock <= LOW_STOCK_THRESHOLD))
+                .label("low_stock"),
+            )
+        )
+    ).one()
+
+    sessions_count = int(
+        (await session.execute(select(func.count(ChatSession.id)))).scalar_one() or 0
+    )
+
+    guard_passed_txt = ChatMessage.trace["guardrail"]["passed"].astext
+    guard_retried_txt = ChatMessage.trace["guardrail"]["retried"].astext
+    lat_txt = ChatMessage.trace["latency_ms"].astext
+    safe_lat = case(
+        (lat_txt.op("~")(r"^\d+$"), cast(lat_txt, Integer)),
+        else_=None,
+    )
+    m_row = (
+        await session.execute(
+            select(
+                func.count(ChatMessage.id).label("turns_total"),
+                func.count(ChatMessage.id)
+                .filter(guard_passed_txt == "true")
+                .label("passed"),
+                func.count(ChatMessage.id)
+                .filter((guard_passed_txt == "true") & (guard_retried_txt == "true"))
+                .label("retried"),
+                func.count(ChatMessage.id)
+                .filter(guard_passed_txt == "false")
+                .label("blocked"),
+                func.avg(safe_lat).label("avg_latency"),
+            ).where(ChatMessage.role == "assistant")
+        )
+    ).one()
+
+    avg_latency = int(round(float(m_row.avg_latency))) if m_row.avg_latency is not None else 0
+
+    return AdminOverviewResponse(
+        pending_approvals_count=int(t_row.pending_approvals or 0),
+        pending_b2b_count=int(t_row.pending_b2b or 0),
+        pending_receipt_count=int(t_row.pending_receipt or 0),
+        pending_refund_count=int(t_row.pending_refund or 0),
+        unmatched_transfers_count=int(t_row.unmatched_transfers or 0),
+        orders_total_count=int(o_row.orders_total or 0),
+        paid_orders_count=int(o_row.paid_orders or 0),
+        pending_orders_count=int(o_row.pending_orders or 0),
+        review_required_orders_count=int(o_row.review_orders or 0),
+        paid_revenue_vnd=int(o_row.paid_revenue or 0),
+        pending_revenue_vnd=int(o_row.pending_revenue or 0),
+        products_total_count=int(p_row.products_total or 0),
+        out_of_stock_count=int(p_row.out_of_stock or 0),
+        low_stock_count=int(p_row.low_stock or 0),
+        open_warranty_count=int(t_row.open_warranty or 0),
+        sessions_total_count=sessions_count,
+        turns_total_count=int(m_row.turns_total or 0),
+        guardrail_passed_count=int(m_row.passed or 0),
+        guardrail_retried_count=int(m_row.retried or 0),
+        guardrail_blocked_count=int(m_row.blocked or 0),
+        avg_latency_ms=avg_latency,
+        system=AdminSystemStatus(
+            llm_mode=settings.llm_mode_effective,
+            allow_payment_simulation=settings.allow_payment_simulation,
+            webhook_configured=bool(settings.payment_webhook_api_key.strip()),
+        ),
+    )
+
+
 @router.get(
     "/overview",
     response_model=AdminOverviewResponse,
     dependencies=[Depends(require_owner)],
 )
 async def admin_overview(session: SessionDep) -> AdminOverviewResponse:
+    if isinstance(session, AsyncSession):
+        return await _admin_overview_sql(session)
+
     tickets = list((await session.execute(select(Ticket))).scalars().all())
     orders = list((await session.execute(select(Order))).scalars().all())
-    products = list((await session.execute(select(Product))).scalars().all())
+    products = list(
+        (await session.execute(select(Product).options(defer(Product.embedding)))).scalars().all()
+    )
     sessions_count = int(
         (await session.execute(select(func.count(ChatSession.id)))).scalar_one() or 0
     )
@@ -384,7 +524,9 @@ async def admin_list_approvals(
     draft_products_map: dict[str, ProductLike] = {}
     if draft_skus:
         prod_rows = (
-            await session.execute(select(Product).where(Product.sku.in_(draft_skus)))
+            await session.execute(
+                select(Product).options(defer(Product.embedding)).where(Product.sku.in_(draft_skus))
+            )
         ).scalars().all()
         draft_products_map = {
             str(p.sku).upper(): ProductLike(
@@ -573,7 +715,9 @@ async def preview_b2b_discount(
         ]
         skus = sorted({it["sku"].strip().upper() for it in raw_basket if it["sku"].strip()})
         prod_rows = (
-            await session.execute(select(Product).where(Product.sku.in_(skus)))
+            await session.execute(
+                select(Product).options(defer(Product.embedding)).where(Product.sku.in_(skus))
+            )
         ).scalars().all()
         products_map = {
             str(p.sku).upper(): ProductLike(
@@ -659,32 +803,44 @@ async def admin_list_orders(
     q: str = Query(default="", max_length=120),
     limit: int = Query(default=40, ge=1, le=100),
 ) -> AdminOrdersListResponse:
-    stmt = (
-        select(Order, Customer)
-        .outerjoin(Customer, Order.customer_id == Customer.id)
-        .order_by(Order.id.desc())
-    )
+    filters: list[Any] = []
     if payment_status is not None and payment_status.strip():
         clean_ps = payment_status.strip().lower()
         if clean_ps not in {"pending", "paid", "review_required"}:
             raise HTTPException(status_code=400, detail="Trạng thái thanh toán không hợp lệ.")
-        stmt = stmt.where(Order.payment_status == clean_ps)
+        filters.append(Order.payment_status == clean_ps)
 
     clean_q = q.strip()
     if clean_q:
-        pat = f"%{clean_q}%"
-        stmt = stmt.where(
+        pat = f"%{escape_ilike(clean_q)}%"
+        filters.append(
             or_(
-                Order.order_code.ilike(pat),
-                Order.shipping_address.ilike(pat),
-                Customer.name.ilike(pat),
-                Customer.phone.ilike(pat),
+                Order.order_code.ilike(pat, escape="\\"),
+                Order.shipping_address.ilike(pat, escape="\\"),
+                Customer.name.ilike(pat, escape="\\"),
+                Customer.phone.ilike(pat, escape="\\"),
             )
         )
 
-    pairs = list((await session.execute(stmt)).all())
-    total = len(pairs)
-    sliced = pairs[:limit]
+    stmt = (
+        select(Order, Customer)
+        .outerjoin(Customer, Order.customer_id == Customer.id)
+        .where(*filters)
+        .order_by(Order.id.desc())
+    )
+    if isinstance(session, AsyncSession):
+        count_stmt = (
+            select(func.count(Order.id))
+            .select_from(Order)
+            .outerjoin(Customer, Order.customer_id == Customer.id)
+            .where(*filters)
+        )
+        total = int((await session.execute(count_stmt)).scalar_one() or 0)
+        sliced = list((await session.execute(stmt.limit(limit))).all())
+    else:
+        pairs = list((await session.execute(stmt)).all())
+        total = len(pairs)
+        sliced = pairs[:limit]
 
     order_codes = [str(ord_row.order_code) for ord_row, _ in sliced]
     receipts_by_order: dict[str, list[AdminReceiptRowOut]] = {}
@@ -739,7 +895,13 @@ async def admin_inventory(
     limit: int = Query(default=60, ge=1, le=100),
 ) -> AdminInventoryListResponse:
     all_products = list(
-        (await session.execute(select(Product).order_by(Product.stock.asc(), Product.sku.asc())))
+        (
+            await session.execute(
+                select(Product)
+                .options(defer(Product.embedding))
+                .order_by(Product.stock.asc(), Product.sku.asc())
+            )
+        )
         .scalars()
         .all()
     )
@@ -926,26 +1088,63 @@ async def admin_list_traces(
     only_flagged: bool = Query(default=False),
     limit: int = Query(default=20, ge=1, le=50),
 ) -> AdminTracesResponse:
+    sess_stmt = select(ChatSession, Customer).outerjoin(
+        Customer, ChatSession.customer_id == Customer.id
+    )
+    if only_flagged and isinstance(session, AsyncSession):
+        flagged_msg = exists(
+            select(literal_column("1")).where(
+                ChatMessage.session_id == ChatSession.id,
+                ChatMessage.role == "assistant",
+                or_(
+                    ChatMessage.trace["guardrail"]["passed"].astext == "false",
+                    ChatMessage.trace["guardrail"]["retried"].astext == "true",
+                    func.jsonb_array_length(
+                        func.coalesce(ChatMessage.trace["tools"], literal_column("'[]'::jsonb"))
+                    )
+                    > 0,
+                ),
+            )
+        )
+        sess_stmt = sess_stmt.where(flagged_msg)
+
     rows = list(
         (
             await session.execute(
-                select(ChatSession, Customer)
-                .outerjoin(Customer, ChatSession.customer_id == Customer.id)
-                .order_by(ChatSession.updated_at.desc())
-                .limit(limit)
+                sess_stmt.order_by(ChatSession.updated_at.desc()).limit(limit)
             )
         ).all()
     )
     session_ids = [str(s.id) for s, _ in rows]
     msgs_by_session: dict[str, list[ChatMessage]] = {}
     if session_ids:
-        all_msgs = (
-            await session.execute(
+        if isinstance(session, AsyncSession):
+            ranked = (
+                select(
+                    ChatMessage.id.label("msg_id"),
+                    func.row_number()
+                    .over(
+                        partition_by=ChatMessage.session_id,
+                        order_by=ChatMessage.id.desc(),
+                    )
+                    .label("rn"),
+                )
+                .where(ChatMessage.session_id.in_(session_ids))
+                .subquery()
+            )
+            msg_stmt = (
+                select(ChatMessage)
+                .join(ranked, ChatMessage.id == ranked.c.msg_id)
+                .where(ranked.c.rn <= 60)
+                .order_by(ChatMessage.id.asc())
+            )
+        else:
+            msg_stmt = (
                 select(ChatMessage)
                 .where(ChatMessage.session_id.in_(session_ids))
                 .order_by(ChatMessage.id.asc())
             )
-        ).scalars().all()
+        all_msgs = (await session.execute(msg_stmt)).scalars().all()
         for m in all_msgs:
             msgs_by_session.setdefault(str(m.session_id), []).append(m)
 

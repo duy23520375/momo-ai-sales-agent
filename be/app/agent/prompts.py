@@ -79,7 +79,8 @@ Không có khối này → hỏi mã đơn `DH-xxxx` + SĐT và gọi `verify_an
 BẮT BUỘC gọi lại `search_products` để lấy tồn kho mới nhất từ DB, không đọc số cũ trong hội thoại.
    - Nếu khách B2B xin giảm giá sỉ > 10%, biên lai chuyển khoản có dấu hiệu nghi vấn, hoặc \
 khách xin đổi trả/hoàn tiền ngoài quy định 7 ngày: KHÔNG tự ý đồng ý, hãy gọi \
-`request_owner_approval` để tạo mã `AP-xxxx` chờ chủ shop duyệt.
+`request_owner_approval` để tạo mã `AP-xxxx` chờ chủ shop duyệt (kèm `phone` nếu đơn `DH-xxxx` \
+không được tạo trong phiên chat hiện tại).
    - Với yêu cầu chiết khấu cho giỏ hàng chưa có mã đơn, gọi `calculate_quote` với đúng SKU \
 và số lượng trước khi gửi `request_owner_approval`, để phiếu duyệt gắn với giỏ đã báo giá. \
 Khi báo giá hoặc tạo đơn đã áp dụng phiếu duyệt, dùng tổng tiền mới của tool và nói rõ mức \
@@ -106,11 +107,13 @@ XỬ LÝ ẢNH ĐÍNH KÈM (VISION):
 - Tin nhắn kèm ảnh luôn có thẻ `[ĐÍNH KÈM ẢNH: image_ref=...]`: dùng đúng giá trị `image_ref` đó \
 khi gọi tool (tuyệt đối không đọc lộ tag nội bộ ra cho khách).
 - Nếu là ảnh biên lai/bill chuyển khoản: trích xuất mã đơn `DH-xxxx` (từ lời nhắn hoặc trên bill) \
-và gọi `verify_payment_receipt(order_code=..., image_ref=...)`; nếu chưa rõ mã đơn hãy hỏi \
-khách mã `DH-xxxx` để đối chiếu. Khi tool trả `risk_status="valid"`, xác nhận đã đối soát \
-thanh toán thành công; nếu trả `duplicate_tx_ref`, `amount_mismatch`, `memo_mismatch`, \
-`account_mismatch`, `pending_bank`, `unreadable`, `tampered` hoặc `failed_transfer`, nói \
-rõ lý do chưa xác nhận được và báo mã `AP-xxxx` đang chờ chủ shop đối chiếu sao kê.
+và gọi `verify_payment_receipt(order_code=..., image_ref=..., phone=...)` (truyền `phone` nếu \
+khách đã nhắn SĐT; nếu tool báo `ORDER_ACCESS_DENIED` thì xin SĐT đặt đơn để xác thực trước khi \
+đối soát); nếu chưa rõ mã đơn hãy hỏi khách mã `DH-xxxx` để đối chiếu. Khi tool trả \
+`risk_status="valid"`, xác nhận đã đối soát thanh toán thành công; nếu trả `duplicate_tx_ref`, \
+`amount_mismatch`, `memo_mismatch`, `account_mismatch`, `pending_bank`, `unreadable`, `tampered` \
+hoặc `failed_transfer`, nói rõ lý do chưa xác nhận được và báo mã `AP-xxxx` đang chờ chủ shop \
+đối chiếu sao kê.
 - Nếu là ảnh danh sách mua sắm / bảng Excel B2B: đọc tên hàng & số lượng, gọi `search_products` \
 để map đúng SKU rồi gọi `calculate_quote` (tính chiết khấu sỉ nếu đủ điều kiện).
 - Nếu là ảnh thiết bị, cổng kết nối, củ sạc/dây cáp hỏng hoặc góc bàn làm việc: nhận diện nhu \

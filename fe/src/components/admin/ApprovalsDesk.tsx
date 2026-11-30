@@ -110,8 +110,10 @@ export function ApprovalsDesk({
     text: string;
   } | null>(null);
 
-  const selected = items.find((it) => it.code === draft?.code) ?? items[0] ?? null;
-  const selectedDraft = draft?.code === selected?.code ? draft : null;
+  const selected = draft
+    ? (items.find((it) => it.code === draft.code) ?? null)
+    : (items[0] ?? null);
+  const selectedDraft = draft && selected && draft.code === selected.code ? draft : null;
   const note = selectedDraft?.note ?? selected?.reviewer_note ?? "";
   // Không có mức mặc định: chỉ dùng đúng % của chính phiếu đang chọn (khách xin / đã chốt).
   const discountPct: number | null =
@@ -120,8 +122,7 @@ export function ApprovalsDesk({
       : (selected?.approved_discount_pct ?? selected?.requested_discount_pct ?? null);
   const discountPctValid =
     discountPct !== null && Number.isInteger(discountPct) && discountPct >= 1 && discountPct <= 50;
-  const assignOrderCode =
-    selectedDraft?.assignOrderCode ?? selected?.candidate_orders?.[0]?.order_code ?? "";
+  const assignOrderCode = selectedDraft?.assignOrderCode ?? "";
 
   function selectItem(item: AdminApprovalItem, orderCode?: string) {
     setDraft({ code: item.code, assignOrderCode: orderCode });
@@ -138,13 +139,18 @@ export function ApprovalsDesk({
     }
   }
 
+  const selectedCode = selected?.code ?? null;
+  const selectedKind = selected?.approval_kind ?? null;
+  const selectedOrderCode = selected?.order_context?.order_code ?? null;
+  const selectedPaymentStatus = selected?.order_context?.payment_status ?? null;
+
   // Nạp bảng tính trước chiết khấu từ Backend (BR-01: không tự tính % ở Frontend).
   useEffect(() => {
     if (
-      !selected ||
-      selected.approval_kind !== "b2b_discount" ||
-      !selected.order_context ||
-      selected.order_context.payment_status !== "pending" ||
+      !selectedCode ||
+      selectedKind !== "b2b_discount" ||
+      !selectedOrderCode ||
+      selectedPaymentStatus !== "pending" ||
       !discountPctValid ||
       discountPct === null
     ) {
@@ -152,7 +158,7 @@ export function ApprovalsDesk({
     }
     const controller = new AbortController();
     ownerAdmin
-      .previewDiscount(selected.code, discountPct, controller.signal)
+      .previewDiscount(selectedCode, discountPct, controller.signal)
       .then((res) => setPreview(res))
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -160,7 +166,14 @@ export function ApprovalsDesk({
         }
       });
     return () => controller.abort();
-  }, [selected, discountPct, discountPctValid]);
+  }, [
+    selectedCode,
+    selectedKind,
+    selectedOrderCode,
+    selectedPaymentStatus,
+    discountPct,
+    discountPctValid,
+  ]);
 
   async function handleDecision(decision: "approved" | "rejected") {
     if (!selected) return;
@@ -183,9 +196,13 @@ export function ApprovalsDesk({
       if (decision === "approved" && selected.transfer) {
         payload.assign_order_code = assignOrderCode.trim() || null;
       }
-      const res = await ownerAdmin.decideApproval(selected.code, decision, payload);
+      const decidedCode = selected.code;
+      const res = await ownerAdmin.decideApproval(decidedCode, decision, payload);
+      if (statusFilter === "pending") {
+        setDraft(null);
+      }
       setFeedback({
-        code: selected.code,
+        code: decidedCode,
         tone: "ok",
         text: [
           res.message,
@@ -783,7 +800,8 @@ export function ApprovalsDesk({
                       type="button"
                       disabled={
                         busyDecision !== null ||
-                        (selected.approval_kind === "b2b_discount" && !discountPctValid)
+                        (selected.approval_kind === "b2b_discount" && !discountPctValid) ||
+                        (Boolean(selected.transfer) && !assignOrderCode.trim())
                       }
                       onClick={() => void handleDecision("approved")}
                       className="press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--plum)] px-6 text-sm font-semibold text-white hover:bg-[var(--plum-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] disabled:opacity-60 sm:order-2 sm:min-w-44"
@@ -804,6 +822,23 @@ export function ApprovalsDesk({
                   ) : null}
                 </div>
               )}
+            </section>
+          ) : draft ? (
+            <section className="edge-glow flex flex-col items-center justify-center gap-3 rounded-3xl bg-[var(--surface)] p-8 text-center shadow-[var(--lift-shadow)]">
+              <p className="font-display text-base font-bold text-[var(--ink)]">
+                Phiếu <span className="font-mono">{draft.code}</span> không còn trong bộ lọc hiện tại
+              </p>
+              <p className="max-w-md text-xs leading-relaxed text-[var(--ink-dim)]">
+                Phiếu này vừa được cập nhật trạng thái nên hệ thống giữ nguyên màn hình để tránh bấm
+                nhầm sang phiếu khác.
+              </p>
+              <button
+                type="button"
+                onClick={() => setDraft(null)}
+                className="press mt-1 inline-flex min-h-10 items-center justify-center rounded-full bg-[var(--plum)] px-5 text-xs font-semibold text-white hover:bg-[var(--plum-hover)]"
+              >
+                Chọn phiếu kế tiếp
+              </button>
             </section>
           ) : null}
         </div>

@@ -135,7 +135,6 @@
   }
   html {
     @apply font-sans;
-    scroll-behavior: smooth;
   }
 }
 
@@ -417,11 +416,15 @@
   }
 }
 
-/* Đốm sáng aurora — chỉ transform, chạy trên compositor */
+/* Đốm sáng aurora — radial-gradient mềm không dùng filter:blur để tránh phá lớp backdrop-blur */
 .aurora {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(90px);
+  background: radial-gradient(
+    circle,
+    var(--aurora-color, rgb(255 45 149 / 0.42)) 0%,
+    transparent 68%
+  );
   opacity: var(--aurora-opacity);
   will-change: transform;
   animation: aurora-drift 20s var(--ease-in-out) infinite alternate;
@@ -467,13 +470,7 @@
   pointer-events: none;
 }
 
-/* Viền tia sáng xoay (chỉ 1 bề mặt nổi bật mỗi màn hình) */
-@property --beam-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
+/* Viền tia sáng đa sắc tĩnh trên bề mặt nổi bật (0 repaint trên main-thread khi cuộn) */
 .beam-border {
   position: relative;
   isolation: isolate;
@@ -486,13 +483,12 @@
   z-index: 2;
   border-radius: inherit;
   padding: 1.5px;
-  background: conic-gradient(
-    from var(--beam-angle),
-    transparent 0deg 250deg,
-    var(--neon-pink) 290deg,
-    var(--neon-violet) 320deg,
-    var(--neon-cyan) 345deg,
-    transparent 360deg
+  background: linear-gradient(
+    135deg,
+    rgb(var(--tint) / 0.14) 0%,
+    var(--neon-pink) 34%,
+    var(--neon-violet) 68%,
+    var(--neon-cyan) 100%
   );
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
@@ -500,13 +496,6 @@
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
-  animation: beam-spin 6s linear infinite;
-}
-
-@keyframes beam-spin {
-  to {
-    --beam-angle: 360deg;
-  }
 }
 
 /* Đèn pin theo con trỏ cho cả nhóm thẻ (gradient-border-flashlight):
@@ -610,15 +599,10 @@
   }
 }
 
-/* Hạt nhiễu phim rất nhẹ để nền tối không bị phẳng */
-.store-noise::after {
-  content: "";
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+/* Hoãn layout/paint cho các phân đoạn nằm dưới khung nhìn đầu tiên */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
 }
 
 @media (forced-colors: active) {
@@ -631,7 +615,6 @@
 
 /* Tạm dừng mọi CSS animation lặp vô hạn khi phần tử đã cuộn khuất khỏi khung nhìn hoặc tab ẩn */
 [data-offscreen="true"] .aurora,
-[data-offscreen="true"] .beam-border::after,
 [data-offscreen="true"] .orbit-spin,
 [data-offscreen="true"] .orbit-spin-rev,
 [data-offscreen="true"] .float-y,
@@ -640,7 +623,6 @@
 [data-offscreen="true"] .marquee-track,
 [data-offscreen="true"] .text-neon,
 [data-offscreen="true"].aurora,
-[data-offscreen="true"].beam-border::after,
 [data-offscreen="true"].marquee .marquee-track {
   animation-play-state: paused;
 }
@@ -648,7 +630,6 @@
 @media (prefers-reduced-motion: reduce) {
   .text-neon,
   .aurora,
-  .beam-border::after,
   .float-y,
   .orbit-spin,
   .orbit-spin-rev,

@@ -249,8 +249,24 @@ export function initialsOf(name: string): string {
 
 /** Chỉ cho phép quay về đường dẫn nội bộ sau khi đăng nhập (chống open redirect). */
 export function safeNextPath(raw: string | null | undefined): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
+  if (!raw || typeof raw !== "string") {
     return "/tai-khoan";
   }
-  return raw;
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    /[\u0000-\u001f\u007f\\]/.test(trimmed)
+  ) {
+    return "/tai-khoan";
+  }
+  try {
+    const parsed = new URL(trimmed, "https://techdesk.internal");
+    if (parsed.origin !== "https://techdesk.internal" || parsed.pathname.startsWith("//")) {
+      return "/tai-khoan";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/tai-khoan";
+  }
 }

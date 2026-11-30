@@ -129,39 +129,72 @@ export function productChatHref(sku: string): string {
 }
 
 const SPEC_LABELS: Record<string, string> = {
-  layout: "Bố cục phím",
-  os_compat: "Hệ điều hành",
-  connection: "Kết nối",
-  switch: "Switch",
-  hotswap: "Hotswap",
-  battery_mah: "Dung lượng pin (mAh)",
-  color: "Màu sắc",
-  weight_g: "Trọng lượng (g)",
-  in_the_box: "Phụ kiện trong hộp",
-  use_cases: "Nhu cầu phù hợp",
-  dpi_max: "DPI tối đa",
-  silent_click: "Click êm",
-  anc_db: "Chống ồn (dB)",
+  ac_outlets: "Ổ cắm điện AC",
+  ai_auto_frame: "Tự động căn khung hình AI",
+  anc_db: "Chống ồn chủ động (dB)",
+  bandwidth_gbps: "Băng thông (Gbps)",
   battery_hours: "Thời lượng pin (giờ)",
-  ports: "Cổng kết nối",
-  host_port: "Cổng nối máy tính",
-  power_w: "Công suất (W)",
-  power_input: "Nguồn vào",
+  battery_mah: "Dung lượng pin (mAh)",
+  boom_mic: "Cần micro đàm thoại",
+  clamp_max_mm: "Độ dày mặt bàn tối đa (mm)",
+  color: "Màu sắc",
   color_temp: "Nhiệt độ màu",
+  connection: "Kết nối",
+  connector: "Chuẩn đầu cắm",
+  cord_length_m: "Chiều dài dây nguồn (m)",
   cri: "Chỉ số hoàn màu (CRI)",
-  resolution: "Độ phân giải",
-  privacy_cover: "Nắp che riêng tư",
-  max_load_kg: "Tải trọng tối đa (kg)",
-  vesa: "Chuẩn VESA",
-  screen_inch: "Cỡ màn hình (inch)",
-  material: "Chất liệu",
+  curved_monitor_fit: "Hỗ trợ màn hình cong",
   dimensions_mm: "Kích thước (mm)",
-  length_m: "Chiều dài (m)",
+  dpi_max: "Độ nhạy tối đa (DPI)",
+  dual_mic: "Hệ micro kép lọc ồn",
+  e_marker: "Chip bảo vệ dòng E-Marker",
+  fit_layout: "Cỡ bàn phím tương thích",
+  foldable: "Gấp gọn mang theo",
+  glass_tracking: "Di mượt trên mặt kính",
+  headphone_monitor: "Cổng tai nghe kiểm âm",
+  host_port: "Cổng nối máy tính",
+  hotswap: "Thay nóng trục phím",
+  in_the_box: "Phụ kiện trong hộp",
+  layout: "Bố cục phím",
+  length_m: "Chiều dài cáp (m)",
+  material: "Chất liệu",
+  max_laptop_inch: "Cỡ laptop tối đa (inch)",
+  max_load_kg: "Tải trọng tối đa (kg)",
+  max_load_kg_per_arm: "Tải trọng mỗi tay nâng (kg)",
+  max_power_w: "Công suất chịu tải tối đa (W)",
+  mount_type: "Kiểu lắp đặt",
+  no_drill: "Lắp đặt không cần khoan",
+  os_compat: "Hệ điều hành tương thích",
+  pickup_radius_m: "Bán kính thu âm (m)",
+  plug_type: "Chuẩn phích cắm",
+  polar_pattern: "Hướng thu âm",
+  ports: "Cổng mở rộng",
+  power_included_w: "Bộ nguồn đi kèm (W)",
+  power_input: "Nguồn điện đầu vào",
+  power_w: "Công suất sạc (W)",
+  privacy_cover: "Nắp che ống kính riêng tư",
+  resolution: "Độ phân giải",
+  safe_for_retina: "An toàn cho màn phủ chống lóa",
+  screen_inch: "Cỡ màn hình hỗ trợ (inch)",
+  silent_click: "Nút bấm giảm âm",
+  slots: "Số khe giữ cáp / thiết bị",
+  surface: "Chất liệu bề mặt",
+  surge_protection: "Mạch chống quá áp / sét lan truyền",
+  switch: "Loại trục phím",
+  swivel_360: "Đế xoay 360°",
+  tap_to_mute: "Chạm tắt tiếng tức thì",
   tech: "Công nghệ",
+  tools_count: "Số đầu dụng cụ trong bộ",
+  usb_ports: "Cổng sạc USB tích hợp",
+  use_cases: "Nhu cầu phù hợp",
+  vesa: "Chuẩn ngàm VESA",
+  waterproof: "Chống thấm nước",
+  weight_g: "Trọng lượng (g)",
+  wireless_dial: "Núm điều khiển không dây",
 };
 
 export function specLabel(key: string): string {
-  return SPEC_LABELS[key] ?? key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  return SPEC_LABELS[key] ?? "Thông số khác";
 }
 
 export function specValue(value: unknown): string {
@@ -173,7 +206,7 @@ export function specValue(value: unknown): string {
   }
   if (value && typeof value === "object") {
     return Object.entries(value as Record<string, unknown>)
-      .map(([k, v]) => `${k}: ${String(v)}`)
+      .map(([k, v]) => `${specLabel(k)}: ${specValue(v)}`)
       .join(" · ");
   }
   return String(value ?? "—");

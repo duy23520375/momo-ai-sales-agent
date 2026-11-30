@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowLeftRight,
   Bot,
   Building2,
   Calculator,
@@ -37,6 +38,13 @@ const WELCOME_SCENARIOS = [
     icon: Keyboard,
   },
   {
+    tag: "GraphRAG thay thế",
+    title: "Sạc GaN CHG-002 hết hàng → gợi ý thay thế",
+    prompt:
+      "Củ sạc GaN CHG-002 còn hàng không shop? Nếu đang hết hàng thì gợi ý giúp mình mẫu sạc thay thế tương đương còn kho nhé.",
+    icon: ArrowLeftRight,
+  },
+  {
     tag: "Báo giá & Trả góp",
     title: "Tính báo giá Hub + Sạc GaN trả góp 0%",
     prompt:
@@ -45,9 +53,9 @@ const WELCOME_SCENARIOS = [
   },
   {
     tag: "Khách sỉ B2B",
-    title: "Báo giá sỉ 12 bộ phím + chuột văn phòng",
+    title: "Báo giá sỉ 12 bộ phím + chuột kèm VAT",
     prompt:
-      "Công ty mình cần mua sỉ 12 bộ bàn phím cơ KB-001 và chuột công thái học MS-002 cho nhân viên mới, tính chiết khấu giúp mình.",
+      "Công ty mình cần mua sỉ 12 bộ bàn phím cơ KB-001 và chuột công thái học MS-002 cho nhân viên mới, tính chiết khấu và xuất hóa đơn VAT giúp mình.",
     icon: Building2,
   },
   {
@@ -259,15 +267,18 @@ export function MessageList({
             </div>
 
             <div className="grid w-full grid-cols-1 gap-3 @lg:grid-cols-2">
-              {WELCOME_SCENARIOS.map((item) => {
+              {WELCOME_SCENARIOS.map((item, idx) => {
                 const Icon = item.icon;
+                const spanFull = WELCOME_SCENARIOS.length % 2 === 1 && idx === WELCOME_SCENARIOS.length - 1;
                 return (
                   <button
                     key={item.title}
                     type="button"
                     disabled={isStreaming}
                     onClick={() => onSelectPrompt(item.prompt)}
-                    className="group flex w-full min-w-0 flex-col items-start gap-2 rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:border-[var(--plum)]/45 hover:shadow-md focus-visible:ring-2 focus-visible:ring-[var(--plum)] focus-visible:outline-none disabled:opacity-50"
+                    className={`group flex w-full min-w-0 flex-col items-start gap-2 rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:border-[var(--plum)]/45 hover:shadow-md focus-visible:ring-2 focus-visible:ring-[var(--plum)] focus-visible:outline-none disabled:opacity-50 ${
+                      spanFull ? "@lg:col-span-2" : ""
+                    }`}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
                       <span className="inline-flex size-8 items-center justify-center rounded-xl bg-[var(--plum-soft)] text-[var(--plum)] transition-colors group-hover:bg-[var(--plum)] group-hover:text-white">

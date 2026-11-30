@@ -71,56 +71,86 @@ export function CommandCenter() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const applySnapshot = useCallback(
-    (
-      ov: AdminOverview,
-      ap: { items: AdminApprovalItem[] },
-      ord: { items: AdminOrderItem[] },
-      inv: { items: AdminInventoryItem[]; out_of_stock_count: number; low_stock_count: number },
-      tkt: { items: AdminWarrantyTicket[] },
-      tr: { items: AdminTraceSession[] }
-    ) => {
-      setOverview(ov);
-      setApprovals(ap.items);
-      setOrders(ord.items);
-      setInventory(inv.items);
-      setInvCounts({ out: inv.out_of_stock_count, low: inv.low_stock_count });
-      setWarrantyTickets(tkt.items);
-      setTraces(tr.items);
-      setLoadError(null);
-    },
-    []
-  );
-
-  const loadAll = useCallback(
+  const syncActiveView = useCallback(
     async (signal?: AbortSignal) => {
       if (session.status !== "authed") {
         return;
       }
-      const [ov, ap, ord, inv, tkt, tr] = await Promise.all([
-        ownerAdmin.fetchOverview(signal),
-        ownerAdmin.fetchApprovals({ status: approvalStatusFilter || undefined, limit: 40 }, signal),
-        ownerAdmin.fetchOrders(
-          { paymentStatus: orderPaymentFilter || undefined, q: orderQuery, limit: 40 },
-          signal
-        ),
-        ownerAdmin.fetchInventory({ stockFilter, q: stockQuery }, signal),
-        ownerAdmin.fetchWarrantyTickets(undefined, signal),
-        ownerAdmin.fetchTraces({ onlyFlagged: onlyFlaggedTraces, limit: 20 }, signal),
-      ]);
+      const ovPromise = ownerAdmin.fetchOverview(signal);
+
+      if (activeTab === "approvals") {
+        const [ov, ap] = await Promise.all([
+          ovPromise,
+          ownerAdmin.fetchApprovals({ status: approvalStatusFilter || undefined, limit: 40 }, signal),
+        ]);
+        if (!signal?.aborted) {
+          setOverview(ov);
+          setApprovals(ap.items);
+          setLoadError(null);
+        }
+        return;
+      }
+
+      if (activeTab === "orders") {
+        const [ov, ord] = await Promise.all([
+          ovPromise,
+          ownerAdmin.fetchOrders(
+            { paymentStatus: orderPaymentFilter || undefined, q: orderQuery, limit: 40 },
+            signal
+          ),
+        ]);
+        if (!signal?.aborted) {
+          setOverview(ov);
+          setOrders(ord.items);
+          setLoadError(null);
+        }
+        return;
+      }
+
+      if (activeTab === "inventory") {
+        const [ov, inv, tkt] = await Promise.all([
+          ovPromise,
+          ownerAdmin.fetchInventory({ stockFilter, q: stockQuery }, signal),
+          ownerAdmin.fetchWarrantyTickets(undefined, signal),
+        ]);
+        if (!signal?.aborted) {
+          setOverview(ov);
+          setInventory(inv.items);
+          setInvCounts({ out: inv.out_of_stock_count, low: inv.low_stock_count });
+          setWarrantyTickets(tkt.items);
+          setLoadError(null);
+        }
+        return;
+      }
+
+      if (activeTab === "traces") {
+        const [ov, tr] = await Promise.all([
+          ovPromise,
+          ownerAdmin.fetchTraces({ onlyFlagged: onlyFlaggedTraces, limit: 20 }, signal),
+        ]);
+        if (!signal?.aborted) {
+          setOverview(ov);
+          setTraces(tr.items);
+          setLoadError(null);
+        }
+        return;
+      }
+
+      const ov = await ovPromise;
       if (!signal?.aborted) {
-        applySnapshot(ov, ap, ord, inv, tkt, tr);
+        setOverview(ov);
+        setLoadError(null);
       }
     },
     [
       session.status,
+      activeTab,
       approvalStatusFilter,
       orderPaymentFilter,
       orderQuery,
       stockFilter,
       stockQuery,
       onlyFlaggedTraces,
-      applySnapshot,
     ]
   );
 
@@ -129,32 +159,21 @@ export function CommandCenter() {
       return;
     }
     const controller = new AbortController();
+    let inFlight = false;
     const runSync = () => {
-      Promise.all([
-        ownerAdmin.fetchOverview(controller.signal),
-        ownerAdmin.fetchApprovals(
-          { status: approvalStatusFilter || undefined, limit: 40 },
-          controller.signal
-        ),
-        ownerAdmin.fetchOrders(
-          { paymentStatus: orderPaymentFilter || undefined, q: orderQuery, limit: 40 },
-          controller.signal
-        ),
-        ownerAdmin.fetchInventory({ stockFilter, q: stockQuery }, controller.signal),
-        ownerAdmin.fetchWarrantyTickets(undefined, controller.signal),
-        ownerAdmin.fetchTraces({ onlyFlagged: onlyFlaggedTraces, limit: 20 }, controller.signal),
-      ]).then(
-        ([ov, ap, ord, inv, tkt, tr]) => {
-          if (!controller.signal.aborted) {
-            applySnapshot(ov, ap, ord, inv, tkt, tr);
-          }
-        },
-        (err: unknown) => {
+      if (inFlight || controller.signal.aborted) {
+        return;
+      }
+      inFlight = true;
+      syncActiveView(controller.signal)
+        .catch((err: unknown) => {
           if (!controller.signal.aborted) {
             setLoadError(err instanceof Error ? err.message : "Không đồng bộ được dữ liệu.");
           }
-        }
-      );
+        })
+        .finally(() => {
+          inFlight = false;
+        });
     };
 
     runSync();
@@ -162,33 +181,30 @@ export function CommandCenter() {
       if (document.visibilityState === "visible") {
         runSync();
       }
-    }, 3500);
+    }, 5000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        runSync();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       controller.abort();
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [
-    session.status,
-    approvalStatusFilter,
-    orderPaymentFilter,
-    orderQuery,
-    stockFilter,
-    stockQuery,
-    onlyFlaggedTraces,
-    refreshTick,
-    applySnapshot,
-  ]);
+  }, [session.status, syncActiveView, refreshTick]);
 
   async function handleManualRefresh() {
     setRefreshing(true);
     try {
-      await loadAll();
+      await syncActiveView();
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Không đồng bộ được dữ liệu.");
     } finally {
       setRefreshing(false);
-      setRefreshTick((n) => n);
+      setRefreshTick((n) => n + 1);
     }
   }
 
@@ -466,7 +482,7 @@ export function CommandCenter() {
                 items={approvals}
                 statusFilter={approvalStatusFilter}
                 onStatusFilterChange={setApprovalStatusFilter}
-                onRefresh={loadAll}
+                onRefresh={syncActiveView}
                 compactLayout={splitMode}
               />
             </Tabs.Panel>
@@ -501,7 +517,7 @@ export function CommandCenter() {
                 stockQuery={stockQuery}
                 onStockQueryChange={setStockQuery}
                 tickets={warrantyTickets}
-                onRefresh={loadAll}
+                onRefresh={syncActiveView}
                 compactLayout={splitMode}
               />
             </Tabs.Panel>

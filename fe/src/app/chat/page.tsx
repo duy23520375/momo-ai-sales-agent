@@ -75,11 +75,11 @@ export default function ChatPage() {
                   Trợ lý TechDesk
                 </h1>
                 <span className="hidden rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--plum)] uppercase sm:inline-flex">
-                  Trực tuyến
+                  {chat.isArenaMode ? "Phiên độc lập" : "Trực tuyến"}
                 </span>
               </div>
               <p className="truncate text-xs text-[var(--ink-dim)]">
-                {session.status === "authed"
+                {!chat.isArenaMode && session.status === "authed"
                   ? `Đang hỗ trợ ${session.customer.name} · đã nhớ thông tin giao hàng`
                   : "Hỏi về sản phẩm, giá, trả góp và bảo hành"}
               </p>
@@ -96,7 +96,7 @@ export default function ChatPage() {
               <span>Sản phẩm</span>
             </Link>
 
-            {session.status === "authed" ? (
+            {!chat.isArenaMode && session.status === "authed" ? (
               <Link
                 href="/tai-khoan"
                 aria-label={`Tài khoản của ${session.customer.name}`}
@@ -105,7 +105,7 @@ export default function ChatPage() {
               >
                 <AccountAvatar name={session.customer.name} className="size-full text-[11px]" />
               </Link>
-            ) : session.status === "guest" ? (
+            ) : !chat.isArenaMode && session.status === "guest" ? (
               <Link
                 href="/dang-nhap?next=%2Fchat"
                 className="press hidden h-9 items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--plum)] sm:inline-flex"

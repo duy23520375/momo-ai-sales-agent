@@ -64,10 +64,19 @@ Quy tắc bắt buộc:
 - "memo": chính xác nội dung chuyển khoản ghi trên biên lai (vd "DH-0005").
 - "receiver_account": số tài khoản người nhận tiền.
 - Nếu ảnh quá mờ, bị cắt mất mã giao dịch/số tiền/trạng thái: đặt "is_readable": false.
-- Lưu ý: Nhãn test TechDesk ("MẪU BIÊN LAI GIẢ LẬP - TECHDESK TEST", \
-"DemoBank Mobile (Synthetic)", "Tài liệu giả lập phục vụ kiểm thử Vision AI", \
-"(Sai số tiền)", "(Mã GD trùng)") là mẫu kiểm thử hợp lệ, KHÔNG đặt "tamper_suspected": true \
-vì nhãn này. Chỉ đặt true khi có dấu hiệu cắt ghép/sửa font chữ số bất thường rõ rệt."""
+- Đặt "tamper_suspected": true khi có dấu hiệu cắt ghép, sửa font chữ số hoặc chèn nhãn giả lập."""
+
+_DEMO_OCR_SYNTHETIC_NOTE = (
+    '\n- Chế độ thử nghiệm nội bộ: nhãn mẫu "MẪU BIÊN LAI GIẢ LẬP - TECHDESK TEST" / '
+    '"DemoBank Mobile (Synthetic)" trên ảnh sample là hợp lệ, chỉ đặt "tamper_suspected": true '
+    "khi chữ số/mã GD bị cắt ghép bất thường."
+)
+
+
+def _build_receipt_ocr_system_prompt(*, is_trusted_sample: bool = False) -> str:
+    if settings.allow_payment_simulation and is_trusted_sample:
+        return RECEIPT_OCR_SYSTEM_PROMPT + _DEMO_OCR_SYNTHETIC_NOTE
+    return RECEIPT_OCR_SYSTEM_PROMPT
 
 
 class ReceiptExtraction(BaseModel):
@@ -219,7 +228,11 @@ async def extract_receipt_from_image(image_ref: str, data_url: str) -> ReceiptEx
         return ReceiptExtraction(is_receipt=True, is_readable=False)
 
     messages = [
-        SystemMessage(content=RECEIPT_OCR_SYSTEM_PROMPT),
+        SystemMessage(
+            content=_build_receipt_ocr_system_prompt(
+                is_trusted_sample=clean_ref.startswith("sample:")
+            )
+        ),
         HumanMessage(
             content=[
                 {
@@ -248,7 +261,12 @@ def _is_valid_receiver_account(receiver_account: str | None, *, image_ref: str) 
     recv_digits = _digits(receiver_account)
     if not recv_digits:
         return True
-    if image_ref.startswith("sample:") and recv_digits == _DEMO_ACCOUNT_NO:
+    if (
+        settings.llm_mode_effective == "mock"
+        and settings.allow_payment_simulation
+        and image_ref.startswith("sample:")
+        and recv_digits == _DEMO_ACCOUNT_NO
+    ):
         return True
     return recv_digits == shop_digits
 
@@ -451,6 +469,50 @@ async def verify_and_reconcile_receipt_in_session(
                         f"({_fmt_vnd(int(order.total))}) với mã giao dịch {clean_tx_ref} ạ."
                     ),
                 }
+
+            prior_risk = str(getattr(existing_receipt, "risk_status", "review_required") or "")
+            risk_reason = (
+                f"Mã giao dịch {clean_tx_ref} đã được gửi trước đó cho đơn {norm_code} "
+                f"(trạng thái sổ phụ: {prior_risk}) và đang chờ đối soát."
+            )
+            order.payment_status = "review_required"
+            ap_code, ap_dict, ap_action = await _escalate_receipt_review(
+                session,
+                locked_tickets=locked_tickets,
+                order=order,
+                summary=(
+                    f"Gửi lại biên lai trùng mã giao dịch {clean_tx_ref} trên đơn {norm_code} "
+                    f"chưa gạch nợ (trạng thái trước: {prior_risk})."
+                ),
+                extra_payload={
+                    "receipt_risk": "duplicate_tx_ref",
+                    "tx_ref": clean_tx_ref,
+                    "image_ref": image_ref,
+                    "risk_reason": risk_reason,
+                    "extracted": receipt_dict,
+                },
+            )
+            await session.flush()
+            return {
+                "ok": True,
+                "order_code": norm_code,
+                "total": int(order.total),
+                "amount": extracted.amount,
+                "tx_ref": clean_tx_ref,
+                "risk_status": "duplicate_tx_ref",
+                "risk_reason": risk_reason,
+                "payment_status": str(order.payment_status),
+                "order_status": str(order.order_status),
+                "approval_code": ap_code,
+                "approval_action": ap_action,
+                "approval": ap_dict,
+                "order": _serialize_order_payload(order),
+                "receipt": receipt_dict,
+                "message": (
+                    f"Mã giao dịch {clean_tx_ref} đã được ghi nhận trước đó cho đơn {norm_code} "
+                    f"và đang chờ chủ shop đối chiếu ({ap_code}), không thể tự động gạch nợ lại ạ."
+                ),
+            }
 
         if str(getattr(order, "payment_status", "")) == "paid":
             return {
@@ -669,47 +731,48 @@ async def verify_and_reconcile_receipt_in_session(
                     )
                 ).scalars().first()
                 raced_order = getattr(raced_row, "order_code", "khác")
-                if raced_order != norm_code:
-                    order.payment_status = "review_required"
-                    ap_code, ap_dict, ap_action = await _escalate_receipt_review(
-                        session,
-                        locked_tickets=locked_tickets,
-                        order=order,
-                        summary=(
-                            f"Phát hiện trùng mã giao dịch {clean_tx_ref} cho đơn {norm_code} "
-                            f"(đã gắn đơn {raced_order})."
-                        ),
-                        extra_payload={
+                order.payment_status = "review_required"
+                ap_code, ap_dict, ap_action = await _escalate_receipt_review(
+                    session,
+                    locked_tickets=locked_tickets,
+                    order=order,
+                    summary=(
+                        f"Phát hiện trùng mã giao dịch {clean_tx_ref} cho đơn {norm_code} "
+                        f"(đã gắn đơn {raced_order})."
+                    ),
+                    extra_payload={
                         "receipt_risk": "duplicate_tx_ref",
                         "tx_ref": clean_tx_ref,
                         "image_ref": image_ref,
-                        "risk_reason": risk_reason,
-                        "extracted": receipt_dict,
-                    },
-                    )
-                    await session.flush()
-                    return {
-                        "ok": True,
-                        "order_code": norm_code,
-                        "total": expected_total,
-                        "amount": transfer_amount,
-                        "tx_ref": clean_tx_ref,
-                        "risk_status": "duplicate_tx_ref",
                         "risk_reason": (
                             f"Mã giao dịch {clean_tx_ref} đã tồn tại trên đơn {raced_order}."
                         ),
-                        "payment_status": "review_required",
-                        "order_status": str(order.order_status),
-                        "approval_code": ap_code,
-                        "approval_action": ap_action,
-                        "approval": ap_dict,
-                        "order": _serialize_order_payload(order),
-                        "receipt": receipt_dict,
-                        "message": (
-                            f"Mã giao dịch {clean_tx_ref} đã được sử dụng cho đơn {raced_order}. "
-                            f"Em đã chuyển đơn {norm_code} sang chủ shop kiểm tra ({ap_code})."
-                        ),
-                    }
+                        "extracted": receipt_dict,
+                    },
+                )
+                await session.flush()
+                return {
+                    "ok": True,
+                    "order_code": norm_code,
+                    "total": expected_total,
+                    "amount": transfer_amount,
+                    "tx_ref": clean_tx_ref,
+                    "risk_status": "duplicate_tx_ref",
+                    "risk_reason": (
+                        f"Mã giao dịch {clean_tx_ref} đã tồn tại trên đơn {raced_order}."
+                    ),
+                    "payment_status": "review_required",
+                    "order_status": str(order.order_status),
+                    "approval_code": ap_code,
+                    "approval_action": ap_action,
+                    "approval": ap_dict,
+                    "order": _serialize_order_payload(order),
+                    "receipt": receipt_dict,
+                    "message": (
+                        f"Mã giao dịch {clean_tx_ref} đã được sử dụng cho đơn {raced_order}. "
+                        f"Em đã chuyển đơn {norm_code} sang chủ shop kiểm tra ({ap_code})."
+                    ),
+                }
 
         if risk_status == "valid":
             order.payment_status = "paid"
@@ -791,6 +854,7 @@ async def verify_and_reconcile_receipt(
 ) -> dict[str, Any]:
     offline_demo_receipt = (
         settings.allow_payment_simulation
+        and settings.llm_mode_effective == "mock"
         and not settings.payment_webhook_api_key.strip()
         and image_ref in _MOCK_SAMPLE_RECEIPTS
     )

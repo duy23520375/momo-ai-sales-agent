@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import re
@@ -24,6 +25,7 @@ from app.guardrails.checks import (
     ToolRecord,
     extract_user_amounts_vnd,
     extract_vn_phones,
+    is_non_currency_address_token,
     run_guardrails,
 )
 from app.services.account_store import load_customer_context
@@ -42,6 +44,9 @@ logger = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS_PER_TURN = 6
 _LIVE_ORDER_CACHE_MAX = 64
+_READONLY_PARALLEL_TOOLS = frozenset(
+    {"search_products", "search_faq", "calculate_quote", "verify_and_lookup_order"}
+)
 _GUARDRAIL_FALLBACK_TEXT = (
     "Dạ em xin phép kiểm tra lại thông tin chính xác rồi phản hồi anh/chị ngay ạ."
 )
@@ -136,14 +141,8 @@ def _strip_currency_amounts(summary_text: str) -> str:
     """
 
     def _replace_amount(match: re.Match[str]) -> str:
-        text = match.group(0)
-        end = match.end()
-        if (
-            _STREET_ABBREV_D_RE.search(text)
-            and end < len(summary_text)
-            and summary_text[end] == "."
-        ):
-            return text
+        if is_non_currency_address_token(summary_text, match):
+            return match.group(0)
         return " "
 
     cleaned = AMOUNT_RE.sub(_replace_amount, summary_text)
@@ -879,9 +878,11 @@ def build_graph(
                     None,
                 )
                 return {"messages": [exact_catalog_reply(sku, result)]}
-        live_orders = await _get_session_live_orders(state)
-        profile = await _get_customer_profile(state, config)
-        draft_discounts = await _get_draft_discounts(state, config)
+        live_orders, profile, draft_discounts = await asyncio.gather(
+            _get_session_live_orders(state),
+            _get_customer_profile(state, config),
+            _get_draft_discounts(state, config),
+        )
         sys_prompt = (
             build_system_prompt()
             + _format_customer_context(profile)
@@ -944,10 +945,58 @@ def build_graph(
         )
 
         runtime_config = config.get("configurable") or {}
-        tool_config_base = {"customer_id": runtime_config.get("customer_id")}
+        session_phones: set[str] = set()
+        for msg in state.get("messages", []):
+            if _is_real_human_message(msg):
+                session_phones.update(extract_vn_phones(_extract_text(msg.content)))
+        tool_config_base: dict[str, Any] = {
+            "customer_id": runtime_config.get("customer_id"),
+            "session_user_phones": sorted(session_phones),
+        }
         thread_id = runtime_config.get("thread_id")
         if isinstance(thread_id, str):
             tool_config_base["chat_session_id"] = thread_id
+
+        can_run_parallel = len(tool_calls) > 1 and all(
+            str(c.get("name", "")) in _READONLY_PARALLEL_TOOLS
+            and str(c.get("name", "")) in active_tools
+            for c in tool_calls
+        )
+        if can_run_parallel:
+            async def _run_readonly(call: dict[str, Any]) -> tuple[ToolMessage, dict[str, Any]]:
+                c_name = str(call.get("name", ""))
+                c_raw_args = call.get("args")
+                c_args = c_raw_args if isinstance(c_raw_args, dict) else {}
+                c_id = str(call.get("id") or uuid4().hex)
+                fn = active_tools[c_name]
+                try:
+                    raw_out = await fn.ainvoke(
+                        c_args, config={"configurable": dict(tool_config_base)}
+                    )
+                    c_out = raw_out if isinstance(raw_out, dict) else {"ok": True, "data": raw_out}
+                except Exception as exc:
+                    c_out = {"ok": False, "error": str(exc)}
+                return (
+                    ToolMessage(
+                        content=json.dumps(c_out, ensure_ascii=False),
+                        tool_call_id=c_id,
+                        name=c_name,
+                    ),
+                    {
+                        "turn_id": turn_id,
+                        "tool_call_id": c_id,
+                        "name": c_name,
+                        "ok": bool(c_out.get("ok", False)),
+                        "output": c_out,
+                    },
+                )
+
+            pairs = await asyncio.gather(*(_run_readonly(c) for c in tool_calls))
+            return {
+                "messages": [p[0] for p in pairs],
+                "tool_records": [p[1] for p in pairs],
+            }
+
         for call in tool_calls:
             name = str(call.get("name", ""))
             raw_args = call.get("args")
@@ -970,6 +1019,11 @@ def build_graph(
             else:
                 try:
                     configurable = dict(tool_config_base)
+                    configurable["verified_order_codes"] = sorted(
+                        _extract_session_verified_order_codes(
+                            [*state.get("tool_records", []), *new_records]
+                        )
+                    )
                     if name == "request_owner_approval" and _is_unlinked_discount_request(args):
                         configurable["discount_draft_items"] = _latest_draft_items(
                             [*state.get("tool_records", []), *new_records]
@@ -1047,7 +1101,10 @@ def build_graph(
                     user_codes.update(CODE_RE.findall(msg_text))
                     user_phones.update(extract_vn_phones(msg_text))
                     user_amounts.update(extract_user_amounts_vnd(msg_text))
-        profile = await _get_customer_profile(state, config)
+        profile, live_orders = await asyncio.gather(
+            _get_customer_profile(state, config),
+            _get_session_live_orders(state),
+        )
         profile_phones, profile_codes, profile_amounts = _profile_grounding(profile)
         clean_profile_orders = _sanitize_profile_orders_for_grounding(profile)
         if clean_profile_orders:
@@ -1060,7 +1117,6 @@ def build_graph(
             )
         user_phones |= profile_phones
         user_codes |= profile_codes
-        live_orders = await _get_session_live_orders(state)
         merged_order_statuses: dict[str, str] = {
             str(o["order_code"]): str(o.get("payment_status") or "")
             for o in clean_profile_orders

@@ -267,11 +267,12 @@ export async function fetchCompatibility(
 export async function fetchChatSession(
   sessionId: string,
   signal?: AbortSignal,
-  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
+  { skipAuth = false }: { skipAuth?: boolean } = {}
 ): Promise<ChatSessionHistoryResponse> {
   const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
   const headers = new Headers();
-  const authToken = readAuthToken();
+  const authToken = skipAuth ? "" : readAuthToken();
   if (authToken) {
     headers.set("Authorization", `Bearer ${authToken}`);
   }
@@ -373,6 +374,7 @@ interface StreamChatParams {
   message: string;
   imageRef?: string | null;
   demoAccessCode?: string;
+  skipAuth?: boolean;
   onEvent: (evt: SseEvent) => void;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -412,6 +414,7 @@ export async function streamChat({
   message,
   imageRef,
   demoAccessCode,
+  skipAuth = false,
   onEvent,
   signal,
   timeoutMs = DEFAULT_STREAM_EVENT_TIMEOUT_MS,
@@ -422,7 +425,7 @@ export async function streamChat({
   const headers = new Headers({ "Content-Type": "application/json" });
   if (demoAccessCode) headers.set("X-Demo-Access-Code", demoAccessCode);
   // Khách đã đăng nhập: trợ lý AI nhận hồ sơ (tên, SĐT, địa chỉ) mà không cần hỏi lại.
-  const authToken = readAuthToken();
+  const authToken = skipAuth ? "" : readAuthToken();
   if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
 
   const idleWindowMs = Math.min(timeoutMs, DEFAULT_STREAM_IDLE_TIMEOUT_MS);

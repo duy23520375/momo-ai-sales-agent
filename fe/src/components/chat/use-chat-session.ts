@@ -29,6 +29,7 @@ import type {
 } from "@/lib/types";
 
 const SESSION_KEY = CHAT_SESSION_KEY;
+const ARENA_SESSION_KEY = "techdesk_arena_session_id";
 const DEMO_CODE_KEY = "techdesk_demo_access_code";
 const DEFAULT_IMAGE_PROMPT = "Nhờ shop xem giúp mình ảnh đính kèm này ạ.";
 const DEMO_ACCESS_REQUIRED = process.env.NEXT_PUBLIC_DEMO_ACCESS_REQUIRED === "true";
@@ -44,6 +45,18 @@ function readStoredDemoCode() {
 function subscribeToStoredDemoCode(onChange: () => void) {
   window.addEventListener("storage", onChange);
   return () => window.removeEventListener("storage", onChange);
+}
+
+function subscribeArenaMode() {
+  return () => {};
+}
+
+function readArenaMode() {
+  try {
+    return new URLSearchParams(window.location.search).get("arena") === "1";
+  } catch {
+    return false;
+  }
 }
 
 function settleRunningTools(
@@ -90,6 +103,8 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
   const needsDemoCode = (DEMO_ACCESS_REQUIRED || demoAccessError !== null) && !demoAccessCode;
   const abortRef = useRef<AbortController | null>(null);
   const blobUrlRef = useRef<string | null>(null);
+  const isolatedArenaRef = useRef<boolean>(false);
+  const isArenaMode = useSyncExternalStore(subscribeArenaMode, readArenaMode, () => false);
   // Giữ tham chiếu tới runTurn mới nhất để effect khởi tạo gửi câu hỏi từ trang cửa hàng.
   const runTurnRef = useRef<
     | ((params: { text: string; imageRef?: string | null; imageUrl?: string | null }) => Promise<void>)
@@ -113,9 +128,21 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
   }, []);
 
   useEffect(() => {
-    const existing = window.localStorage.getItem(SESSION_KEY);
+    const search = new URLSearchParams(window.location.search);
+    const arena = search.get("arena") === "1";
+    const forceReset = search.get("reset") === "1";
+    isolatedArenaRef.current = arena;
+    if (forceReset) {
+      const cleaned = new URL(window.location.href);
+      cleaned.searchParams.delete("reset");
+      window.history.replaceState(null, "", `${cleaned.pathname}${cleaned.search}${cleaned.hash}`);
+    }
+
+    const storage = arena ? window.sessionStorage : window.localStorage;
+    const storageKey = arena ? ARENA_SESSION_KEY : SESSION_KEY;
+    const existing = forceReset ? null : storage.getItem(storageKey);
     const id = existing || crypto.randomUUID();
-    window.localStorage.setItem(SESSION_KEY, id);
+    storage.setItem(storageKey, id);
     sessionIdRef.current = id;
 
     // Câu hỏi gửi sẵn (từ URL ?q= hoặc từ nút "Hỏi AI" trên cửa hàng), chỉ đọc 1 lần khi mount.
@@ -130,7 +157,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         return;
       }
       try {
-        const data = await fetchChatSession(id, controller.signal);
+        const data = await fetchChatSession(id, controller.signal, undefined, { skipAuth: arena });
         if (
           !controller.signal.aborted &&
           sessionIdRef.current === id &&
@@ -175,7 +202,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         if (err instanceof ApiRequestError && err.status === 403 && sessionIdRef.current === id) {
           // Phiên cũ thuộc tài khoản có mật khẩu khác (vd vừa hết hạn token/đổi mật khẩu): cấp phiên mới sạch.
           const freshId = crypto.randomUUID();
-          window.localStorage.setItem(SESSION_KEY, freshId);
+          storage.setItem(storageKey, freshId);
           sessionIdRef.current = freshId;
         }
       }
@@ -205,18 +232,27 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
   useEffect(
     () =>
       onIdentityChange((previousId, nextId) => {
-        if (previousId !== null && previousId !== nextId) {
+        if (!isolatedArenaRef.current && previousId !== null && previousId !== nextId) {
           resetSessionRef.current();
         }
       }),
     []
   );
 
+  function getSessionStoragePair() {
+    const arena = isolatedArenaRef.current;
+    return {
+      storage: arena ? window.sessionStorage : window.localStorage,
+      key: arena ? ARENA_SESSION_KEY : SESSION_KEY,
+    };
+  }
+
   function ensureSessionId(): string {
     if (!sessionIdRef.current) {
-      const existing = window.localStorage.getItem(SESSION_KEY);
+      const { storage, key } = getSessionStoragePair();
+      const existing = storage.getItem(key);
       const id = existing || crypto.randomUUID();
-      window.localStorage.setItem(SESSION_KEY, id);
+      storage.setItem(key, id);
       sessionIdRef.current = id;
     }
     return sessionIdRef.current;
@@ -232,13 +268,16 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     activeController?.abort();
     revokeTrackedBlobUrl();
     const freshId = crypto.randomUUID();
-    window.localStorage.setItem(SESSION_KEY, freshId);
+    const { storage, key } = getSessionStoragePair();
+    storage.setItem(key, freshId);
     sessionIdRef.current = freshId;
     setMessages([]);
     setInput("");
     setAttachment(null);
     setIsStreaming(false);
-    coShopping.clear();
+    if (!isolatedArenaRef.current) {
+      coShopping.clear();
+    }
   }
 
   function updateDemoCode(code: string) {
@@ -421,6 +460,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         message: text,
         imageRef,
         demoAccessCode,
+        skipAuth: isolatedArenaRef.current,
         signal: controller.signal,
         onEvent: (evt: SseEvent) => {
           if (evt.event === "tool_start") {
@@ -484,7 +524,8 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
       }
       if (err instanceof ApiRequestError && err.status === 403) {
         const freshId = crypto.randomUUID();
-        window.localStorage.setItem(SESSION_KEY, freshId);
+        const { storage, key } = getSessionStoragePair();
+        storage.setItem(key, freshId);
         sessionIdRef.current = freshId;
         // Xóa các tin nhắn của phiên cũ không còn quyền truy cập, chỉ giữ lượt vừa gửi để thử lại.
         setMessages((prev) => prev.slice(-2));
@@ -699,7 +740,9 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
           sessionIdRef.current !== sid) return;
       loading = true;
       try {
-        const data = await fetchChatSession(sid, controller.signal);
+        const data = await fetchChatSession(sid, controller.signal, undefined, {
+          skipAuth: isolatedArenaRef.current,
+        });
         if (data.exists && data.session_id === sid && !controller.signal.aborted) {
           setMessages((prev) =>
             sessionIdRef.current === sid && !controller.signal.aborted
@@ -840,5 +883,6 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     needsDemoCode,
     demoAccessError,
     submitDemoCode: handleSubmitDemoCode,
+    isArenaMode,
   };
 }

@@ -435,9 +435,10 @@ async def test_owner_auth_separates_customer_and_owner_tokens(
 
 async def test_owner_demo_login_respects_flag(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _FakeAdminDB()
-    monkeypatch.setattr(settings, "allow_owner_demo_login", False)
+    monkeypatch.setattr(settings, "allow_owner_demo_login", True)
     monkeypatch.setattr(settings, "owner_password", SecretStr("prod-secret"))
 
+    # Khi cấu hình OWNER_PASSWORD, demo login tự động khóa kể cả allow_owner_demo_login=True
     cfg = await _call(db, "GET", "/api/admin/auth/config")
     assert cfg.status_code == 200
     assert cfg.json()["demo_login_enabled"] is False
@@ -450,13 +451,19 @@ async def test_owner_demo_login_respects_flag(monkeypatch: pytest.MonkeyPatch) -
     legacy_denied = await _call(db, "GET", "/api/approvals")
     assert legacy_denied.status_code == 401
 
-    monkeypatch.setattr(settings, "allow_owner_demo_login", True)
+    # Khi để trống OWNER_PASSWORD và bật allow_owner_demo_login=True -> cho phép vào demo
+    monkeypatch.setattr(settings, "owner_password", SecretStr(""))
     ok_demo = await _call(db, "POST", "/api/admin/auth/demo")
     assert ok_demo.status_code == 200
     assert ok_demo.json()["owner"]["auth_mode"] == "demo"
 
     headers = {"Authorization": f"Bearer {ok_demo.json()['token']}"}
     assert (await _call(db, "GET", "/api/admin/me", headers=headers)).status_code == 200
+
+    # Vừa đặt OWNER_PASSWORD hoặc tắt cờ demo -> token demo cũ lập tức mất hiệu lực (401)
+    monkeypatch.setattr(settings, "owner_password", SecretStr("prod-secret"))
+    assert (await _call(db, "GET", "/api/admin/me", headers=headers)).status_code == 401
+    monkeypatch.setattr(settings, "owner_password", SecretStr(""))
     monkeypatch.setattr(settings, "allow_owner_demo_login", False)
     assert (await _call(db, "GET", "/api/admin/me", headers=headers)).status_code == 401
 
@@ -464,6 +471,7 @@ async def test_owner_demo_login_respects_flag(monkeypatch: pytest.MonkeyPatch) -
 async def test_admin_overview_approvals_inventory_warranty_and_traces(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "owner_password", SecretStr(""))
     monkeypatch.setattr(settings, "allow_owner_demo_login", True)
     db = _FakeAdminDB()
     token = issue_owner_token(auth_mode="demo")
@@ -596,6 +604,7 @@ async def test_admin_overview_approvals_inventory_warranty_and_traces(
 async def test_admin_approve_delegates_to_decide_approval(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "owner_password", SecretStr(""))
     monkeypatch.setattr(settings, "allow_owner_demo_login", True)
     db = _FakeAdminDB()
     token = issue_owner_token(auth_mode="demo")

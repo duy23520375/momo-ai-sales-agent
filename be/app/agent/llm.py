@@ -181,6 +181,8 @@ def get_llm(tools: list[Any]) -> Any:
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
             temperature=0.2,
+            timeout=settings.llm_timeout_seconds,
+            max_retries=settings.llm_max_retries,
             extra_body={
                 "thinking": {"type": "enabled" if settings.glm_thinking else "disabled"}
             },
@@ -192,6 +194,8 @@ def get_llm(tools: list[Any]) -> Any:
             model=settings.gemini_model,
             google_api_key=settings.google_api_key,
             temperature=0.2,
+            timeout=settings.llm_timeout_seconds,
+            max_retries=settings.llm_max_retries,
         ).bind_tools(tools)
         candidates.append(gemini)
 
@@ -217,6 +221,8 @@ def _build_vision_candidates(
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
             temperature=temperature,
+            timeout=settings.vision_timeout_seconds,
+            max_retries=settings.llm_max_retries,
             extra_body={"thinking": {"type": "enabled" if thinking_enabled else "disabled"}},
         )
         candidates.append(glm_primary.bind_tools(tools) if tools is not None else glm_primary)
@@ -226,6 +232,8 @@ def _build_vision_candidates(
             model=settings.gemini_model,
             google_api_key=settings.google_api_key,
             temperature=temperature,
+            timeout=settings.vision_timeout_seconds,
+            max_retries=settings.llm_max_retries,
         )
         candidates.append(gemini.bind_tools(tools) if tools is not None else gemini)
 
@@ -235,6 +243,8 @@ def _build_vision_candidates(
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
             temperature=temperature,
+            timeout=settings.vision_timeout_seconds,
+            max_retries=settings.llm_max_retries,
             extra_body={"thinking": {"type": "disabled"}},
         )
         candidates.append(glm_backup.bind_tools(tools) if tools is not None else glm_backup)

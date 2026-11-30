@@ -5,9 +5,24 @@ from typing import Any
 from app.services.customer_core import normalize_vn_phone
 
 AMOUNT_RE = re.compile(
-    r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|₫|vnđ|vnd)(?![A-Za-zÀ-ỹ0-9_])",
+    r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đồng|vnđ|vnd|đ|₫)(?![A-Za-zÀ-ỹ0-9_])",
     re.IGNORECASE,
 )
+_CAPITALIZED_STREET_AFTER_DONG_RE = re.compile(
+    r"^\s+[A-ZĐÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ]"
+)
+_STREET_ABBREV_D_RE = re.compile(r"\s+Đ$")
+
+
+def is_non_currency_address_token(full_text: str, match: re.Match[str]) -> bool:
+    """Phân biệt tên đường ('1000 Đồng Khởi', '1.000 Đ. Nguyễn Văn Linh') với đơn vị tiền tệ."""
+    text = match.group(0)
+    end = match.end()
+    if _STREET_ABBREV_D_RE.search(text) and end < len(full_text) and full_text[end] == ".":
+        return True
+    if text.endswith("Đồng") and _CAPITALIZED_STREET_AFTER_DONG_RE.match(full_text[end:]):
+        return True
+    return False
 _PHONE_CANDIDATE_RE = re.compile(
     r"(?<!\d)(?:\+?84|0)[.\-\s()]*(?:3|5|7|8|9)(?:[.\-\s()]*\d){8}(?!\d)"
 )
@@ -19,7 +34,7 @@ _MILLION_SHORTHAND_RE = re.compile(
     re.IGNORECASE,
 )
 _THOUSAND_SHORTHAND_RE = re.compile(
-    r"(?<![\dA-Za-zÀ-ỹ])(\d+(?:[.,]\d+)?)\s*(?:k|nghìn|ngàn)(?![A-Za-zÀ-ỹ0-9_])",
+    r"(?<![\dA-Za-zÀ-ỹ])(\d+(?:[.,]\d+)?)\s*(k|nghìn|ngàn)(?![A-Za-zÀ-ỹ0-9_])",
     re.IGNORECASE,
 )
 _BUDGET_PREFIX_CLEAN_RE = re.compile(
@@ -36,22 +51,19 @@ _PRICE_KEYWORD_RE = re.compile(
     r"góp|mỗi\s+(?:tháng|kỳ))\b",
     re.IGNORECASE,
 )
-SKU_RE = re.compile(r"\b[A-Z]{2,4}-\d{3}\b")
-CODE_RE = re.compile(r"\b(?:DH|BH|AP)-\d{4,}\b")
+SKU_RE = re.compile(r"\b[A-Za-z]{2,4}-\d{3}\b")
+_NON_SKU_PREFIXES = frozenset({"TU", "SO", "MA", "CA", "DO", "LA", "VA", "CO"})
+CODE_RE = re.compile(r"\b(?:DH|BH|AP)-\d{4,}\b", re.IGNORECASE)
 
 ORDER_CLAIM_RE = re.compile(r"đã\s+(?:tạo|lên|chốt)\s+đơn", re.IGNORECASE)
 TICKET_CLAIM_RE = re.compile(r"đã\s+(?:tạo|mở|ghi\s+nhận)\s+phiếu", re.IGNORECASE)
 PAYMENT_CLAIM_RE = re.compile(
     r"(?:đã\s+nhận\s+được|đã\s+xác\s+nhận)\s+thanh\s+toán|thanh\s+toán\s+thành\s+công"
-    # Paraphrases: "đã nhận được tiền", "đã nhận đủ 2.000đ", "tiền đã về". A bare number only
-    # counts with a currency unit ("đã nhận được 2 yêu cầu/đơn" is not a payment claim).
     r"|đã\s+nhận\s+(?:được\s+|đủ\s+)+(?:tiền|chuyển\s+khoản|khoản|thanh\s+toán"
-    r"|\d[\d.,]*\s*(?:đ|₫|vnđ|vnd|k|nghìn|ngàn|triệu)(?![A-Za-zÀ-ỹ0-9_]))"
+    r"|\d[\d.,]*\s*(?:đồng|đ|₫|vnđ|vnd|k|nghìn|ngàn|triệu|tr)(?![A-Za-zÀ-ỹ0-9_]))"
     r"|tiền\s+đã\s+về",
     re.IGNORECASE,
 )
-# Negated / conditional wording right before a claim ("chưa thấy tiền đã về",
-# "Khi tiền đã về", "Nếu shop đã nhận được tiền") describes a state, not a confirmation.
 _CLAIM_QUALIFIER_RE = re.compile(r"\b(?:chưa|khi|nếu|lúc|hễ)\b", re.IGNORECASE)
 _CLAIM_QUALIFIER_WINDOW_WORDS = 3
 
@@ -79,7 +91,17 @@ class ToolRecord:
 
 
 _IGNORED_GROUND_TRUTH_KEYS = frozenset(
-    {"url", "vietqr_url", "image_url", "bank_id", "account_no", "account_name"}
+    {
+        "url",
+        "vietqr_url",
+        "image_url",
+        "bank_id",
+        "account_no",
+        "account_name",
+        "warnings",
+        "error",
+        "risk_reason",
+    }
 )
 
 
@@ -125,26 +147,47 @@ def extract_vn_phones(text: str) -> set[str]:
     return phones
 
 
+def _parse_million_match(match: re.Match[str]) -> int | None:
+    tr_whole, tr_tail, num_str, half = match.groups()
+    if tr_whole is not None and tr_tail is not None:
+        return int(tr_whole) * 1_000_000 + int(tr_tail) * (10 ** max(0, 6 - len(tr_tail)))
+    if num_str is not None:
+        base = float(num_str.replace(",", "."))
+        val = int(round(base * 1_000_000))
+        if half and "." not in num_str and "," not in num_str:
+            val += 500_000
+        return val
+    return None
+
+
+def _parse_thousand_match(match: re.Match[str], *, strict_reply_k: bool = False) -> int | None:
+    raw_num, unit = match.group(1), match.group(2)
+    base = float(raw_num.replace(",", "."))
+    # Trong lời đáp của trợ lý, "2K"/"4K"/"8K" là độ phân giải màn hình/webcam;
+    # tiền tệ viết tắt bằng "k" luôn >= 10k (10.000₫).
+    if strict_reply_k and unit.lower() == "k" and base < 10:
+        return None
+    val = int(round(base * 1_000))
+    return val if val > 0 else None
+
+
 def extract_user_amounts_vnd(text: str) -> set[int]:
-    """Trích xuất các mốc ngân sách / số tiền VND khách vừa nêu (vd 1.200.000đ, 1tr8, 850k)."""
+    """Trích xuất các mốc ngân sách / số tiền VND (vd 1.200.000đ, 1.500.000 đồng, 1tr8, 850k)."""
     amounts: set[int] = set()
     content = text or ""
     for match in AMOUNT_RE.finditer(content):
+        if match.group(0).endswith("Đồng") and _CAPITALIZED_STREET_AFTER_DONG_RE.match(
+            content[match.end() :]
+        ):
+            continue
         amounts.add(int(match.group(1).replace(".", "").replace(",", "")))
     for match in _MILLION_SHORTHAND_RE.finditer(content):
-        tr_whole, tr_tail, num_str, half = match.groups()
-        if tr_whole is not None and tr_tail is not None:
-            val = int(tr_whole) * 1_000_000 + int(tr_tail) * (10 ** max(0, 6 - len(tr_tail)))
-            amounts.add(val)
-        elif num_str is not None:
-            base = float(num_str.replace(",", "."))
-            val = int(round(base * 1_000_000))
-            if half and "." not in num_str and "," not in num_str:
-                val += 500_000
+        val = _parse_million_match(match)
+        if val is not None and val > 0:
             amounts.add(val)
     for match in _THOUSAND_SHORTHAND_RE.finditer(content):
-        val = int(round(float(match.group(1).replace(",", ".")) * 1_000))
-        if val > 0:
+        val = _parse_thousand_match(match, strict_reply_k=False)
+        if val is not None:
             amounts.add(val)
     return amounts
 
@@ -156,6 +199,16 @@ def _is_safe_user_budget_echo(reply: str, amount_start: int) -> bool:
     return not _PRICE_KEYWORD_RE.search(tail)
 
 
+def _extract_sku_tokens(text: str) -> list[str]:
+    out: list[str] = []
+    for raw in SKU_RE.findall(text):
+        prefix = raw.split("-", 1)[0]
+        if prefix != prefix.upper() and prefix.upper() in _NON_SKU_PREFIXES:
+            continue
+        out.append(raw.upper())
+    return out
+
+
 def check_amounts_grounded(
     reply: str,
     records: list[ToolRecord],
@@ -163,9 +216,13 @@ def check_amounts_grounded(
     verified_amounts: set[int] | None = None,
 ) -> Violation | None:
     allowed_ints, joined_strings = _extract_ground_truth(records)
-    allowed_ints = allowed_ints | (verified_amounts or set())
+    extra_ints = extract_user_amounts_vnd(joined_strings) | (verified_amounts or set())
+    allowed_ints = allowed_ints | extra_ints
     budget_amounts = user_amounts or set()
+
     for m in AMOUNT_RE.finditer(reply):
+        if is_non_currency_address_token(reply, m):
+            continue
         raw_num = m.group(1)
         normalized = int(raw_num.replace(".", "").replace(",", ""))
         whole_num_in_text = bool(
@@ -182,13 +239,46 @@ def check_amounts_grounded(
                 "Hãy gọi search_products, search_faq hoặc calculate_quote để lấy số tiền thật."
             ),
         )
+
+    for m in _MILLION_SHORTHAND_RE.finditer(reply):
+        val = _parse_million_match(m)
+        if val is None or val <= 0:
+            continue
+        if val in allowed_ints:
+            continue
+        if val in budget_amounts and _is_safe_user_budget_echo(reply, m.start()):
+            continue
+        return Violation(
+            code="ungrounded_amount",
+            hint=(
+                f"Số tiền '{m.group(0)}' chưa có trong kết quả tool của lượt này. "
+                "Hãy gọi search_products, search_faq hoặc calculate_quote để lấy số tiền thật."
+            ),
+        )
+
+    for m in _THOUSAND_SHORTHAND_RE.finditer(reply):
+        val = _parse_thousand_match(m, strict_reply_k=True)
+        if val is None:
+            continue
+        if val in allowed_ints:
+            continue
+        if val in budget_amounts and _is_safe_user_budget_echo(reply, m.start()):
+            continue
+        return Violation(
+            code="ungrounded_amount",
+            hint=(
+                f"Số tiền '{m.group(0)}' chưa có trong kết quả tool của lượt này. "
+                "Hãy gọi search_products, search_faq hoặc calculate_quote để lấy số tiền thật."
+            ),
+        )
+
     return None
 
 
 def check_sku_grounded(reply: str, records: list[ToolRecord]) -> Violation | None:
     _, joined_strings = _extract_ground_truth(records)
-    known_skus = set(SKU_RE.findall(joined_strings))
-    for sku in SKU_RE.findall(reply):
+    known_skus = set(_extract_sku_tokens(joined_strings))
+    for sku in _extract_sku_tokens(reply):
         if sku not in known_skus:
             return Violation(
                 code="unknown_sku",
@@ -213,9 +303,9 @@ def check_action_claims(
     prior_ok_records = [r for r in (session_records or []) if r.ok]
     _, prior_joined = _extract_ground_truth(prior_ok_records)
     known_codes = (
-        set(CODE_RE.findall(joined_strings))
-        | set(CODE_RE.findall(prior_joined))
-        | (user_codes or set())
+        {c.upper() for c in CODE_RE.findall(joined_strings)}
+        | {c.upper() for c in CODE_RE.findall(prior_joined)}
+        | {c.upper() for c in (user_codes or set())}
     )
 
     if ORDER_CLAIM_RE.search(reply) and not any(
@@ -241,22 +331,22 @@ def check_action_claims(
         )
 
     if _has_payment_claim(reply):
-        paid_codes: set[str] = set(verified_paid_orders or set())
+        paid_codes: set[str] = {c.upper() for c in (verified_paid_orders or set())}
         current_receipt_valid = False
         for r in ok_records:
             if r.name == "verify_payment_receipt" and r.output.get("risk_status") == "valid":
                 current_receipt_valid = True
                 if r.output.get("order_code"):
-                    paid_codes.add(str(r.output["order_code"]))
+                    paid_codes.add(str(r.output["order_code"]).upper())
             elif (
                 r.name == "verify_and_lookup_order"
                 and isinstance(r.output.get("order"), dict)
                 and r.output["order"].get("payment_status") == "paid"
                 and r.output.get("order_code")
             ):
-                paid_codes.add(str(r.output["order_code"]))
+                paid_codes.add(str(r.output["order_code"]).upper())
 
-        mentioned_dh = {c for c in CODE_RE.findall(reply) if c.startswith("DH-")}
+        mentioned_dh = {c.upper() for c in CODE_RE.findall(reply) if c.upper().startswith("DH-")}
         if mentioned_dh:
             has_paid_proof = mentioned_dh.issubset(paid_codes) or (
                 current_receipt_valid and not paid_codes
@@ -274,12 +364,12 @@ def check_action_claims(
                 ),
             )
 
-    for code in CODE_RE.findall(reply):
-        if code not in known_codes:
+    for raw_code in CODE_RE.findall(reply):
+        if raw_code.upper() not in known_codes:
             return Violation(
                 code="fabricated_action",
                 hint=(
-                    f"Mã '{code}' không có trong kết quả tool của lượt này. "
+                    f"Mã '{raw_code}' không có trong kết quả tool của lượt này. "
                     "Không được tự bịa mã đơn hàng, phiếu bảo hành hay yêu cầu duyệt."
                 ),
             )
@@ -347,8 +437,6 @@ def run_guardrails(
     user_amounts: set[int] | None = None,
     verified_amounts: set[int] | None = None,
 ) -> list[Violation]:
-    # SKU, amounts and phones can reference verified tool outputs / user inputs in this session,
-    # whereas action claims (order/ticket/payment confirmation) MUST stay strictly current-turn.
     catalog_records = [*records, *(session_records or [])]
     results = (
         check_amounts_grounded(

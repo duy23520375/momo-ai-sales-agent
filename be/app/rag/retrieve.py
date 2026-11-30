@@ -5,10 +5,13 @@ from typing import Any
 from sqlalchemy import cast, or_, select
 from sqlalchemy.dialects.postgresql import TEXT
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.models import FAQ, KBEdge, Product
 from app.rag.embedder_client import embed
 from app.rag.sku import normalize_product_sku
+
+_RRF_K = 60
 
 _CATEGORY_ALIASES: dict[str, str] = {
     "keyboard": "Bàn phím cơ",
@@ -70,6 +73,11 @@ _CATEGORY_ALIASES: dict[str, str] = {
 }
 
 
+def escape_ilike(term: str) -> str:
+    """Escape ký tự wildcard (\\, %, _) trước khi đưa vào biểu thức ILIKE."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _fold_category_key(text: str) -> str:
     lowered = text.strip().lower().replace("đ", "d")
     decomposed = unicodedata.normalize("NFD", lowered)
@@ -109,6 +117,38 @@ def _serialize_product(
     }
 
 
+def _fuse_rrf_products(
+    vector_hits: list[Product],
+    keyword_hits: list[Product],
+    q_clean: str,
+    k: int,
+) -> list[Product]:
+    """Trộn kết quả vector + keyword bằng Reciprocal Rank Fusion để không làm rơi keyword_hits."""
+    scores: dict[str, float] = defaultdict(float)
+    by_sku: dict[str, Product] = {}
+    q_low = q_clean.lower()
+
+    for rank, prod in enumerate(vector_hits):
+        by_sku[prod.sku] = prod
+        scores[prod.sku] += 1.0 / (_RRF_K + rank + 1)
+
+    for rank, prod in enumerate(keyword_hits):
+        by_sku.setdefault(prod.sku, prod)
+        # Nhích nhẹ cho keyword_hits khớp trực tiếp SKU/tên sản phẩm để không bị chìm dưới vector.
+        bonus = 0.0
+        if q_low and (prod.sku.lower() == q_low or q_low in prod.sku.lower()):
+            bonus = 1.0
+        elif q_low and q_low in (prod.name or "").lower():
+            bonus = 0.008
+        scores[prod.sku] += (1.0 / (_RRF_K + rank + 1)) + bonus
+
+    ranked_skus = sorted(
+        by_sku.keys(),
+        key=lambda sku: (-scores[sku], 0 if by_sku[sku].stock > 0 else 1, sku),
+    )
+    return [by_sku[sku] for sku in ranked_skus[:k]]
+
+
 async def _query_merged_products(
     session: AsyncSession,
     q_clean: str,
@@ -121,6 +161,7 @@ async def _query_merged_products(
             q_vec = (await embed([q_clean], kind="query"))[0]
             stmt = (
                 select(Product)
+                .options(defer(Product.embedding))
                 .where(Product.embedding.is_not(None), *filters)
                 .order_by(Product.embedding.cosine_distance(q_vec))
                 .limit(k)
@@ -132,35 +173,39 @@ async def _query_merged_products(
     keyword_hits: list[Product] = []
     if q_clean:
         tokens = [t for t in q_clean.split() if len(t) >= 2]
-        terms = [q_clean] + tokens[:4]
+        terms = list(dict.fromkeys([q_clean, *tokens[:4]]))
         kw_clauses = []
         for term in terms:
-            pat = f"%{term}%"
+            pat = f"%{escape_ilike(term)}%"
             kw_clauses.extend(
                 [
-                    Product.sku.ilike(pat),
-                    Product.name.ilike(pat),
-                    Product.category.ilike(pat),
-                    Product.brand.ilike(pat),
-                    Product.description.ilike(pat),
-                    cast(Product.specs, TEXT).ilike(pat),
+                    Product.sku.ilike(pat, escape="\\"),
+                    Product.name.ilike(pat, escape="\\"),
+                    Product.category.ilike(pat, escape="\\"),
+                    Product.brand.ilike(pat, escape="\\"),
+                    Product.description.ilike(pat, escape="\\"),
+                    cast(Product.specs, TEXT).ilike(pat, escape="\\"),
                 ]
             )
-        kw_stmt = select(Product).where(*filters, or_(*kw_clauses)).limit(k)
+        kw_stmt = (
+            select(Product)
+            .options(defer(Product.embedding))
+            .where(*filters, or_(*kw_clauses))
+            .order_by(Product.stock.desc(), Product.sku.asc())
+            .limit(k)
+        )
         keyword_hits = list((await session.execute(kw_stmt)).scalars().all())
     elif not vector_hits:
-        kw_stmt = select(Product).where(*filters).order_by(Product.sku).limit(k)
+        kw_stmt = (
+            select(Product)
+            .options(defer(Product.embedding))
+            .where(*filters)
+            .order_by(Product.sku)
+            .limit(k)
+        )
         keyword_hits = list((await session.execute(kw_stmt)).scalars().all())
 
-    merged: list[Product] = []
-    seen_skus: set[str] = set()
-    for p in [*vector_hits, *keyword_hits]:
-        if p.sku not in seen_skus:
-            seen_skus.add(p.sku)
-            merged.append(p)
-        if len(merged) >= k:
-            break
-    return merged
+    return _fuse_rrf_products(vector_hits, keyword_hits, q_clean, k)
 
 
 async def search_products(
@@ -174,12 +219,16 @@ async def search_products(
     price_filters = [Product.price <= max_price] if max_price is not None else []
     filters = [*price_filters]
     if norm_category is not None:
-        filters.append(Product.category.ilike(f"%{norm_category}%"))
+        filters.append(Product.category.ilike(f"%{escape_ilike(norm_category)}%", escape="\\"))
 
     q_clean = query.strip()
     exact_sku = normalize_product_sku(q_clean)
     if exact_sku:
-        stmt = select(Product).where(Product.sku == exact_sku, *price_filters)
+        stmt = (
+            select(Product)
+            .options(defer(Product.embedding))
+            .where(Product.sku == exact_sku, *price_filters)
+        )
         merged = list((await session.execute(stmt)).scalars().all())
     else:
         merged = await _query_merged_products(session, q_clean, filters, k)
@@ -241,6 +290,7 @@ async def search_faqs(session: AsyncSession, query: str, k: int = 3) -> list[dic
             q_vec = (await embed([q_clean], kind="query"))[0]
             stmt = (
                 select(FAQ)
+                .options(defer(FAQ.embedding))
                 .where(FAQ.embedding.is_not(None))
                 .order_by(FAQ.embedding.cosine_distance(q_vec))
                 .limit(k)
@@ -249,27 +299,38 @@ async def search_faqs(session: AsyncSession, query: str, k: int = 3) -> list[dic
         except Exception:
             vector_hits = []
 
-    if len(vector_hits) < k:
-        if q_clean:
-            tokens = [t for t in q_clean.split() if len(t) >= 2]
-            terms = [q_clean] + tokens[:4]
-            clauses = []
-            for term in terms:
-                pat = f"%{term}%"
-                clauses.extend([FAQ.question.ilike(pat), FAQ.answer.ilike(pat)])
-            kw_stmt = select(FAQ).where(or_(*clauses)).limit(k)
-        else:
-            kw_stmt = select(FAQ).limit(k)
+    kw_hits: list[FAQ] = []
+    if q_clean:
+        tokens = [t for t in q_clean.split() if len(t) >= 2]
+        terms = list(dict.fromkeys([q_clean, *tokens[:4]]))
+        clauses = []
+        for term in terms:
+            pat = f"%{escape_ilike(term)}%"
+            clauses.extend(
+                [FAQ.question.ilike(pat, escape="\\"), FAQ.answer.ilike(pat, escape="\\")]
+            )
+        kw_stmt = select(FAQ).options(defer(FAQ.embedding)).where(or_(*clauses)).limit(k)
         kw_hits = list((await session.execute(kw_stmt)).scalars().all())
-        seen_ids = {f.id for f in vector_hits}
-        for f in kw_hits:
-            if f.id not in seen_ids:
-                seen_ids.add(f.id)
-                vector_hits.append(f)
-            if len(vector_hits) >= k:
-                break
+    elif not vector_hits:
+        kw_stmt = select(FAQ).options(defer(FAQ.embedding)).limit(k)
+        kw_hits = list((await session.execute(kw_stmt)).scalars().all())
 
+    scores: dict[int, float] = defaultdict(float)
+    by_id: dict[int, FAQ] = {}
+    for rank, faq in enumerate(vector_hits):
+        by_id[faq.id] = faq
+        scores[faq.id] += 1.0 / (_RRF_K + rank + 1)
+    for rank, faq in enumerate(kw_hits):
+        by_id.setdefault(faq.id, faq)
+        scores[faq.id] += 1.0 / (_RRF_K + rank + 1)
+
+    ranked_ids = sorted(by_id.keys(), key=lambda fid: (-scores[fid], fid))
     return [
-        {"id": f.id, "topic": f.topic, "question": f.question, "answer": f.answer}
-        for f in vector_hits[:k]
+        {
+            "id": by_id[fid].id,
+            "topic": by_id[fid].topic,
+            "question": by_id[fid].question,
+            "answer": by_id[fid].answer,
+        }
+        for fid in ranked_ids[:k]
     ]

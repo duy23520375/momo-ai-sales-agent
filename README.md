@@ -56,7 +56,7 @@ Rate limit áp dụng mặc định cho chat và tải ảnh. Để mở demo b�
 
 Ban giám khảo mở đường dẫn demo, nhập mã nếu giao diện yêu cầu, rồi bấm **Tiếp tục**. Mã được giữ trong phiên của tab khi tải lại trang và được xóa khi máy chủ từ chối mã. Nếu đang tải ảnh khi mã bị từ chối, nhập lại mã rồi đính kèm lại ảnh. Khi nhận thông báo gửi quá nhanh, chờ số giây hiển thị rồi thử lại.
 
-Để thử `/admin` và các kịch bản thanh toán mẫu, có thể đặt `ALLOW_OWNER_DEMO_LOGIN=true` và `ALLOW_PAYMENT_SIMULATION=true` trên môi trường demo dùng dữ liệu giả lập. Biên lai mẫu chỉ tự xác nhận đơn khi chưa cấu hình webhook SePay. Trên production, giữ hai cờ demo ở `false` và cấu hình `OWNER_PASSWORD`, `AUTH_SECRET` cùng `PAYMENT_WEBHOOK_API_KEY`.
+Để thử `/admin` và các kịch bản thanh toán mẫu trên môi trường demo cục bộ, có thể đặt `ALLOW_OWNER_DEMO_LOGIN=true` và `ALLOW_PAYMENT_SIMULATION=true` (khi `OWNER_PASSWORD` để trống). Ngay khi cấu hình `OWNER_PASSWORD` khác rỗng, hệ thống tự động vô hiệu hóa đăng nhập demo Chủ shop (kể cả khi `ALLOW_OWNER_DEMO_LOGIN=true`) và thu hồi mọi token demo trước đó. Biên lai mẫu `sample:*` cũng tự động bị khóa trên chế độ live khi `ALLOW_PAYMENT_SIMULATION=false`. Trên production (Hugging Face Spaces `uid=1000` / Vercel / Neon PostgreSQL TLS `?sslmode=require`), đặt `ALLOW_OWNER_DEMO_LOGIN=false`, `ALLOW_PAYMENT_SIMULATION=false`, cấu hình `OWNER_PASSWORD`, `AUTH_SECRET`, `PAYMENT_WEBHOOK_API_KEY` và `UPLOAD_DIR=/app/.uploads`.
 
 | Cấu hình Backend | Mặc định | Phạm vi |
 | --- | ---: | --- |
@@ -95,8 +95,8 @@ pnpm build
 
 ## Công nghệ, thư viện và mô hình sử dụng (Khai báo theo Thể lệ)
 
-- **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, Base UI (`@base-ui/react` Drawer), `motion` (MIT, hiệu ứng chuyển động storefront), `react-markdown` + `remark-gfm`, Google Fonts (`Be Vietnam Pro`, `Bricolage Grotesque`, `JetBrains Mono`), SSE (`fetch` ReadableStream).
-- **Backend:** Python 3.12, FastAPI, `python-multipart`, [Pillow](https://pillow.readthedocs.io/) (giải mã và kiểm tra ảnh tải lên), SQLAlchemy 2 (async), asyncpg, Alembic, Pydantic v2, `sse-starlette`, `httpx`, VietQR QuickLink, SePay Webhook (đối soát biến động số dư chuyển khoản), `ngrok` (tunnel khi test webhook cục bộ, không thuộc mã nguồn runtime).
+- **Frontend:** Next.js 16.4.6 (App Router), React 19.3, TypeScript 5, Tailwind CSS 4.3 (`@tailwindcss/turbopack`, `tw-animate-css`), shadcn/ui 4 (`class-variance-authority`), Base UI (`@base-ui/react`), `lucide-react`, `motion` (MIT, hiệu ứng chuyển động storefront), `react-markdown` + `remark-gfm`, Google Fonts (`Be Vietnam Pro`, `Bricolage Grotesque`, `JetBrains Mono`), SSE (`fetch` ReadableStream).
+- **Backend:** Python 3.12, FastAPI, Uvicorn (`uvicorn[standard]`), `python-multipart`, [Pillow](https://pillow.readthedocs.io/) (giải mã và kiểm tra ảnh tải lên), SQLAlchemy 2 (async), `asyncpg`, `pgvector`, Alembic, Pydantic v2 (`pydantic-settings`), `sse-starlette`, `httpx`, VietQR QuickLink, SePay Webhook (đối soát biến động số dư chuyển khoản), `ngrok` (tunnel khi test webhook cục bộ, không thuộc mã nguồn runtime).
 - **Công cụ kiểm thử giao diện (dev-time, không thuộc mã nguồn runtime):** Playwright MCP (`@playwright/mcp`, Apache-2.0) điều khiển Chrome để chụp màn hình 375/768/1440 trong vòng tự review `/design-review` (`.claude/commands/design-review.md`).
 - **Điều phối AI & LLM:** `LangGraph`, `langgraph-checkpoint-postgres` (`psycopg` / `psycopg-pool` cho PostgreSQL checkpointer), `langchain-core`, `langchain-openai` (kết nối `glm-5.3-flash` đa phương thức text & Vision và dự phòng `glm-4.6v` theo chuẩn OpenAI-compatible), `langchain-google-genai` (Gemini Flash fallback & Vision).
 - **Tìm kiếm & GraphRAG:** `sentence-transformers` tự host model `intfloat/multilingual-e5-small` (384 chiều, chạy CPU, kèm tiền tố `query: ` / `passage: `) + PostgreSQL 16 với `pgvector` và bảng cạnh đồ thị `kb_edges`.
