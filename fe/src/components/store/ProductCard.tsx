@@ -13,7 +13,7 @@ import {
   useTransform,
 } from "motion/react";
 
-import { chatHref, formatVnd, productImage } from "@/lib/catalog";
+import { formatVnd, productChatHref, productImage } from "@/lib/catalog";
 import type { CatalogProduct, CompatItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -203,7 +203,7 @@ export function ProductCard({
 
           <div className="flex shrink-0 items-center gap-1.5">
             <Link
-              href={chatHref(`Tư vấn giúp mình sản phẩm ${product.sku} - ${product.name}`)}
+              href={productChatHref(product.sku)}
               aria-label={`Hỏi trợ lý AI về ${product.name}`}
               className="press flex size-11 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--paper)] sm:size-9 text-[var(--ink-dim)] hover:border-[var(--plum-border)] hover:bg-[var(--plum-soft)] hover:text-[var(--plum)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
             >

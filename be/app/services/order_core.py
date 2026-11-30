@@ -9,7 +9,6 @@ from sqlalchemy import and_, case, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.models import Customer, KBEdge, Order, Product
 from app.services.approval_core import find_draft_discount
 from app.services.customer_core import DEFAULT_CUSTOMER_NAME, normalize_vn_phone
@@ -19,7 +18,7 @@ from app.services.pricing_core import (
     ProductLike,
     compute_quote,
 )
-from app.services.vietqr import build_vietqr_url
+from app.services.vietqr import payment_qr_artifact
 
 logger = logging.getLogger(__name__)
 
@@ -663,23 +662,8 @@ async def create_order_in_session(
     vietqr_url: str | None = None
     artifact: dict[str, Any] | None = None
     if method != "cod":
-        vietqr_url = build_vietqr_url(
-            amount=quote["total"],
-            add_info=order_code,
-            bank_id=settings.shop_bank_id,
-            account_no=settings.shop_account_no,
-            account_name=settings.shop_account_name,
-        )
-        artifact = {
-            "type": "qr",
-            "order_code": order_code,
-            "amount": quote["total"],
-            "url": vietqr_url,
-            "bank_id": settings.shop_bank_id,
-            "account_no": settings.shop_account_no,
-            "account_name": settings.shop_account_name,
-            "add_info": order_code,
-        }
+        artifact = payment_qr_artifact(quote["total"], order_code)
+        vietqr_url = artifact["url"] or None
 
     result: dict[str, Any] = {
         "ok": True,

@@ -124,6 +124,10 @@ export function chatHref(prompt: string): string {
   return `/chat?q=${encodeURIComponent(prompt)}`;
 }
 
+export function productChatHref(sku: string): string {
+  return chatHref(`Cho mình thông tin sản phẩm ${sku}.`);
+}
+
 const SPEC_LABELS: Record<string, string> = {
   layout: "Bố cục phím",
   os_compat: "Hệ điều hành",

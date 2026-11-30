@@ -12,6 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
+from app.agent.catalog_lookup import exact_catalog_reply, requested_product_sku
 from app.agent.llm import _extract_text, get_llm, get_vision_llm, has_image_content
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
@@ -35,6 +36,7 @@ from app.services.order_core import (
     normalize_payment_method,
 )
 from app.services.upload_store import load_image_data_url
+from app.services.vietqr import checkout_payment_message
 
 logger = logging.getLogger(__name__)
 
@@ -863,6 +865,20 @@ def build_graph(
             1 for rec in state.get("tool_records", []) if rec.get("turn_id") == turn_id
         )
         prepared_history, use_vision = _prepare_prompt_messages(state["messages"])
+        if not use_vision and "search_products" in active_tools:
+            last_user_text = next(
+                (_extract_text(msg.content) for msg in reversed(prepared_history)
+                 if _is_real_human_message(msg)),
+                "",
+            )
+            sku = requested_product_sku(_fold_text(last_user_text))
+            if sku:
+                result = next(
+                    (rec["output"] for rec in reversed(state.get("tool_records", []))
+                     if rec.get("turn_id") == turn_id and rec.get("name") == "search_products"),
+                    None,
+                )
+                return {"messages": [exact_catalog_reply(sku, result)]}
         live_orders = await _get_session_live_orders(state)
         profile = await _get_customer_profile(state, config)
         draft_discounts = await _get_draft_discounts(state, config)
@@ -1058,7 +1074,21 @@ def build_graph(
         verified_unpaid_orders = {
             code for code, p_status in merged_order_statuses.items() if p_status != "paid"
         }
-        reply_text = _extract_text(state["messages"][-1].content)
+        last_message = state["messages"][-1]
+        original_reply = _extract_text(last_message.content)
+        reply_text = original_reply
+        checkout = next((
+            record.output for record in records
+            if record.name == "create_order_with_qr" and record.ok
+            and record.output.get("payment_method") in {"vietqr", "installment"}
+            and record.output.get("payment_status") == "pending"
+            and "vietqr_url" in record.output
+        ), None)
+        if checkout is not None:
+            reply_text = checkout_payment_message(
+                checkout["order_code"], checkout["total"], available=bool(checkout["vietqr_url"]),
+                is_demo=bool((checkout.get("artifact") or {}).get("is_demo")),
+            )
         violations = run_guardrails(
             reply_text,
             records,
@@ -1075,6 +1105,8 @@ def build_graph(
 
         if not violations:
             return {
+                **({"messages": [last_message.model_copy(update={"content": reply_text})]}
+                   if reply_text != original_reply else {}),
                 "guard_result": {
                     "passed": True,
                     "violations": [],

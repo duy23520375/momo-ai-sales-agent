@@ -19,6 +19,33 @@ function isOrder(artifact: ChatArtifact): artifact is OrderArtifact {
   return artifact.type === "order";
 }
 
+export function getApprovedCheckoutUpdates(messages: ChatMessageItem[]) {
+  const approvedOrders = new Set<string>();
+  const updates = new Map<string, OrderArtifact>();
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message.role !== "assistant") continue;
+    const artifacts = message.artifacts ?? [];
+    if (message.tools?.some((tool) => tool.name === "create_order_with_qr" && tool.status === "done")) {
+      const order = artifacts.find(isOrder);
+      if (order && approvedOrders.has(order.order_code) && (order.discount ?? 0) > 0) {
+        updates.set(message.id, order);
+      }
+    }
+    for (const artifact of artifacts) {
+      if (
+        artifact.type === "approval" &&
+        artifact.approval_kind === "b2b_discount" &&
+        artifact.status === "approved" &&
+        artifact.order_code
+      ) {
+        approvedOrders.add(artifact.order_code);
+      }
+    }
+  }
+  return updates;
+}
+
 /** Nối các tin bot chủ động gửi (sau khi chủ shop quyết định) mà khung chat chưa có. */
 export function appendProactiveMessages(
   messages: ChatMessageItem[],

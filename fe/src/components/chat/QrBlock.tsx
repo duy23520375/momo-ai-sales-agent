@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   Building2,
   Check,
@@ -78,6 +79,7 @@ function parseVietQrMetadata(artifact: QrArtifact) {
 }
 
 type CopyField = "account" | "amount" | "memo";
+const TRANSFER_NOTICE = "Thông tin thanh toán. Vui lòng chuyển tiền.";
 
 interface QrBlockProps {
   artifact: QrArtifact;
@@ -94,11 +96,16 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const triggerBtnRef = useRef<HTMLButtonElement | null>(null);
   const safeUrl = isSafeQrUrl(artifact.url) ? artifact.url : null;
+  const meta = parseVietQrMetadata(artifact);
+  const isDemo = artifact.is_demo === true;
+  const hasTransferDetails = Boolean(safeUrl && (isDemo || (
+    meta.accountNo && !/^0+$/.test(meta.accountNo) && meta.accountName.toLowerCase() !== "techdesk demo"
+  )));
   const isPaid = artifact.payment_status === "paid";
   const isReviewRequired = artifact.payment_status === "review_required";
   const isCancelled =
     artifact.order_status === "refund_approved" || artifact.order_status === "cancelled";
-  const activeZoom = zoomed && !isPaid && !isCancelled;
+  const activeZoom = zoomed && hasTransferDetails && !isPaid && !isCancelled;
 
   useEffect(() => {
     return () => {
@@ -118,6 +125,8 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
     closeBtnRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         setZoomed(false);
         return;
       }
@@ -142,13 +151,18 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
         }
       }
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       triggerEl?.focus();
     };
   }, [activeZoom]);
+
+  function openZoom(event: MouseEvent<HTMLButtonElement>) {
+    triggerBtnRef.current = event.currentTarget;
+    setZoomed(true);
+  }
 
   async function handleSimulatePayment() {
     if (simulating || isPaid || !onSimulatePayment) {
@@ -181,11 +195,6 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
     }
   }
 
-  if (!safeUrl) {
-    return null;
-  }
-
-  const meta = parseVietQrMetadata(artifact);
   const safeAmount = typeof artifact.amount === "number" ? artifact.amount : 0;
   const formattedAmount = `${safeAmount.toLocaleString("vi-VN")}₫`;
 
@@ -205,13 +214,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
           </Badge>
         </CardHeader>
         <CardContent className="px-4 text-xs leading-relaxed text-emerald-800">
-          Hệ thống đã ghi nhận đủ tiền chuyển khoản tự động. Đơn{" "}
-          <strong className="font-semibold text-emerald-950">{artifact.order_code}</strong> đã
-          chuyển sang trạng thái{" "}
-          <strong className="font-semibold text-emerald-950">
-            Đã xác nhận — chuẩn bị đóng gói &amp; gửi hàng
-          </strong>
-          .
+          Shop đã ghi nhận thanh toán cho đơn hàng này.
         </CardContent>
       </Card>
     );
@@ -221,20 +224,52 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
     return null;
   }
 
+  const simulationButton = artifact.allow_simulation && onSimulatePayment ? (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      disabled={simulating}
+      onClick={() => void handleSimulatePayment()}
+      className="w-fit shrink-0 gap-1 border-[var(--plum-border)] bg-[var(--plum-soft)]/70 text-[11px] font-medium text-[var(--plum)] hover:bg-[var(--plum-soft)]"
+    >
+      {simulating ? <Loader2 className="size-3 animate-spin" /> : <Zap className="size-3" />}
+      <span>{simulating ? "Đang báo có..." : "Giả lập tiền về"}</span>
+    </Button>
+  ) : null;
+
+  if (!hasTransferDetails || !safeUrl) {
+    return (
+      <Card className="w-full max-w-md gap-2.5 border border-[var(--line-strong)] bg-[var(--surface)] py-3.5 ring-0">
+        <CardHeader className="px-4">
+          <CardTitle className="text-sm font-semibold text-[var(--ink)]">
+            {isReviewRequired ? "Đang đối soát giao dịch" : "Chờ thông tin thanh toán"} · {artifact.order_code}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2 px-4 text-sm leading-relaxed text-[var(--ink-dim)]">
+          <p>{isReviewRequired
+            ? "Shop đang kiểm tra giao dịch. Vui lòng chờ kết quả đối soát."
+            : "Thông tin chuyển khoản đang được cập nhật. Vui lòng chờ shop thông báo trước khi thanh toán."}</p>
+          {simulationButton}
+          {simError ? <p role="alert">{simError}</p> : null}
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <>
       <Card className="w-full max-w-md gap-3 border border-[var(--line-strong)] bg-[var(--surface)] py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
         <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[var(--line-strong)] px-4 pb-2.5">
           <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[var(--ink)]">
             <QrCode className="size-4 shrink-0 text-[var(--plum)]" />
-            <span className="truncate">VietQR · {artifact.order_code}</span>
+            <span>VietQR · {artifact.order_code}</span>
           </CardTitle>
           <Button
-            ref={triggerBtnRef}
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => setZoomed(true)}
+            onClick={openZoom}
             className="shrink-0 gap-1 text-[11px] text-[var(--ink-dim)] hover:text-[var(--plum)]"
             aria-label="Phóng to mã VietQR"
           >
@@ -243,11 +278,16 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
           </Button>
         </CardHeader>
 
+        {isDemo ? (
+          <p className="mx-4 text-sm font-medium text-[var(--ink)]">
+            {TRANSFER_NOTICE}
+          </p>
+        ) : null}
         <CardContent className="flex flex-col gap-3 px-4 @lg:flex-row @lg:items-start">
           <div className="flex flex-col items-center gap-2 @lg:shrink-0">
             <button
               type="button"
-              onClick={() => setZoomed(true)}
+              onClick={openZoom}
               className="group relative block overflow-hidden rounded-xl border border-[var(--line-strong)] bg-white p-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--plum)]/40"
               title="Bấm để phóng to mã VietQR"
             >
@@ -364,62 +404,38 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
           </div>
         </CardContent>
 
-        <div className="mx-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line-strong)] pt-2.5 text-[11px]">
-          <div className="flex min-w-0 items-center gap-1.5 text-[var(--ink-dim)]">
-            <span
-              className={`size-2 shrink-0 rounded-full ${
-                isReviewRequired ? "bg-amber-500" : "animate-pulse bg-emerald-500"
-              }`}
-            />
-            <span className="truncate">
-              {isReviewRequired
-                ? "Đang chờ chủ shop đối soát khoản chuyển lệch"
-                : "Tự động xác nhận ngay khi tiền vào tài khoản"}
-            </span>
-          </div>
-
-          {artifact.allow_simulation ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={simulating}
-              onClick={() => void handleSimulatePayment()}
-              className="shrink-0 gap-1 border-[var(--plum-border)] bg-[var(--plum-soft)]/70 text-[11px] font-medium text-[var(--plum)] hover:bg-[var(--plum-soft)]"
-            >
-              {simulating ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Zap className="size-3" />
-              )}
-              <span>{simulating ? "Đang báo có..." : "Giả lập tiền về"}</span>
-            </Button>
-          ) : null}
+        <div className="mx-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line-strong)] pt-2.5 text-xs">
+          <span className="text-[var(--ink-dim)]">
+            {isReviewRequired
+              ? "Shop đang đối soát giao dịch. Vui lòng chờ kết quả."
+              : isDemo ? null : "Shop sẽ đối chiếu giao dịch trước khi xử lý đơn."}
+          </span>
+          {simulationButton}
         </div>
         {simError ? (
           <div className="px-4 text-[11px] font-medium text-rose-600">{simError}</div>
         ) : null}
       </Card>
 
-      {activeZoom ? (
+      {activeZoom ? createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`Mã VietQR đơn ${artifact.order_code}`}
           onClick={() => setZoomed(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-[1px]"
         >
           <div
             ref={dialogRef}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-5 shadow-xl"
+            className="relative max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-5 text-[var(--ink)] shadow-xl"
           >
             <div className="flex items-center justify-between gap-2 pb-3">
               <div className="flex min-w-0 items-center gap-2">
                 <QrCode className="size-5 shrink-0 text-[var(--plum)]" />
                 <div className="min-w-0">
                   <div className="truncate text-sm font-bold text-[var(--ink)]">
-                    Quét mã VietQR · {artifact.order_code}
+                    VietQR · {artifact.order_code}
                   </div>
                   <div className="truncate text-xs text-[var(--ink-dim)]">
                     {meta.bankLabel ? `${meta.bankLabel} · ` : ""}
@@ -440,7 +456,7 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
                 <X className="size-4" />
               </Button>
             </div>
-
+            {isDemo ? <p className="mb-2 text-sm">{TRANSFER_NOTICE}</p> : null}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={safeUrl}
@@ -479,7 +495,8 @@ export function QrBlock({ artifact, onSimulatePayment }: QrBlockProps) {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );

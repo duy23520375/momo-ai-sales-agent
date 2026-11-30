@@ -146,7 +146,9 @@ export function ProductCards({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--plum-border)] bg-[var(--plum-soft)] px-3 py-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--plum)]">
           <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
-          AI Co-Shopping · {artifact.items.length} thiết bị khớp cấu hình
+          {artifact.items.length === 1
+            ? "Thông tin sản phẩm"
+            : `AI Co-Shopping · ${artifact.items.length} thiết bị khớp cấu hình`}
         </span>
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -171,7 +173,10 @@ export function ProductCards({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+      <div className={cn(
+        "grid grid-cols-1 gap-3",
+        artifact.items.length === 1 ? "max-w-md" : "@lg:grid-cols-2"
+      )}>
       {artifact.items.map((item) => {
         const outOfStock = item.stock <= 0;
         const related = Array.isArray(item.related) ? item.related : [];
@@ -213,7 +218,7 @@ export function ProductCards({
                   ) : null}
                   {accessories.length > 0 ? (
                     <div>
-                      <span className="font-semibold text-[var(--ink-dim)]">Dùng kèm: </span>
+                      <span className="font-semibold text-[var(--ink-dim)]">Gợi ý liên quan: </span>
                       {accessories.map((rel) => `${rel.name} (${rel.sku})`).join(" · ")}
                     </div>
                   ) : null}

@@ -277,6 +277,12 @@ class _FakeApprovalSession:
     def begin(self) -> _FakeBeginCtx:
         return _FakeBeginCtx()
 
+    def begin_nested(self) -> _FakeBeginCtx:
+        return _FakeBeginCtx()
+
+    async def refresh(self, obj: object) -> None:
+        return None
+
     def add(self, obj: object) -> None:
         self.added.append(obj)
 

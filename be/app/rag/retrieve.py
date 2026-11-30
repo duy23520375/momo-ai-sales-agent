@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import FAQ, KBEdge, Product
 from app.rag.embedder_client import embed
+from app.rag.sku import normalize_product_sku
 
 _CATEGORY_ALIASES: dict[str, str] = {
     "keyboard": "Bàn phím cơ",
@@ -176,10 +177,14 @@ async def search_products(
         filters.append(Product.category.ilike(f"%{norm_category}%"))
 
     q_clean = query.strip()
-    merged = await _query_merged_products(session, q_clean, filters, k)
-    if not merged and norm_category is not None and q_clean:
-        # Fallback when caller passes an unknown category tag while query itself is informative.
-        merged = await _query_merged_products(session, q_clean, price_filters, k)
+    exact_sku = normalize_product_sku(q_clean)
+    if exact_sku:
+        stmt = select(Product).where(Product.sku == exact_sku, *price_filters)
+        merged = list((await session.execute(stmt)).scalars().all())
+    else:
+        merged = await _query_merged_products(session, q_clean, filters, k)
+        if not merged and norm_category is not None and q_clean:
+            merged = await _query_merged_products(session, q_clean, price_filters, k)
 
     if not merged:
         return []

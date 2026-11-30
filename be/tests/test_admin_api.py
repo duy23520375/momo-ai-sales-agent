@@ -317,6 +317,12 @@ class _FakeAdminDB:
     def begin(self) -> _BeginCtx:
         return _BeginCtx()
 
+    def begin_nested(self) -> _BeginCtx:
+        return _BeginCtx()
+
+    async def refresh(self, obj: object) -> None:
+        return None
+
     async def flush(self) -> None:
         return None
 

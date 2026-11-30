@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import SessionLocal
 from app.models import ChatMessage, ChatSession, Customer, Order, Ticket
-from app.services.vietqr import build_vietqr_url
+from app.services.vietqr import (
+    DEMO_TRANSFER_NOTICE,
+    TRANSFER_UNAVAILABLE,
+    checkout_payment_message,
+    has_transfer_details,
+    payment_qr_artifact,
+    payment_setup_available,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -291,7 +298,7 @@ def _refresh_qr_amount(artifact: dict[str, Any], total: int) -> None:
         return
     artifact["amount"] = total
     url = artifact.get("url")
-    if not isinstance(url, str):
+    if not isinstance(url, str) or not url:
         return
     try:
         parts = urlsplit(url)
@@ -306,32 +313,28 @@ def _refresh_qr_amount(artifact: dict[str, Any], total: int) -> None:
         logger.warning("Invalid VietQR URL for order %s", artifact.get("order_code"))
 
 
-def _approval_payment_qr(
-    order: Any, approval_code: str, existing: dict[str, Any] | None
+def _order_payment_qr(
+    order: Any, existing: dict[str, Any] | None
 ) -> dict[str, Any]:
     order_code = str(order.order_code)
     total = int(order.total)
-    qr = dict(existing) if existing and existing.get("url") else {
-        "type": "qr",
-        "amount": total,
-        "order_code": order_code,
-        "url": build_vietqr_url(
-            total, order_code, settings.shop_bank_id, settings.shop_account_no,
-            settings.shop_account_name,
-        ),
-        "bank_id": settings.shop_bank_id,
-        "account_no": settings.shop_account_no,
-        "account_name": settings.shop_account_name,
-        "add_info": order_code,
-    }
+    qr = (
+        dict(existing) if existing and has_transfer_details(existing) and payment_setup_available()
+        else payment_qr_artifact(total, order_code)
+    )
     _refresh_qr_amount(qr, total)
     qr.update(
-        approval_code=approval_code,
         order_status=order.order_status,
         payment_status=order.payment_status,
         allow_simulation=settings.allow_payment_simulation,
     )
     return qr
+
+
+def _approval_payment_qr(
+    order: Any, approval_code: str, existing: dict[str, Any] | None
+) -> dict[str, Any]:
+    return {**_order_payment_qr(order, existing), "approval_code": approval_code}
 
 
 async def _overlay_live_artifact_statuses(
@@ -427,8 +430,6 @@ async def _overlay_live_artifact_statuses(
             art_type = art_copy.get("type")
             order_code = art_copy.get("order_code")
             if art_type in {"order", "qr", "vietqr"} and order_code in order_map:
-                if art_type in {"qr", "vietqr"} and order_code in payable_approvals:
-                    continue
                 order = order_map[order_code]
                 art_copy["order_status"] = str(order.order_status)
                 art_copy["payment_status"] = str(order.payment_status)
@@ -436,7 +437,24 @@ async def _overlay_live_artifact_statuses(
                     art_copy["total"] = int(order.total)
                     art_copy["discount"] = int(order.discount)
                 else:
-                    _refresh_qr_amount(art_copy, int(order.total))
+                    qr = _order_payment_qr(order, art_copy)
+                    if (
+                        order.payment_status == "pending"
+                        and order.order_status not in {"cancelled", "refund_approved"}
+                        and (not qr["url"] or not has_transfer_details(art_copy))
+                        and any(
+                            tool.get("name") == "create_order_with_qr"
+                            and tool.get("status") == "done"
+                            for tool in msg.get("tools") or []
+                        )
+                    ):
+                        msg["text"] = checkout_payment_message(
+                            order_code, int(order.total),
+                            available=bool(qr["url"]), is_demo=bool(qr.get("is_demo")),
+                        )
+                    if order_code in payable_approvals:
+                        continue
+                    art_copy = qr
             elif art_type in {"ticket", "approval"} and art_copy.get("code") in ticket_map:
                 ticket = ticket_map[art_copy["code"]]
                 art_copy["status"] = str(ticket.status)
@@ -452,7 +470,11 @@ async def _overlay_live_artifact_statuses(
                             art_copy["approved_discount_pct"] = pct
                         if not preserve_proactive_msg:
                             if t_kind == "receipt_review":
-                                art_copy["customer_message"] = "Chủ shop đã xác nhận thanh toán."
+                                art_copy["customer_message"] = (
+                                    "Chủ shop đã xử lý phiếu rà soát khoản chuyển cần hoàn."
+                                    if t_payload.get("excess_transfer")
+                                    else "Chủ shop đã xử lý phiếu rà soát giao dịch."
+                                )
                             elif t_kind == "refund_exception":
                                 art_copy["customer_message"] = (
                                     "Chủ shop đã chấp thuận yêu cầu đổi trả/hoàn tiền."
@@ -467,32 +489,49 @@ async def _overlay_live_artifact_statuses(
                                 if t_payload.get("draft_items"):
                                     art_copy["customer_message"] += (
                                         " Bạn có thể yêu cầu báo giá mới rồi xác nhận "
-                                        "để nhận VietQR."
+                                        "để chốt đơn theo giá đã duyệt."
                                     )
                                 else:
                                     art_copy["customer_message"] += (
                                         " Phiếu này chưa gắn với đơn hàng."
                                     )
                     elif ticket.status == "rejected" and not preserve_proactive_msg:
-                        art_copy["customer_message"] = (
-                            "Chủ shop chưa xác nhận được giao dịch này."
-                            if t_kind == "receipt_review"
-                            else "Chủ shop đã từ chối yêu cầu này."
-                        )
-                    if payable_approvals.get(ticket.order_code) is art:
-                        cur_msg = str(art_copy.get("customer_message") or "")
-                        if "VietQR" not in cur_msg:
+                        if t_kind == "receipt_review" and t_payload.get("excess_transfer"):
                             art_copy["customer_message"] = (
-                                f"{cur_msg} Bạn có thể thanh toán qua VietQR bên dưới.".strip()
+                                "Chủ shop chưa duyệt phiếu rà soát khoản chuyển cần hoàn."
                             )
-                        updated_arts.append(art_copy)
-                        updated_arts.append(
-                            _approval_payment_qr(
-                                order_map[ticket.order_code],
-                                ticket.code,
-                                existing_qrs.get(ticket.order_code),
+                        elif t_kind == "receipt_review":
+                            art_copy["customer_message"] = (
+                                "Chủ shop chưa xác nhận được giao dịch này."
                             )
+                        else:
+                            art_copy["customer_message"] = "Chủ shop đã từ chối yêu cầu này."
+                    if payable_approvals.get(ticket.order_code) is art:
+                        order = order_map[ticket.order_code]
+                        qr = _approval_payment_qr(
+                            order, ticket.code, existing_qrs.get(ticket.order_code),
                         )
+                        pct = (ticket.payload or {}).get("approved_discount_pct")
+                        suffix = f" chiết khấu {pct}%" if type(pct) is int else " yêu cầu"
+                        decision = f"Chủ shop đã duyệt{suffix}."
+                        art_copy["customer_message"] = decision
+                        is_demo = qr.get("is_demo") is True
+                        if qr["url"] and not is_demo:
+                            art_copy["customer_message"] = (
+                                f"{decision} Bạn có thể thanh toán qua VietQR bên dưới."
+                            )
+                        if msg.get("proactive"):
+                            if is_demo:
+                                msg["text"] = f"{decision} {DEMO_TRANSFER_NOTICE}"
+                            elif not qr["url"]:
+                                msg["text"] = f"{decision} {TRANSFER_UNAVAILABLE}"
+                            elif any(
+                                notice in msg.get("text", "")
+                                for notice in (TRANSFER_UNAVAILABLE, "Vui lòng không chuyển tiền.")
+                            ):
+                                msg["text"] = art_copy["customer_message"]
+                        updated_arts.append(art_copy)
+                        updated_arts.append(qr)
                         continue
             updated_arts.append(art_copy)
         msg["artifacts"] = updated_arts

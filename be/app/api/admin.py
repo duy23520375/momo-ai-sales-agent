@@ -4,8 +4,9 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.admin_schemas import (
     AdminApprovalItemOut,
@@ -48,7 +49,13 @@ from app.models import (
     Ticket,
 )
 from app.schemas import ApprovalDecisionRequest, ApprovalDecisionResponse
-from app.services.admin_analytics import answer_question
+from app.services.admin_analytics import (
+    EXCLUDED_ORDER_STATUSES,
+    answer_query,
+    needs_stock,
+    order_windows,
+    parse_admin_question,
+)
 from app.services.aftersale_core import normalize_ticket_code
 from app.services.approval_core import (
     AWAITING_APPROVAL_STATUSES,
@@ -1015,9 +1022,33 @@ async def admin_assistant(
     req: AdminAssistantRequest, session: SessionDep
 ) -> AdminAssistantResponse:
     """Chủ shop hỏi bằng tiếng Việt; số liệu luôn được tính tại Backend từ orders/products."""
-    orders = list((await session.execute(select(Order))).scalars().all())
-    products = list((await session.execute(select(Product))).scalars().all())
-    result = answer_question(req.question, orders=orders, products=products)
+    now = datetime.now(UTC)
+    query = parse_admin_question(req.question, now=now)
+    windows = order_windows(query, now)
+    orders = []
+    if windows:
+        columns = [Order.created_at, Order.payment_status, Order.order_status]
+        if query.intent in {"revenue", "overview"}:
+            columns.extend([Order.total, Order.discount])
+        if query.intent != "revenue":
+            columns.append(Order.items)
+        period_filters = [
+            and_(Order.created_at >= start, Order.created_at < end) for start, end in windows
+        ]
+        stmt = select(Order).options(load_only(*columns)).where(
+            Order.payment_status == "paid",
+            Order.order_status.not_in(sorted(EXCLUDED_ORDER_STATUSES)),
+            or_(*period_filters),
+        )
+        orders = list((await session.execute(stmt)).scalars().all())
+    products = []
+    if needs_stock(query):
+        stock = select(Product).options(load_only(Product.sku, Product.name, Product.stock,
+                                                  Product.price))
+        if query.sku:
+            stock = stock.where(Product.sku == query.sku)
+        products = list((await session.execute(stock)).scalars().all())
+    result = answer_query(query, orders, products, now)
     return AdminAssistantResponse(
         intent=result.intent,
         question=req.question.strip(),

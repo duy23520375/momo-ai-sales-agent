@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../src/lib/chat-approval-updates.ts", impor
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { appendProactiveMessages, mergeApprovalUpdates } = await import(
+const { appendProactiveMessages, getApprovedCheckoutUpdates, mergeApprovalUpdates } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
@@ -34,6 +34,28 @@ const qr = {
   url: "https://img.vietqr.io/image/example.png?amount=738700",
 };
 const message = (id, artifacts) => ({ id, role: "assistant", text: `Message ${id}`, artifacts });
+
+test("marks checkout messages for orders with an approved discount on the same order only", () => {
+  const order = {
+    type: "order", order_code: "DH-0042", subtotal: 890000, total: 738700, discount: 151300,
+    payment_status: "pending", order_status: "created", payment_method: "vietqr",
+  };
+  const checkout = (id, artifact) => ({
+    ...message(id, [artifact]), tools: [{ name: "create_order_with_qr", status: "done" }],
+  });
+  const original = checkout("order-turn", order);
+  const lookup = message("lookup", [order]);
+  const unrelated = checkout("another-order", { ...order, order_code: "DH-1234" });
+  const decision = message("decision", [approved, order]);
+  assert.deepEqual([...getApprovedCheckoutUpdates([original, lookup, unrelated, decision])], [
+    ["order-turn", order],
+  ]);
+  assert.equal(getApprovedCheckoutUpdates([decision, original]).size, 0);
+  assert.equal(getApprovedCheckoutUpdates([original, message("pending", [pending])]).size, 0);
+  assert.equal(getApprovedCheckoutUpdates([
+    original, message("payment-review", [{ ...approved, approval_kind: "receipt_review" }]),
+  ]).size, 0);
+});
 
 test("moves an older QR next to the approved request without replacing the active turn", () => {
   const old = { ...qr, type: "vietqr", approval_code: undefined, amount: 890000 };

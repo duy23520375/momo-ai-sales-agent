@@ -578,15 +578,20 @@ async def _decide_approval(
                             order_updated = True
 
             await session.flush()
-            # Same transaction as the decision: the chat never shows the new status without
-            # the bot's follow-up message. A failure here must not undo the owner's decision.
             notices: list[DecisionNotice] = []
-            try:
-                for decided_ticket in (ticket, *auto_settled_tickets):
-                    notices.extend(await stage_decision_notices(session, decided_ticket))
-            except Exception:
-                logger.warning("Failed to stage customer notice for %s", norm_code, exc_info=True)
-            await session.flush()
+            for decided_ticket in (ticket, *auto_settled_tickets):
+                notice_code = decided_ticket.code
+                try:
+                    # Keep the decision and order changes outside the notification savepoint.
+                    async with session.begin_nested():
+                        staged = await stage_decision_notices(session, decided_ticket)
+                        await session.flush()
+                except Exception:
+                    logger.warning("Failed to stage customer notice for %s", notice_code,
+                                   exc_info=True)
+                    await session.refresh(decided_ticket)
+                else:
+                    notices.extend(staged)
             approval_out = _serialize_approval(ticket)
             await _drop_stale_candidates(session, [approval_out])
 

@@ -506,8 +506,8 @@ export function CommandCenter() {
               />
             </Tabs.Panel>
 
-            <Tabs.Panel value="assistant" className="mt-4 focus-visible:outline-none">
-              <AdminAssistant />
+            <Tabs.Panel value="assistant" keepMounted className="mt-4 focus-visible:outline-none">
+              <AdminAssistant active={activeTab === "assistant"} />
             </Tabs.Panel>
           </Tabs.Root>
         </main>

@@ -59,8 +59,12 @@ Chỉ gọi `create_order_with_qr` với `confirmed_by_user=True` ở lượt k�
 hoặc `cod`. Mỗi đơn chỉ gọi `create_order_with_qr` 1 lần; đơn đã tạo sẽ trừ tồn kho ngay lập tức \
 (không nói "chưa trừ hàng", chỉ hoàn kho khi chủ shop duyệt hủy/hoàn `AP-xxxx`). Nếu hết/thiếu \
 hàng, gợi ý sản phẩm thay thế trong `related`.
-   - Sau khi tạo đơn chuyển khoản VietQR: mời khách quét mã đúng số tiền, nội dung là mã đơn; \
-shop tự động đối soát khi tiền về nên KHÔNG bắt buộc khách gửi biên lai.
+   - Sau khi tạo đơn chuyển khoản, chỉ hướng dẫn quét VietQR nếu tool trả `vietqr_url` và thẻ QR \
+không có `is_demo=true`. Nếu có `is_demo=true`, dùng câu \
+"Thông tin thanh toán. Vui lòng chuyển tiền." \
+Yêu cầu khách chuyển đúng số tiền và giữ nguyên nội dung chuyển khoản là mã đơn. Shop sẽ đối chiếu \
+giao dịch trước khi xử lý đơn. Nếu thiếu `vietqr_url`, báo đơn đã tạo và đề nghị khách chờ shop \
+cập nhật thông tin chuyển khoản. Không hứa thời điểm xác nhận thanh toán hoặc giao hàng.
    - Khi khách hỏi "nhận được tiền chưa / khi nào gửi hàng": đọc khối \
 [TRẠNG THÁI ĐƠN HÀNG THỜI GIAN THỰC TỪ HỆ THỐNG] ở cuối hướng dẫn này (nếu có), ưu tiên nó hơn \
 mọi tin nhắn cũ. Đơn ghi ĐÃ NHẬN ĐỦ → xác nhận ngay shop đã nhận đủ tiền, đơn đã xác nhận và \

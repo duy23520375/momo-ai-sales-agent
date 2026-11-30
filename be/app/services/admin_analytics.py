@@ -7,7 +7,7 @@ products; không có LLM nào cộng trừ hay ước lượng số liệu.
 import re
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any, Literal
 
@@ -38,6 +38,9 @@ class AdminQuery:
     period: Period = "month"
     offset: int = 0
     limit: int = DEFAULT_LIMIT
+    comparison_offset: int | None = None
+    sku: str | None = None
+    sales: "AdminQuery | None" = None
 
 
 @dataclass
@@ -64,10 +67,65 @@ def _has(folded: str, *patterns: str) -> bool:
     return any(re.search(rf"\b{p}\b", folded) for p in patterns)
 
 
-def parse_admin_question(text: str) -> AdminQuery:
+def _period_request(q: str, now: datetime, default: Period = "month") -> tuple[Period, int]:
+    local = now.astimezone(VN_TZ)
+    explicit = re.search(r"\b(thang|quy)\s+(\d+)(?:\s*(?:/|nam\s+)\s*(\d+))?\b", q)
+    if explicit:
+        number = int(explicit[2])
+        year = int(explicit[3]) if explicit[3] else local.year
+        if not 2 <= year < 9999:
+            raise ValueError("invalid year")
+        if explicit[1] == "thang" and 1 <= number <= 12:
+            return "month", (year - local.year) * 12 + number - local.month
+        if explicit[1] == "quy" and 1 <= number <= 4:
+            return "quarter", (year - local.year) * 4 + number - 1 - (local.month - 1) // 3
+        raise ValueError("invalid period")
+    year_match = re.search(r"\bnam\s+(\d+)\b", q)
+    if year_match:
+        year = int(year_match[1])
+        if not 2 <= year < 9999:
+            raise ValueError("invalid year")
+        return "year", year - local.year
+    if _has(q, r"tuan\s+\d+", r"ngay\s+\d+", r"\d{1,2}/\d{1,2}") or _has(q, r"tu ngay"):
+        raise ValueError("unsupported date")
+    relative = re.search(
+        r"\b(hom|tuan|thang|quy|nam)\s+(nay|qua|truoc|vua roi|ngoai)\b", q
+    )
+    if relative:
+        relative_period: dict[str, Period] = {
+            "hom": "day", "tuan": "week", "thang": "month", "quy": "quarter", "nam": "year"
+        }
+        return relative_period[relative[1]], 0 if relative[2] == "nay" else -1
+    if _has(q, r"trong ngay"):
+        return "day", 0
+    if _has(q, r"tuan"):
+        return "week", 0
+    if _has(q, r"quy"):
+        return "quarter", 0
+    if _has(q, r"thang"):
+        return "month", 0
+    if _has(q, r"nam") and not _has(q, r"viet nam"):
+        return "year", 0
+    return default, 0
+
+
+def parse_admin_question(text: str, *, now: datetime | None = None) -> AdminQuery:
     """Nhận diện ý định + kỳ thống kê từ câu hỏi tự nhiên của Chủ shop."""
     q = _fold(text)
     if not q:
+        return AdminQuery(intent="help")
+    moment = now or datetime.now(UTC)
+    combined = re.split(
+        r"\b(?:va|kem)\s+(?=(?:top|san pham|mat hang|doanh thu)\b)", q, maxsplit=1
+    )
+    if len(combined) == 2:
+        first, second = (parse_admin_question(part, now=moment) for part in combined)
+        if {first.intent, second.intent} == {"revenue", "top_selling"}:
+            revenue, sales = (first, second) if first.intent == "revenue" else (second, first)
+            sales_part = combined[1] if first.intent == "revenue" else combined[0]
+            if not _has(sales_part, r"hom", r"tuan", r"thang", r"quy", r"nam"):
+                sales = replace(sales, period=revenue.period, offset=revenue.offset)
+            return replace(revenue, intent="overview", sales=sales)
         return AdminQuery(intent="help")
 
     if _has(
@@ -76,7 +134,6 @@ def parse_admin_question(text: str) -> AdminQuery:
         r"chay nhat",
         r"ban nhieu",
         r"ban duoc nhieu",
-        r"top",
         r"hot",
         r"(?:doanh so|doanh thu)\s+(?:tung\s+|cac\s+|theo\s+)?(?:san pham|mat hang|sp|sku)",
     ):
@@ -87,6 +144,8 @@ def parse_admin_question(text: str) -> AdminQuery:
         q, r"ton kho", r"ton nhieu", r"hang ton", r"ton dong", r"ban cham", r"hang e", r"ban e"
     ):
         intent = "overstock"
+    elif _has(q, r"top"):
+        intent = "top_selling"
     elif _has(q, r"doanh thu", r"doanh so", r"thu duoc", r"bao nhieu tien", r"revenue"):
         intent = "revenue"
     elif _has(q, r"tong quan", r"bao cao", r"tinh hinh", r"tong ket", r"thong ke"):
@@ -94,31 +153,30 @@ def parse_admin_question(text: str) -> AdminQuery:
     else:
         return AdminQuery(intent="help")
 
-    period: Period = "month"
-    if _has(q, r"hom nay", r"trong ngay", r"hom qua"):
-        period = "day"
-    elif _has(q, r"tuan"):
-        period = "week"
-    elif _has(q, r"quy"):
-        period = "quarter"
-    elif _has(q, r"nam") and not _has(q, r"viet nam"):
-        period = "year"
-    elif _has(q, r"thang"):
-        period = "month"
-
-    # The first mention of the period decides it: "quý này so với quý trước" asks about this
-    # quarter (the comparison with the previous one is always included).
-    period_word = {"day": r"hom", "week": r"tuan", "month": r"thang", "quarter": r"quy",
-                   "year": r"nam"}[period]
-    first = re.search(rf"\b{period_word}\s+(nay|qua|truoc|vua roi|ngoai)", q)
-    offset = -1 if first and first.group(1) in {"qua", "truoc", "vua roi", "ngoai"} else 0
-    if period == "day" and not first and _has(q, r"hom qua"):
-        offset = -1
+    main, _, compared = q.partition(" so voi ")
+    comparison_offset = None
+    try:
+        period, offset = _period_request(main, moment)
+        if compared:
+            other, comparison_offset = _period_request(compared, moment)
+            if (
+                intent not in {"revenue", "overview"}
+                or other != period
+                or not _has(compared, r"hom", r"tuan", r"thang", r"quy", r"nam")
+                or comparison_offset == offset
+            ):
+                return AdminQuery(intent="help")
+    except ValueError:
+        return AdminQuery(intent="help")
     limit_match = re.search(r"\btop\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:san pham|mon|sp|ma)\b", q)
     limit = DEFAULT_LIMIT
     if limit_match:
         limit = max(1, min(MAX_LIMIT, int(limit_match.group(1) or limit_match.group(2))))
-    return AdminQuery(intent=intent, period=period, offset=offset, limit=limit)
+    skus = set(re.findall(r"\b[a-z]{2,8}-\d{3,}\b", q))
+    if len(skus) > 1 or (skus and intent not in {"overstock", "low_stock"}):
+        return AdminQuery(intent="help")
+    sku = next(iter(skus)).upper() if skus else None
+    return AdminQuery(intent, period, offset, limit, comparison_offset, sku)
 
 
 def period_range(period: Period, now: datetime, offset: int = 0) -> tuple[datetime, datetime, str]:
@@ -249,7 +307,7 @@ def answer_revenue(
     orders: list[Any], query: AdminQuery, now: datetime
 ) -> AdminAnswer:
     start, end, label = period_range(query.period, now, query.offset)
-    prev_start, prev_end, prev_label = period_range(query.period, now, query.offset - 1)
+    prev_start, prev_end, prev_label = period_range(query.period, now, comparison_offset(query))
     current = _orders_in(orders, start, end)
     previous = _orders_in(orders, prev_start, prev_end)
     revenue = sum(int(o.total) for o in current)
@@ -258,7 +316,10 @@ def answer_revenue(
     avg = revenue // count if count else 0
     discount = sum(int(o.discount) for o in current)
     change = _change_pct(revenue, prev_revenue)
-    prev_name = f"kỳ liền trước ({prev_label})" if query.offset else _PREVIOUS_NAME[query.period]
+    prev_name = prev_label.lower() if query.offset or query.comparison_offset is not None else (
+        _PREVIOUS_NAME[query.period]
+    )
+    comparison_label = "Kỳ đối chiếu" if query.comparison_offset is not None else "Kỳ trước"
     if count:
         text = (
             f"Doanh thu {label.lower()} đạt **{_vnd(revenue)}** từ {count} đơn đã thanh toán "
@@ -276,7 +337,7 @@ def answer_revenue(
             {"label": "Đơn đã thanh toán", "value": count, "unit": "count"},
             {"label": "Giá trị TB/đơn", "value": avg, "unit": "vnd"},
             {"label": "Đã chiết khấu", "value": discount, "unit": "vnd"},
-            {"label": f"Kỳ trước · {prev_label}", "value": prev_revenue, "unit": "vnd"},
+            {"label": f"{comparison_label} · {prev_label}", "value": prev_revenue, "unit": "vnd"},
         ],
         series=_series(query.period, start, end, current),
     )
@@ -296,7 +357,8 @@ def answer_top_selling(orders: list[Any], query: AdminQuery, now: datetime) -> A
     best = ranked[0]
     text = (
         f"Top {len(ranked)} sản phẩm bán chạy {label.lower()}: dẫn đầu là **{best['name']}** "
-        f"({best['sku']}) với {best['qty']} sản phẩm, mang về {_vnd(best['revenue'])}."
+        f"({best['sku']}) với {best['qty']} sản phẩm, giá trị bán trước chiết khấu "
+        f"{_vnd(best['revenue'])}."
     )
     return AdminAnswer(
         intent="top_selling",
@@ -304,7 +366,7 @@ def answer_top_selling(orders: list[Any], query: AdminQuery, now: datetime) -> A
         period=query.period,
         period_label=label,
         table={
-            "columns": ["#", "SKU", "Sản phẩm", "Đã bán", "Doanh thu"],
+            "columns": ["#", "SKU", "Sản phẩm", "Đã bán", "Giá trị trước chiết khấu"],
             "rows": [
                 [idx, e["sku"], e["name"], e["qty"], _vnd(e["revenue"])]
                 for idx, e in enumerate(ranked, start=1)
@@ -318,18 +380,28 @@ def answer_stock(
     products: list[Any], orders: list[Any], query: AdminQuery, now: datetime
 ) -> AdminAnswer:
     sold = _sales_by_sku(
-        _orders_in(orders, now - timedelta(days=OVERSTOCK_LOOKBACK_DAYS), now + timedelta(days=1))
+        _orders_in(orders, *stock_window(now))
     )
     rows = []
     for p in products:
         sku = str(p.sku).upper()
+        if query.sku and sku != query.sku:
+            continue
         stock = int(p.stock)
         rows.append({
             "sku": sku, "name": str(p.name), "stock": stock,
             "sold": int(sold.get(sku, {}).get("qty", 0)),
             "value": stock * int(p.price),
         })
-    if query.intent == "low_stock":
+    if query.sku:
+        picked = rows
+        text = (
+            f"**{rows[0]['name']}** ({query.sku}) hiện còn {rows[0]['stock']} sản phẩm, "
+            f"bán {rows[0]['sold']} trong 30 ngày qua."
+            if rows else f"Không tìm thấy mã {query.sku} trong danh mục."
+        )
+        label = f"Tồn kho · {query.sku}"
+    elif query.intent == "low_stock":
         picked = sorted(
             (r for r in rows if r["stock"] <= LOW_STOCK_THRESHOLD),
             key=lambda r: (r["stock"], -r["sold"], r["sku"]),
@@ -373,7 +445,40 @@ def answer_question(
     text: str, *, orders: list[Any], products: list[Any], now: datetime | None = None
 ) -> AdminAnswer:
     moment = now or datetime.now(UTC)
-    query = parse_admin_question(text)
+    return answer_query(parse_admin_question(text, now=moment), orders, products, moment)
+
+
+def comparison_offset(query: AdminQuery) -> int:
+    return query.offset - 1 if query.comparison_offset is None else query.comparison_offset
+
+
+def stock_window(now: datetime) -> tuple[datetime, datetime]:
+    return now - timedelta(days=OVERSTOCK_LOOKBACK_DAYS), now
+
+
+def needs_stock(query: AdminQuery) -> bool:
+    return query.intent in {"overstock", "low_stock"} or (
+        query.intent == "overview" and query.sales is None
+    )
+
+
+def order_windows(query: AdminQuery, now: datetime) -> list[tuple[datetime, datetime]]:
+    windows = []
+    if query.intent in {"revenue", "top_selling", "overview"}:
+        windows.append(period_range(query.period, now, query.offset)[:2])
+    if query.intent in {"revenue", "overview"}:
+        windows.append(period_range(query.period, now, comparison_offset(query))[:2])
+    if query.sales is not None:
+        sales = query.sales
+        windows.append(period_range(sales.period, now, sales.offset)[:2])
+    if needs_stock(query):
+        windows.append(stock_window(now))
+    return list(dict.fromkeys(windows))
+
+
+def answer_query(
+    query: AdminQuery, orders: list[Any], products: list[Any], moment: datetime
+) -> AdminAnswer:
     if query.intent == "revenue":
         return answer_revenue(orders, query, moment)
     if query.intent == "top_selling":
@@ -382,12 +487,15 @@ def answer_question(
         return answer_stock(products, orders, query, moment)
     if query.intent == "overview":
         revenue = answer_revenue(orders, query, moment)
-        top = answer_top_selling(orders, AdminQuery("top_selling", query.period, query.offset, 3),
-                                 moment)
-        low = answer_stock(products, orders, AdminQuery("low_stock", limit=3), moment)
+        sales = query.sales or AdminQuery("top_selling", query.period, query.offset, 3)
+        top = answer_top_selling(orders, sales, moment)
+        messages = [revenue.answer, top.answer]
+        if needs_stock(query):
+            messages.append(answer_stock(products, orders, AdminQuery("low_stock", limit=3),
+                                         moment).answer)
         return AdminAnswer(
             intent="overview",
-            answer=f"{revenue.answer}\n\n{top.answer}\n\n{low.answer}",
+            answer="\n\n".join(messages),
             period=query.period,
             period_label=revenue.period_label,
             metrics=revenue.metrics,
@@ -399,6 +507,7 @@ def answer_question(
         answer=(
             "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, "
             "quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp "
-            "hết hàng. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\"."
+            "hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" "
+            "hay \"Top 5 bán chạy tháng trước\"."
         ),
     )

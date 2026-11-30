@@ -62,7 +62,7 @@ function MetricTiles({ metrics }: { metrics: AdminAssistantMetric[] }) {
                 <TrendingDown className="size-3" aria-hidden="true" />
               )}
               {metric.change_pct >= 0 ? "+" : "−"}
-              {Math.abs(metric.change_pct).toLocaleString("vi-VN")}% so với kỳ trước
+              {Math.abs(metric.change_pct).toLocaleString("vi-VN")}% so với kỳ đối chiếu
             </p>
           ) : null}
         </div>
@@ -159,51 +159,83 @@ function isNumericColumn(table: NonNullable<AdminAssistantResponse["table"]>, id
 
 function AnswerTable({ table }: { table: NonNullable<AdminAssistantResponse["table"]> }) {
   if (table.rows.length === 0) return null;
+  const productIndex = table.columns.indexOf("Sản phẩm");
+  const skuIndex = table.columns.indexOf("SKU");
+  const rankIndex = table.columns.indexOf("#");
   return (
-    <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
-      <table className="w-full border-collapse text-left text-xs">
-        <thead>
-          <tr className="border-b border-[var(--line)] bg-[var(--surface-warm)] text-[11px] text-[var(--ink-dim)]">
-            {table.columns.map((col, cIdx) => (
-              <th
-                key={col}
-                className={cn(
-                  "px-3 py-2 font-semibold whitespace-nowrap",
-                  isNumericColumn(table, cIdx) && "text-right"
-                )}
-              >
-                {col}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, rIdx) => (
-            <tr key={rIdx} className="border-b border-[var(--line)] last:border-0">
-              {row.map((cell, cIdx) => (
-                <td
-                  key={cIdx}
+    <>
+      <ul aria-label="Kết quả theo sản phẩm" className="grid gap-2 sm:hidden">
+        {table.rows.map((row, index) => (
+          <li key={index} className="rounded-xl border border-[var(--line)] p-3">
+            <p className="text-xs text-[var(--ink-dim)]">
+              {rankIndex >= 0 ? `Hạng ${row[rankIndex]} · ` : null}
+              {skuIndex >= 0 ? row[skuIndex] : null}
+            </p>
+            {productIndex >= 0 ? (
+              <p className="mt-1 text-sm font-semibold text-[var(--ink)]">{row[productIndex]}</p>
+            ) : null}
+            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
+              {table.columns.map((label, columnIndex) => {
+                if ([productIndex, skuIndex, rankIndex].includes(columnIndex)) return null;
+                const value = row[columnIndex];
+                return (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-xs text-[var(--ink-dim)]">{label}</dt>
+                    <dd className="text-sm font-semibold text-[var(--ink)] tabular-nums">
+                      {typeof value === "number" ? value.toLocaleString("vi-VN") : value}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-xl border border-[var(--line)] sm:block">
+        <table className="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-[var(--line)] bg-[var(--surface-warm)] text-[11px] text-[var(--ink-dim)]">
+              {table.columns.map((col, cIdx) => (
+                <th
+                  key={col}
                   className={cn(
-                    "px-3 py-2 text-[var(--ink)]",
-                    typeof cell === "number" || /₫$/.test(String(cell))
-                      ? "text-right whitespace-nowrap tabular-nums"
-                      : "",
-                    /^[A-Z]{2,4}-\d{3}$/.test(String(cell)) && "font-mono text-[11px] whitespace-nowrap",
-                    typeof cell === "string" && cell.length > 24 && "min-w-44"
+                    "px-3 py-2 font-semibold whitespace-nowrap",
+                    isNumericColumn(table, cIdx) && "text-right"
                   )}
                 >
-                  {typeof cell === "number" ? cell.toLocaleString("vi-VN") : cell}
-                </td>
+                  {col}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {table.rows.map((row, rIdx) => (
+              <tr key={rIdx} className="border-b border-[var(--line)] last:border-0">
+                {row.map((cell, cIdx) => (
+                  <td
+                    key={cIdx}
+                    className={cn(
+                      "px-3 py-2 text-[var(--ink)]",
+                      typeof cell === "number" || /₫$/.test(String(cell))
+                        ? "text-right whitespace-nowrap tabular-nums"
+                        : "",
+                      /^[A-Z]{2,4}-\d{3}$/.test(String(cell)) && "font-mono text-[11px] whitespace-nowrap",
+                      typeof cell === "string" && cell.length > 24 && "min-w-44"
+                    )}
+                  >
+                    {typeof cell === "number" ? cell.toLocaleString("vi-VN") : cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
-export function AdminAssistant() {
+export function AdminAssistant({ active }: { active: boolean }) {
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -213,8 +245,11 @@ export function AdminAssistant() {
   useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [turns]);
+    if (active && turns.length > 0) {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      endRef.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    }
+  }, [active, turns]);
 
   async function ask(raw: string) {
     const question = raw.trim();

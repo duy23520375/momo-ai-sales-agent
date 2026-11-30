@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Bot,
@@ -24,6 +24,7 @@ import { TicketCard } from "@/components/chat/TicketCard";
 import { ToolChips } from "@/components/chat/ToolChips";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getApprovedCheckoutUpdates } from "@/lib/chat-approval-updates";
 import { resolveApiAssetUrl } from "@/lib/sse";
 import type { ChatArtifact, ChatMessageItem } from "@/lib/types";
 
@@ -201,6 +202,7 @@ export function MessageList({
   onSimulatePayment,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const checkoutUpdates = useMemo(() => getApprovedCheckoutUpdates(messages), [messages]);
 
   // Chỉ cuộn khung tin nhắn, không kéo cả trang (quan trọng khi nằm trong khung chat nổi).
   useEffect(() => {
@@ -289,6 +291,11 @@ export function MessageList({
         {messages.map((msg, msgIndex) => {
           const isUser = msg.role === "user";
           const isLastMessage = msgIndex === messages.length - 1;
+          const updatedOrder = checkoutUpdates.get(msg.id);
+          const payable =
+            updatedOrder?.payment_status === "pending" &&
+            updatedOrder.order_status !== "cancelled" &&
+            updatedOrder.order_status !== "refund_approved";
 
           if (isUser) {
             const safeImageUrl = msg.imageUrl ? resolveApiAssetUrl(msg.imageUrl) : "";
@@ -317,6 +324,17 @@ export function MessageList({
                     <span className="size-1.5 rounded-full bg-[var(--plum)]" aria-hidden="true" />
                     Cập nhật từ chủ shop
                   </span>
+                ) : null}
+                {updatedOrder ? (
+                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-warm)] px-3 py-2 text-xs text-[var(--ink-dim)]">
+                    <p className="font-semibold">Nội dung bên dưới ghi lại giá lúc tạo đơn</p>
+                    {typeof updatedOrder.total === "number" ? (
+                      <p className="mt-1 text-sm font-semibold text-[var(--ink)]">
+                        {payable ? "Số tiền cần thanh toán hiện tại" : "Tổng đơn hiện tại"}{" · "}
+                        {updatedOrder.total.toLocaleString("vi-VN")}₫
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
                 <ToolChips tools={msg.tools} guardrail={msg.guardrail} />
 

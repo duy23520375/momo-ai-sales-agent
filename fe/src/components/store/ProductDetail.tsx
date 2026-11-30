@@ -17,6 +17,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   chatHref,
   formatVnd,
+  productChatHref,
   productImage,
   specLabel,
   specValue,
@@ -303,15 +304,11 @@ export function ProductDetail({ params }: { params: Promise<{ sku: string }> }) 
               </AnimatePresence>
             </button>
             <Link
-              href={chatHref(
-                outOfStock
-                  ? `Mẫu ${product.sku} (${product.name}) đang tạm hết hàng, gợi ý giúp mình mẫu tương đương sẵn kho nhé.`
-                  : `Tư vấn giúp mình sản phẩm ${product.sku} - ${product.name}. Có tương thích với máy của mình không?`
-              )}
+              href={productChatHref(product.sku)}
               className="press inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-6 text-sm font-semibold text-[var(--ink)] hover:border-[var(--plum)] hover:text-[var(--plum)]"
             >
               <Bot className="size-4 text-[var(--plum)]" aria-hidden="true" />
-              {outOfStock ? "Nhờ AI tìm mẫu thay thế" : "Hỏi AI tương thích"}
+              Hỏi AI về sản phẩm
             </Link>
           </motion.div>
 
