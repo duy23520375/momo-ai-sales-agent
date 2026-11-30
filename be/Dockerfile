@@ -7,11 +7,13 @@ RUN useradd -m -u 1000 appuser
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev
+RUN --mount=type=cache,target=/root/.cache/uv \
+    UV_LINK_MODE=copy uv sync --frozen --no-dev && \
+    chown -R 1000:1000 /app
 
-COPY . .
+COPY --chown=1000:1000 . .
 
-RUN mkdir -p /app/.uploads && chown -R 1000:1000 /app /home/appuser
+RUN mkdir -p /app/.uploads && chown 1000:1000 /app/.uploads
 
 ENV PATH="/app/.venv/bin:$PATH"
 ENV UPLOAD_DIR="/app/.uploads"
