@@ -7,17 +7,20 @@ WORKDIR /app
 ENV HF_HOME="/app/.cache/huggingface"
 ENV MODEL_NAME="intfloat/multilingual-e5-small"
 
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install torch --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt
 
-RUN mkdir -p /app/.cache/huggingface && \
-    python -c "import os; from sentence_transformers import SentenceTransformer as S; S(os.environ['MODEL_NAME'])"
+RUN --mount=type=cache,target=/hf-cache \
+    mkdir -p /app/.cache/huggingface && \
+    HF_HOME=/hf-cache python -c "import os; from sentence_transformers import SentenceTransformer as S; S(os.environ['MODEL_NAME'])" && \
+    cp -r /hf-cache/hub /app/.cache/huggingface/ && \
+    chown -R 1000:1000 /app
 
-COPY main.py .
-
-RUN chown -R 1000:1000 /app /home/appuser
+COPY --chown=1000:1000 main.py .
 
 ENV HF_HUB_OFFLINE=1
 ENV TRANSFORMERS_OFFLINE=1
