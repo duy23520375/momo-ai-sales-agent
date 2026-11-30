@@ -12,12 +12,16 @@ const QUICK_CHIPS = [
     prompt: "Mình dùng MacBook, cần bàn phím cơ không dây dưới 2 triệu",
   },
   {
+    label: "Hết hàng → thay thế",
+    prompt: "Củ sạc GaN CHG-002 còn hàng không? Nếu hết gợi ý mẫu thay thế tương đương còn kho",
+  },
+  {
     label: "Báo giá + Trả góp 0%",
     prompt: "Báo giá 2 hub USB-C HUB-001 và 1 sạc GaN CHG-001, trả góp 6 tháng",
   },
   {
     label: "Đơn sỉ B2B (12 bộ)",
-    prompt: "Báo giá sỉ 12 bàn phím KB-001 và 12 chuột MS-002 cho văn phòng",
+    prompt: "Báo giá sỉ 12 bàn phím KB-001 và 12 chuột MS-002 kèm xuất hóa đơn VAT cho văn phòng",
   },
   {
     label: "Kiểm tra bảo hành",
@@ -45,7 +49,8 @@ const VISION_SAMPLE_CHIPS = [
   {
     label: "Ảnh bill DH-0005",
     sampleRef: "sample:bill_valid_DH0005.png",
-    prompt: "Mình đã chuyển khoản đơn DH-0005, nhờ shop kiểm tra ảnh biên lai này giúp mình.",
+    prompt:
+      "Mình đã chuyển khoản đơn DH-0005 (SĐT 0905000555), nhờ shop kiểm tra ảnh biên lai này giúp mình.",
   },
 ];
 
@@ -146,12 +151,11 @@ export function Composer({
   }
 
   function handleDragOver(e: DragEvent<HTMLFormElement>) {
-    if (disabled) {
-      return;
-    }
     if (Array.from(e.dataTransfer?.types ?? []).includes("Files")) {
       e.preventDefault();
-      setIsDragging(true);
+      if (!disabled) {
+        setIsDragging(true);
+      }
     }
   }
 

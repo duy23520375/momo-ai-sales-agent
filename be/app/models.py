@@ -70,6 +70,10 @@ class Customer(Base):
 
 class ChatSession(Base):
     __tablename__ = "chat_sessions"
+    __table_args__ = (
+        Index("ix_chat_sessions_updated_at", "updated_at"),
+        Index("ix_chat_sessions_customer_id", "customer_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     customer_id: Mapped[int | None] = mapped_column(
@@ -88,6 +92,7 @@ class ChatSession(Base):
 
 class ChatMessage(Base):
     __tablename__ = "chat_messages"
+    __table_args__ = (Index("ix_chat_messages_session_role", "session_id", "role"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     session_id: Mapped[str] = mapped_column(
@@ -103,6 +108,10 @@ class ChatMessage(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (
+        Index("ix_orders_customer_id", "customer_id"),
+        Index("ix_orders_payment_status", "payment_status"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     order_code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
@@ -140,6 +149,10 @@ class PaymentReceipt(Base):
 
 class Ticket(Base):
     __tablename__ = "tickets"
+    __table_args__ = (
+        Index("ix_tickets_kind_status", "kind", "status"),
+        Index("ix_tickets_order_code", "order_code"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)

@@ -15,6 +15,7 @@ from app.services.approval_core import (
     format_approval_code,
     prepare_approval_request,
 )
+from app.services.order_access import authorize_order_access
 from app.services.payment_webhook_core import list_unmatched_transfer_candidates
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,7 @@ async def request_owner_approval(
     summary: str,
     order_code: str | None = None,
     requested_discount_pct: int | None = None,
+    phone: str | None = None,
     *,
     config: RunnableConfig,
 ) -> dict[str, Any]:
@@ -37,6 +39,7 @@ async def request_owner_approval(
       calculate_quote cho đúng sản phẩm và số lượng trước khi xin duyệt.
     - `receipt_review`: bill nghi giả/trùng mã, bắt buộc `order_code` tồn tại trong hệ thống.
     - `refund_exception`: đổi trả/hoàn tiền ngoài chính sách, bắt buộc `order_code` tồn tại.
+    Khi truyền `order_code` của đơn cũ chưa tạo trong phiên hiện tại, truyền kèm `phone` chủ đơn.
     """
     try:
         data, err = prepare_approval_request(
@@ -96,6 +99,15 @@ async def request_owner_approval(
                                 "Anh/chị kiểm tra lại mã đơn giúp em ạ."
                             ),
                         }
+                    denied = await authorize_order_access(
+                        session,
+                        existing_order,
+                        order_code=data.order_code,
+                        phone=phone,
+                        config=config,
+                    )
+                    if denied is not None:
+                        return denied
                     if data.approval_kind == "b2b_discount" and (
                         getattr(existing_order, "payment_status", None) != "pending"
                         or getattr(existing_order, "order_status", None)

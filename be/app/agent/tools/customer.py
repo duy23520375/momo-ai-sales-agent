@@ -3,7 +3,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from sqlalchemy import func, literal_column, or_, select
+from sqlalchemy import case, func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db import SessionLocal
@@ -75,25 +75,41 @@ async def save_customer_profile(
             profile=dict(data.profile_patch),
         )
 
+        auth_id = _authenticated_customer_id(config)
+        raw_sid = ((config or {}).get("configurable") or {}).get("chat_session_id")
+        in_chat_session = isinstance(raw_sid, str) and bool(raw_sid.strip())
+
         update_set: dict[str, Any] = {}
         if data.name is not None:
-            update_set["name"] = data.name
+            if auth_id is not None:
+                update_set["name"] = data.name
+            else:
+                update_set["name"] = case(
+                    (Customer.name == DEFAULT_CUSTOMER_NAME, data.name),
+                    else_=Customer.name,
+                )
         if data.email is not None:
-            update_set["email"] = data.email
+            if auth_id is not None:
+                update_set["email"] = data.email
+            else:
+                update_set["email"] = func.coalesce(Customer.email, insert_stmt.excluded.email)
         if data.customer_type is not None:
             update_set["customer_type"] = data.customer_type
         if data.profile_patch:
-            update_set["profile"] = Customer.profile.op("||")(insert_stmt.excluded.profile)
+            if auth_id is not None:
+                update_set["profile"] = Customer.profile.op("||")(insert_stmt.excluded.profile)
+            else:
+                # Phiên ẩn danh không được ghi đè trường nhạy cảm đã tồn tại của khách cũ.
+                update_set["profile"] = insert_stmt.excluded.profile.op("||")(Customer.profile)
         if not update_set:
             update_set["phone"] = Customer.phone
 
-        # Hồ sơ đã có mật khẩu chỉ được chính chủ (đã đăng nhập) ghi/đọc: điều kiện nằm ngay trong
-        # câu UPSERT nên không có khe race giữa bước kiểm tra và bước ghi.
-        auth_id = _authenticated_customer_id(config)
+        # Hồ sơ đã có mật khẩu chỉ được chính chủ (đã đăng nhập) ghi/đọc; đồng thời phiên đã đăng
+        # nhập không được dùng SĐT của người khác để ghi đè/đọc hồ sơ khách khác (chống IDOR).
         writable = (
             Customer.password_hash.is_(None)
             if auth_id is None
-            else or_(Customer.password_hash.is_(None), Customer.id == auth_id)
+            else (Customer.id == auth_id)
         )
         stmt = insert_stmt.on_conflict_do_update(
             index_elements=[Customer.phone], set_=update_set, where=writable
@@ -139,17 +155,21 @@ async def save_customer_profile(
 
         is_returning = not bool(row["is_new"])
         raw_profile = dict(row["profile"] or {})
+        out_email = row["email"]
         if auth_id is None and is_returning:
             # Phiên ẩn danh tra cứu khách vãng lai cũ: ẩn địa chỉ giao hàng và MST cũ đã lưu
             # (trừ khi chính lượt gọi này vừa cung cấp giá trị mới).
             for sensitive_key in ("address", "tax_id"):
                 if sensitive_key not in data.profile_patch:
                     raw_profile.pop(sensitive_key, None)
+            if in_chat_session and data.email is None:
+                out_email = None
+                recent_order = None
         customer_data = {
             "id": row["id"],
             "name": row["name"],
             "phone": row["phone"],
-            "email": row["email"],
+            "email": out_email,
             "customer_type": row["customer_type"],
             "profile": raw_profile,
         }

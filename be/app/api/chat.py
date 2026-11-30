@@ -14,6 +14,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from app.agent.graph import get_graph
 from app.agent.llm import _extract_text
+from app.config import settings
 from app.db import get_session
 from app.schemas import ChatRequest, ChatSessionHistoryResponse
 from app.services.account_store import get_session_account_owner
@@ -254,14 +255,28 @@ async def stream_chat(
 ) -> EventSourceResponse:
     turn_id = uuid4().hex
     # Khách đã đăng nhập: Agent nhận hồ sơ qua config; token sai/hết hạn → chat như khách vãng lai.
-    logged_in_customer_id, logged_in_pwd_tag = await resolve_logged_in_claims(authorization)
-    owner_id, owner_has_password = await get_session_account_owner(req.session_id)
+    (logged_in_customer_id, logged_in_pwd_tag), (owner_id, owner_has_password) = (
+        await asyncio.gather(
+            resolve_logged_in_claims(authorization),
+            get_session_account_owner(req.session_id),
+        )
+    )
     if owner_has_password and owner_id is not None and logged_in_customer_id != owner_id:
         raise HTTPException(
             status_code=403,
             detail="Phiên trò chuyện này thuộc về tài khoản khác, vui lòng mở phiên mới.",
         )
     clean_image_ref = (req.image_ref or "").strip() or None
+    if (
+        clean_image_ref is not None
+        and clean_image_ref.startswith("sample:bill_")
+        and settings.llm_mode_effective == "live"
+        and not settings.allow_payment_simulation
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Ảnh biên lai mẫu chỉ dùng trên môi trường demo giả lập.",
+        )
     if clean_image_ref is not None and resolve_image_ref(clean_image_ref) is None:
         raise HTTPException(
             status_code=404,
@@ -369,10 +384,12 @@ async def stream_chat(
                                     "duration_ms": duration_ms,
                                 }
                             )
-                            # Phiên của khách đã đăng nhập luôn gắn với tài khoản đó.
+                            # Chỉ gắn phiên ẩn danh vào hồ sơ khách MỚI vừa tạo (không gắn vào
+                            # khách cũ để tránh chiếm quyền gắn phiên chỉ bằng SĐT).
                             if (
                                 ok
                                 and logged_in_customer_id is None
+                                and output.get("returning") is False
                                 and isinstance(output.get("customer"), dict)
                             ):
                                 raw_cid = output["customer"].get("id")

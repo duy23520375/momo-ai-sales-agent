@@ -1,8 +1,10 @@
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import or_, select
+from sqlalchemy.orm import defer
 
 from app.db import SessionLocal
 from app.models import Product
+from app.rag.retrieve import escape_ilike
 from app.rag.sku import normalize_product_sku
 from app.schemas import (
     CompatDeviceOut,
@@ -24,18 +26,18 @@ async def list_products(
     q_clean = q.strip()
     exact_sku = normalize_product_sku(q_clean)
     async with SessionLocal() as session:
-        stmt = select(Product)
+        stmt = select(Product).options(defer(Product.embedding))
         if exact_sku:
             stmt = stmt.where(Product.sku == exact_sku)
         elif q_clean:
-            pat = f"%{q_clean}%"
+            pat = f"%{escape_ilike(q_clean)}%"
             stmt = stmt.where(
                 or_(
-                    Product.sku.ilike(pat),
-                    Product.name.ilike(pat),
-                    Product.category.ilike(pat),
-                    Product.brand.ilike(pat),
-                    Product.description.ilike(pat),
+                    Product.sku.ilike(pat, escape="\\"),
+                    Product.name.ilike(pat, escape="\\"),
+                    Product.category.ilike(pat, escape="\\"),
+                    Product.brand.ilike(pat, escape="\\"),
+                    Product.description.ilike(pat, escape="\\"),
                 )
             )
         stmt = stmt.order_by(Product.sku).limit(limit)

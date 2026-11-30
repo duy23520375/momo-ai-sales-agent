@@ -57,10 +57,19 @@ export function AuroraBackdrop({ className, dense = false }: { className?: strin
       className={cn("pointer-events-none absolute inset-0 -z-10 overflow-hidden", className)}
     >
       <div className="studio-grid absolute inset-0" />
-      <div className="aurora top-[-18%] left-[-12%] size-[44rem] bg-[#ff2d95]/40" />
-      <div className="aurora top-[4%] right-[-16%] size-[40rem] bg-[#7c5cff]/45" style={{ animationDelay: "-7s" }} />
+      <div
+        className="aurora top-[-18%] left-[-12%] size-[44rem]"
+        style={{ ["--aurora-color" as string]: "rgb(255 45 149 / 0.44)" }}
+      />
+      <div
+        className="aurora top-[4%] right-[-16%] size-[40rem]"
+        style={{ ["--aurora-color" as string]: "rgb(124 92 255 / 0.48)", animationDelay: "-7s" }}
+      />
       {dense ? (
-        <div className="aurora bottom-[-30%] left-[28%] size-[36rem] bg-[#22d3ee]/25" style={{ animationDelay: "-13s" }} />
+        <div
+          className="aurora bottom-[-30%] left-[28%] size-[36rem]"
+          style={{ ["--aurora-color" as string]: "rgb(34 211 238 / 0.28)", animationDelay: "-13s" }}
+        />
       ) : null}
       <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-[var(--paper)] to-transparent" />
     </div>
@@ -87,32 +96,50 @@ export function useFlashlight(containerRef: RefObject<HTMLElement | null>) {
       return;
     }
     let frame = 0;
+    let rectsDirty = true;
+    let cached: { layer: HTMLElement; rect: DOMRect }[] = [];
     let pointer: { x: number; y: number } | null = null;
+
+    const refreshRects = () => {
+      const cards = Array.from(root.querySelectorAll<HTMLElement>(".flash-card"));
+      cached = cards.flatMap((card) => {
+        const layer = card.querySelector<HTMLElement>(":scope > .flash-layer");
+        return layer ? [{ layer, rect: card.getBoundingClientRect() }] : [];
+      });
+      rectsDirty = false;
+    };
 
     const paint = () => {
       frame = 0;
-      const cards = Array.from(root.querySelectorAll<HTMLElement>(".flash-card"));
-      const rects = cards.map((c) => c.getBoundingClientRect());
-      cards.forEach((card, i) => {
+      if (rectsDirty) {
+        refreshRects();
+      }
+      for (const { layer, rect: r } of cached) {
         if (!pointer) {
-          card.style.setProperty("--flash-on", "0");
-          return;
+          layer.style.setProperty("--flash-on", "0");
+          continue;
         }
-        const r = rects[i];
         const x = pointer.x - r.left;
         const y = pointer.y - r.top;
         const dx = Math.max(0, -x, x - r.width);
         const dy = Math.max(0, -y, y - r.height);
         const lit = Math.hypot(dx, dy) < FLASH_RADIUS;
-        card.style.setProperty("--fx", `${x}px`);
-        card.style.setProperty("--fy", `${y}px`);
-        card.style.setProperty("--flash-on", lit ? "1" : "0");
-      });
+        if (lit) {
+          layer.style.setProperty("--fx", `${x}px`);
+          layer.style.setProperty("--fy", `${y}px`);
+          layer.style.setProperty("--flash-on", "1");
+        } else {
+          layer.style.setProperty("--flash-on", "0");
+        }
+      }
     };
     const schedule = () => {
       if (!frame) {
         frame = requestAnimationFrame(paint);
       }
+    };
+    const onEnter = () => {
+      rectsDirty = true;
     };
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") {
@@ -125,16 +152,30 @@ export function useFlashlight(containerRef: RefObject<HTMLElement | null>) {
       pointer = null;
       schedule();
     };
+    const onScrollOrResize = () => {
+      rectsDirty = true;
+      if (pointer) {
+        schedule();
+      }
+    };
 
+    const ro = new ResizeObserver(() => {
+      rectsDirty = true;
+    });
+    ro.observe(root);
+
+    root.addEventListener("pointerenter", onEnter);
     root.addEventListener("pointermove", onMove);
     root.addEventListener("pointerleave", onLeave);
-    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
     window.addEventListener("blur", onLeave);
     return () => {
       cancelAnimationFrame(frame);
+      ro.disconnect();
+      root.removeEventListener("pointerenter", onEnter);
       root.removeEventListener("pointermove", onMove);
       root.removeEventListener("pointerleave", onLeave);
-      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", onScrollOrResize);
       window.removeEventListener("blur", onLeave);
     };
   }, [containerRef]);
@@ -211,6 +252,9 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
     const sprites = getGlowSprites();
     let width = 0;
     let height = 0;
+    let hostLeft = 0;
+    let hostTop = 0;
+    let rectDirty = false;
     let particles: Particle[] = [];
     let raf = 0;
     let visible = false;
@@ -238,6 +282,9 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
 
     const resize = () => {
       const rect = host.getBoundingClientRect();
+      hostLeft = rect.left;
+      hostTop = rect.top;
+      rectDirty = false;
       // Hạt chỉ là đốm sáng mờ: độ phân giải ×1 là đủ nét, rẻ hơn ~3 lần so với ×1.75.
       const dpr = 1;
       width = Math.max(1, rect.width);
@@ -315,9 +362,14 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
     const ro = new ResizeObserver(resize);
     const onVisibility = () => (document.hidden ? stop() : start());
     const onMove = (e: PointerEvent) => {
-      const r = host.getBoundingClientRect();
-      pointer.x = e.clientX - r.left;
-      pointer.y = e.clientY - r.top;
+      if (rectDirty) {
+        const r = host.getBoundingClientRect();
+        hostLeft = r.left;
+        hostTop = r.top;
+        rectDirty = false;
+      }
+      pointer.x = e.clientX - hostLeft;
+      pointer.y = e.clientY - hostTop;
     };
     const onLeave = () => {
       pointer.x = -9999;
@@ -325,6 +377,7 @@ export function ParticleField({ className, density = 1 }: { className?: string; 
     };
     const onScroll = () => {
       scrolling = true;
+      rectDirty = true;
       window.clearTimeout(scrollTimer);
       scrollTimer = window.setTimeout(() => {
         scrolling = false;
@@ -371,11 +424,10 @@ function Word({
   progress: MotionValue<number>;
   range: [number, number];
 }) {
-  const opacity = useTransform(progress, range, [0.16, 1]);
-  const blur = useTransform(progress, range, ["blur(6px)", "blur(0px)"]);
+  const opacity = useTransform(progress, range, [0.18, 1]);
   const y = useTransform(progress, range, ["0.14em", "0em"]);
   return (
-    <motion.span style={{ opacity, filter: blur, y }} className="scroll-word inline-block">
+    <motion.span style={{ opacity, y }} className="scroll-word inline-block">
       {children}
     </motion.span>
   );

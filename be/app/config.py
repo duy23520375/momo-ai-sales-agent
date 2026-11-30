@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     glm_vision_model: str = ""
     google_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    llm_timeout_seconds: float = Field(default=20.0, ge=3.0)
+    vision_timeout_seconds: float = Field(default=28.0, ge=5.0)
+    llm_max_retries: int = Field(default=1, ge=0, le=3)
     upload_dir: str = ".uploads"
     demo_access_code: SecretStr = SecretStr("")
     auth_secret: SecretStr = SecretStr("")
@@ -66,6 +69,10 @@ class Settings(BaseSettings):
     @property
     def is_owner_password_configured(self) -> bool:
         return bool(self.owner_password.get_secret_value().strip())
+
+    @property
+    def owner_demo_login_effective(self) -> bool:
+        return bool(self.allow_owner_demo_login and not self.is_owner_password_configured)
 
 
 @lru_cache

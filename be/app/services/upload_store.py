@@ -149,6 +149,22 @@ def save_uploaded_image(data: bytes, declared_content_type: str | None = None) -
     )
 
 
+def _inspect_image_file(candidate: Path) -> tuple[str, int] | None:
+    """Đọc tối đa 16 byte đầu + stat kích thước thay vì nạp cả file 5MB vào RAM."""
+    try:
+        size_bytes = candidate.stat().st_size
+        if size_bytes <= 0:
+            return None
+        with candidate.open("rb") as fh:
+            header = fh.read(16)
+    except OSError:
+        return None
+    detected = detect_image_mime(header)
+    if detected is None:
+        return None
+    return detected[0], size_bytes
+
+
 def resolve_image_ref(image_ref: str) -> StoredImage | None:
     """Ánh xạ image_ref (`img_<hex>` hoặc `sample:<filename>`) sang file an toàn."""
     clean_ref = image_ref.strip()
@@ -161,14 +177,14 @@ def resolve_image_ref(image_ref: str) -> StoredImage | None:
             candidate = (upload_dir / f"{clean_ref}{ext}").resolve()
             if candidate.parent != upload_dir or not candidate.is_file():
                 continue
-            raw = candidate.read_bytes()
-            detected = detect_image_mime(raw)
-            if detected is None:
+            inspected = _inspect_image_file(candidate)
+            if inspected is None:
                 return None
+            mime_type, size_bytes = inspected
             return StoredImage(
                 image_ref=clean_ref,
-                mime_type=detected[0],
-                size_bytes=len(raw),
+                mime_type=mime_type,
+                size_bytes=size_bytes,
                 path=candidate,
                 url=f"/api/uploads/{clean_ref}",
             )
@@ -182,15 +198,15 @@ def resolve_image_ref(image_ref: str) -> StoredImage | None:
         candidate = (SAMPLE_IMAGES_DIR / filename).resolve()
         if candidate.parent != SAMPLE_IMAGES_DIR or not candidate.is_file():
             return None
-        raw = candidate.read_bytes()
-        detected = detect_image_mime(raw)
-        if detected is None:
+        inspected = _inspect_image_file(candidate)
+        if inspected is None:
             return None
+        mime_type, size_bytes = inspected
         canonical_ref = f"sample:{filename}"
         return StoredImage(
             image_ref=canonical_ref,
-            mime_type=detected[0],
-            size_bytes=len(raw),
+            mime_type=mime_type,
+            size_bytes=size_bytes,
             path=candidate,
             url=f"/api/uploads/{canonical_ref}",
         )

@@ -14,7 +14,7 @@ const ARENA_SCENARIOS = [
     id: "receipt",
     label: "Kiểm tra đơn & bill nghi vấn",
     prompt:
-      "Mình có đơn DH-0005 thanh toán VietQR rồi mà hệ thống chưa báo, nhờ shop mở yêu cầu rà soát giao dịch trình Chủ shop giúp mình nhé.",
+      "Mình có đơn DH-0005 (SĐT 0905000555) thanh toán VietQR rồi mà hệ thống chưa báo, nhờ shop mở yêu cầu rà soát giao dịch trình Chủ shop giúp mình nhé.",
   },
   {
     id: "warranty",
@@ -26,13 +26,13 @@ const ARENA_SCENARIOS = [
 
 export function SplitArenaPane() {
   const [runSeq, setRunSeq] = useState(0);
-  const [iframeSrc, setIframeSrc] = useState("/chat");
+  const [iframeSrc, setIframeSrc] = useState("/chat?arena=1");
   const [frameLoaded, setFrameLoaded] = useState(false);
 
   function launchScenario(prompt: string) {
     setFrameLoaded(false);
     setRunSeq((n) => n + 1);
-    setIframeSrc(`/chat?q=${encodeURIComponent(prompt)}`);
+    setIframeSrc(`/chat?arena=1&reset=1&q=${encodeURIComponent(prompt)}`);
   }
 
   return (
@@ -51,12 +51,12 @@ export function SplitArenaPane() {
             onClick={() => {
               setFrameLoaded(false);
               setRunSeq((n) => n + 1);
-              setIframeSrc("/chat");
+              setIframeSrc("/chat?arena=1&reset=1");
             }}
             className="press inline-flex items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-dim)] hover:text-[var(--ink)]"
           >
             <RotateCw className="size-3" aria-hidden="true" />
-            Tải lại
+            Phiên mới
           </button>
         </div>
 
@@ -79,7 +79,7 @@ export function SplitArenaPane() {
         {!frameLoaded ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 text-xs text-[var(--ink-dim)]">
             <Loader2 className="size-4 animate-spin text-[var(--plum-bright)]" aria-hidden="true" />
-            Đang mở khung chat khách hàng…
+            Đang mở khung chat khách hàng cô lập…
           </div>
         ) : null}
         <iframe

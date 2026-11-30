@@ -3,15 +3,16 @@ from logging.config import fileConfig
 
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
 from app import models  # noqa: F401
 from app.config import settings
-from app.db import Base
+from app.db import Base, normalize_asyncpg_engine_config
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+_alembic_url, _alembic_connect_args = normalize_asyncpg_engine_config(settings.database_url)
+config.set_main_option("sqlalchemy.url", _alembic_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -38,9 +39,9 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+    connectable = create_async_engine(
+        _alembic_url,
+        connect_args=_alembic_connect_args,
         poolclass=pool.NullPool,
     )
     async with connectable.connect() as connection:

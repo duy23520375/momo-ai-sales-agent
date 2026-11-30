@@ -1,6 +1,7 @@
 from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.schemas import UploadImageResponse
@@ -39,13 +40,13 @@ async def upload_image(file: Annotated[UploadFile, File(...)]) -> UploadImageRes
 
 
 @router.get("/{image_ref}")
-async def get_uploaded_image(image_ref: str) -> Response:
-    """Trả về ảnh đã tải lên hoặc ảnh mẫu hợp lệ theo image_ref."""
+async def get_uploaded_image(image_ref: str) -> FileResponse:
+    """Trả về ảnh đã tải lên hoặc ảnh mẫu hợp lệ theo image_ref (stream không chặn event loop)."""
     stored = resolve_image_ref(image_ref)
     if stored is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy ảnh đính kèm.")
-    return Response(
-        content=stored.path.read_bytes(),
+    return FileResponse(
+        path=stored.path,
         media_type=stored.mime_type,
         headers={
             "X-Content-Type-Options": "nosniff",

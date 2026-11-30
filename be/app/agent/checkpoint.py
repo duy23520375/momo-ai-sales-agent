@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from langgraph.checkpoint.memory import MemorySaver
 
@@ -13,21 +14,47 @@ logger = logging.getLogger(__name__)
 _active_checkpointer: Any = MemorySaver()
 _pool: Any | None = None
 
+_STRIP_PSYCOPG_QUERY_KEYS = frozenset(
+    {"ssl", "statement_cache_size", "prepared_statement_cache_size"}
+)
+
 
 def normalize_psycopg_conninfo(database_url: str) -> str:
-    """Chuyển đổi SQLAlchemy DATABASE_URL sang PostgreSQL conninfo chuẩn cho psycopg."""
+    """Chuyển đổi SQLAlchemy DATABASE_URL sang PostgreSQL conninfo chuẩn cho psycopg (kèm TLS)."""
     cleaned = (database_url or "").strip()
     if not cleaned:
         return ""
     if cleaned.startswith("postgresql+asyncpg://"):
-        return f"postgresql://{cleaned[len('postgresql+asyncpg://') :]}"
-    if cleaned.startswith("postgresql+psycopg://"):
-        return f"postgresql://{cleaned[len('postgresql+psycopg://') :]}"
-    if cleaned.startswith("postgres://"):
-        return f"postgresql://{cleaned[len('postgres://') :]}"
-    if cleaned.startswith("postgresql://"):
-        return cleaned
-    return ""
+        cleaned = f"postgresql://{cleaned[len('postgresql+asyncpg://') :]}"
+    elif cleaned.startswith("postgresql+psycopg://"):
+        cleaned = f"postgresql://{cleaned[len('postgresql+psycopg://') :]}"
+    elif cleaned.startswith("postgres://"):
+        cleaned = f"postgresql://{cleaned[len('postgres://') :]}"
+    elif not cleaned.startswith("postgresql://"):
+        return ""
+
+    parts = urlsplit(cleaned)
+    query_pairs = parse_qsl(parts.query, keep_blank_values=True)
+    has_sslmode = any(k.lower() == "sslmode" and v.strip() for k, v in query_pairs)
+    ssl_alias = ""
+    kept: list[tuple[str, str]] = []
+    for key, val in query_pairs:
+        low_key = key.lower()
+        if low_key == "ssl" and val.strip():
+            ssl_alias = val.strip().lower()
+        if low_key in _STRIP_PSYCOPG_QUERY_KEYS:
+            continue
+        kept.append((key, val))
+
+    if not has_sslmode and ssl_alias:
+        if ssl_alias in {"require", "true", "1", "yes"}:
+            kept.append(("sslmode", "require"))
+        elif ssl_alias in {"verify-full", "verify-ca", "prefer", "disable"}:
+            kept.append(("sslmode", ssl_alias))
+        elif ssl_alias in {"false", "0", "no"}:
+            kept.append(("sslmode", "disable"))
+
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), parts.fragment))
 
 
 def _clear_graph_cache() -> None:

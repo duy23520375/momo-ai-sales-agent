@@ -118,7 +118,7 @@ export function OwnerGate() {
               </ul>
             </div>
 
-            {config?.demo_login_enabled !== false ? (
+            {config?.demo_login_enabled === true ? (
               <div className="relative mt-8 rounded-2xl border border-white/15 bg-white/[0.06] p-4 backdrop-blur-md">
                 <p className="text-xs font-semibold text-[#ff9fd0]">
                   Dành cho Ban Giám Khảo MoMo Tech Contest
@@ -174,16 +174,6 @@ export function OwnerGate() {
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
                 placeholder="Nhập mật khẩu Chủ shop"
-                hint={
-                  config?.demo_login_enabled ? (
-                    <span className="text-[var(--ink-dim)]">
-                      Mật khẩu thử nghiệm mặc định:{" "}
-                      <code className="rounded bg-[var(--surface-warm)] px-1.5 py-0.5 font-mono text-xs font-semibold whitespace-nowrap text-[var(--ink)]">
-                        techdesk-owner-2026
-                      </code>
-                    </span>
-                  ) : undefined
-                }
                 required
               />
 

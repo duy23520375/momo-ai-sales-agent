@@ -23,10 +23,11 @@ export async function generateMetadata(
 
   const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1500);
+  const timer = setTimeout(() => controller.abort(), 800);
   try {
     const res = await fetch(`${base}/api/products?q=${encodeURIComponent(sku)}&limit=10`, {
       signal: controller.signal,
+      next: { revalidate: 300 },
     });
     if (res.ok) {
       const data = (await res.json()) as ProductsListResponse;

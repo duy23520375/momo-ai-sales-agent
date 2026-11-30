@@ -606,6 +606,7 @@ function HeroStage({
 
 export function Hero() {
   const heroRef = useRef<HTMLElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
   usePauseOffscreen(heroRef);
   const reduce = useReducedMotionSafe();
   const totalCount = useCatalog().items.length || 50;
@@ -618,18 +619,39 @@ export function Hero() {
   const sy = useTransform(my, (v) => `${v * 100}%`);
   const spotlight = useMotionTemplate`radial-gradient(640px circle at ${sx} ${sy}, rgb(255 45 149 / 0.13), transparent 60%)`;
 
+  useEffect(() => {
+    const invalidate = () => {
+      rectRef.current = null;
+    };
+    window.addEventListener("scroll", invalidate, { passive: true });
+    window.addEventListener("resize", invalidate, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", invalidate);
+      window.removeEventListener("resize", invalidate);
+    };
+  }, []);
+
+  function handlePointerEnter(e: PointerEvent<HTMLElement>) {
+    if (!reduce && e.pointerType === "mouse") {
+      rectRef.current = e.currentTarget.getBoundingClientRect();
+    }
+  }
+
   function handlePointerMove(e: PointerEvent<HTMLElement>) {
     if (reduce || e.pointerType !== "mouse") {
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    mx.set((e.clientX - rect.left) / rect.width);
-    my.set((e.clientY - rect.top) / rect.height);
+    const rect = rectRef.current ?? (rectRef.current = e.currentTarget.getBoundingClientRect());
+    if (rect.width > 0 && rect.height > 0) {
+      mx.set((e.clientX - rect.left) / rect.width);
+      my.set((e.clientY - rect.top) / rect.height);
+    }
   }
 
   return (
     <section
       ref={heroRef}
+      onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}
       className="relative isolate overflow-clip pt-28 pb-20 sm:pt-36 sm:pb-28"
     >

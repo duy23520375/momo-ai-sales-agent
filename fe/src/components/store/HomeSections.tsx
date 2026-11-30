@@ -24,7 +24,6 @@ import { cn } from "@/lib/utils";
 import {
   AuroraBackdrop,
   FlashLayer,
-  ParticleField,
   ScrollWordReveal,
   useFlashlight,
   usePauseOffscreen,
@@ -107,7 +106,7 @@ export function CategoryBento() {
   }, [items]);
 
   return (
-    <section className="relative mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-28">
+    <section className="cv-auto relative mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-28">
       <SectionHeading
         index="01"
         eyebrow="Danh mục"
@@ -298,7 +297,7 @@ export function FeaturedProducts() {
   const featured = useMemo(() => pickFeatured(catalog.items, 8), [catalog.items]);
 
   return (
-    <section className="mx-auto max-w-7xl px-5 pt-6 pb-20 sm:px-8 sm:pt-10 sm:pb-24">
+    <section className="cv-auto mx-auto max-w-7xl px-5 pt-6 pb-20 sm:px-8 sm:pt-10 sm:pb-24">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <SectionHeading
           index="02"
@@ -578,7 +577,6 @@ export function AiShowcase() {
     <section ref={sectionRef} id="tro-ly-ai" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-6 sm:px-8">
       <div className="theme-dark edge-glow relative isolate overflow-hidden rounded-[2rem] bg-[var(--panel)] px-5 py-16 text-[var(--ink)] sm:rounded-[2.5rem] sm:px-12 sm:py-22">
         <AuroraBackdrop />
-        <ParticleField density={0.7} />
         <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14">
           <div>
             <SectionHeading
@@ -660,12 +658,11 @@ export function CtaBand() {
   const sectionRef = useRef<HTMLElement>(null);
   usePauseOffscreen(sectionRef);
   return (
-    <section ref={sectionRef} className="mx-auto max-w-7xl px-5 pt-20 sm:px-8">
+    <section ref={sectionRef} className="cv-auto mx-auto max-w-7xl px-5 pt-20 sm:px-8">
       <Reveal>
         <div className="beam-border relative isolate overflow-hidden rounded-[2rem] bg-[var(--panel)] px-6 py-16 text-center sm:rounded-[2.5rem] sm:px-12 sm:py-20">
           <AuroraBackdrop dense />
-          <ParticleField density={1.2} />
-                    <div className="relative">
+          <div className="relative">
             <span className="mx-auto inline-flex size-12 items-center justify-center rounded-2xl border border-[var(--plum-border)] bg-[var(--plum-soft)] text-[var(--plum)]">
               <Camera className="size-5" aria-hidden="true" />
             </span>
@@ -701,8 +698,7 @@ export function CtaBand() {
 
 export function Manifesto() {
   return (
-    <section className="relative isolate mx-auto max-w-5xl overflow-hidden px-5 py-20 sm:px-8 sm:py-28">
-      <ParticleField density={0.5} />
+    <section className="cv-auto relative isolate mx-auto max-w-5xl overflow-hidden px-5 py-20 sm:px-8 sm:py-28">
       <p className="mb-6 flex items-center justify-center gap-3 text-[13px] font-medium text-[var(--ink-dim)]">
         <span aria-hidden="true" className="h-px w-10 bg-gradient-to-r from-transparent to-[var(--neon-pink)]" />
         Vì sao chọn TechDesk

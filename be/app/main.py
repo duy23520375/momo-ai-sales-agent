@@ -15,6 +15,7 @@ from app.api.payments import router as payments_router
 from app.api.products import router as products_router
 from app.api.uploads import router as uploads_router
 from app.config import settings
+from app.rag.embedder_client import close_embedder_client
 from app.services.demo_protection import DemoProtectionMiddleware, RateLimiter
 
 
@@ -24,6 +25,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        await close_embedder_client()
         await close_checkpointer()
 
 

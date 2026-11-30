@@ -9,7 +9,7 @@ import { SiteHeader } from "@/components/store/SiteHeader";
 export default function StoreLayout({ children }: { children: ReactNode }) {
   return (
     <StoreMotion>
-      <div className="store store-noise relative min-h-dvh overflow-x-clip">
+      <div className="store relative min-h-dvh overflow-x-clip">
         <a
           href="#noi-dung"
           className="sr-only z-50 rounded-full bg-[var(--carbon)] px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

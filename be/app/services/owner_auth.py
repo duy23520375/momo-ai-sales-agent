@@ -113,7 +113,9 @@ def verify_owner_authorization(authorization: str | None) -> OwnerIdentity:
         )
     mode, tag = parsed
     mode_enabled = (
-        settings.allow_owner_demo_login if mode == "demo" else settings.is_owner_password_configured
+        settings.owner_demo_login_effective
+        if mode == "demo"
+        else settings.is_owner_password_configured
     )
     if not mode_enabled:
         raise HTTPException(
