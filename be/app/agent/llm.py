@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from typing import Any
 from uuid import uuid4
@@ -8,6 +9,65 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+# GLM (đặc biệt glm-4.6v) thỉnh thoảng trả lời gọi tool dưới dạng chữ theo template gốc của nó
+# thay vì `tool_calls` chuẩn OpenAI; thẻ mở `<tool_call>` có thể bị cắt mất.
+_TEXT_TOOL_CALL_RE = re.compile(
+    r"(?:<tool_call>\s*)?([A-Za-z_]\w*)\s*"
+    r"((?:<arg_key>.*?</arg_key>\s*<arg_value>.*?</arg_value>\s*)*)</tool_call>",
+    re.DOTALL,
+)
+_TEXT_TOOL_ARG_RE = re.compile(
+    r"<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>", re.DOTALL
+)
+_JSON_SCALAR_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?|true|false|null")
+
+
+def _parse_text_tool_value(raw: str) -> Any:
+    value = raw.strip()
+    if value[:1] in "[{" or _JSON_SCALAR_RE.fullmatch(value):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    # Giữ nguyên chuỗi (vd SĐT "0839070805" không được thành số).
+    return value
+
+
+def recover_text_tool_calls(message: Any, allowed_tools: set[str]) -> Any:
+    """Chuyển lời gọi tool bị LLM viết thành chữ về `tool_calls` thật (chỉ tool hợp lệ)."""
+    if not isinstance(message, AIMessage) or message.tool_calls:
+        return message
+    text = _extract_text(message.content)
+    if "</tool_call>" not in text:
+        return message
+    matches = [m for m in _TEXT_TOOL_CALL_RE.finditer(text) if m.group(1) in allowed_tools]
+    if not matches:
+        return message
+    calls = [
+        {
+            "name": m.group(1),
+            "args": {
+                key.strip(): _parse_text_tool_value(val)
+                for key, val in _TEXT_TOOL_ARG_RE.findall(m.group(2))
+            },
+            "id": f"recovered-{uuid4().hex[:12]}",
+            "type": "tool_call",
+        }
+        for m in matches
+    ]
+    remaining = _TEXT_TOOL_CALL_RE.sub(
+        lambda m: "" if m.group(1) in allowed_tools else m.group(0), text
+    ).strip()
+    logger.warning(
+        "Recovered %d text-form tool call(s) from LLM output: %s",
+        len(calls),
+        ", ".join(c["name"] for c in calls),
+    )
+    return AIMessage(content=remaining, tool_calls=calls, id=message.id)
+
 
 IMAGE_TAG_RE = re.compile(r"\n?\[ĐÍNH KÈM ẢNH:\s*image_ref=([^\]]+)\]")
 _IMAGE_DH_RE = re.compile(r"DH[-_]?(\d+)", re.IGNORECASE)

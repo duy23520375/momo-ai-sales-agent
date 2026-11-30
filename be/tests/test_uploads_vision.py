@@ -71,6 +71,24 @@ async def test_upload_and_fetch_valid_images(
         assert fetched.content == payload
 
 
+async def test_upload_storage_failure_returns_clear_503_not_bare_500(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    # Thư mục upload không ghi được (vd container chạy uid=1000 trên thư mục của root):
+    # đường dẫn đi xuyên qua một FILE nên mkdir chắc chắn ném OSError trên mọi hệ điều hành.
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x")
+    monkeypatch.setattr(settings, "upload_dir", str(blocker / "uploads"))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        up = await client.post(
+            "/api/uploads", files={"file": ("photo.png", _PNG_BYTES, "image/png")}
+        )
+    assert up.status_code == 503
+    assert "lưu ảnh" in up.json()["detail"]
+    assert any("UPLOAD_DIR" in rec.getMessage() for rec in caplog.records)
+
+
 async def test_upload_rejects_empty_fake_mime_and_oversize(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

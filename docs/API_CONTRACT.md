@@ -107,6 +107,7 @@ Backend luôn áp giới hạn theo IP. Client có thể gửi `X-Chat-Session-I
 }
 ```
 - **Mã lỗi kiểm duyệt:** `400` (file rỗng), `413` (file, body hoặc tổng số pixel vượt giới hạn), `415` (sai định dạng, MIME khai báo không khớp hoặc ảnh hỏng không thể phục hồi), `422` (mã phiên không hợp lệ). Áp dụng cùng quy tắc truy cập demo và `429` như chat bên dưới.
+- **`503`:** máy chủ không ghi được file vào `UPLOAD_DIR` (thiếu quyền ghi khi container chạy user không phải root, đĩa đầy...). Trả JSON `{"detail": "..."}` tiếng Việt kèm header CORS để Frontend hiển thị đúng lý do; nguyên nhân chi tiết ghi ở log backend.
 
 ### `GET /api/uploads/{image_ref}`
 

@@ -1,9 +1,11 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
+from app.config import settings
 from app.schemas import UploadImageResponse
 from app.services.upload_store import (
     MAX_UPLOAD_BYTES,
@@ -12,6 +14,7 @@ from app.services.upload_store import (
     save_uploaded_image,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
 
@@ -29,6 +32,18 @@ async def upload_image(file: Annotated[UploadFile, File(...)]) -> UploadImageRes
         )
     except UploadValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    except OSError as exc:
+        # Thường do container chạy user không có quyền ghi UPLOAD_DIR, hoặc đĩa đầy.
+        logger.error(
+            "Cannot store upload in UPLOAD_DIR=%s: %s: %s",
+            settings.upload_dir,
+            type(exc).__name__,
+            exc,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Máy chủ tạm thời chưa lưu ảnh được, anh/chị vui lòng thử lại sau ít phút ạ.",
+        ) from exc
 
     return UploadImageResponse(
         ok=True,
