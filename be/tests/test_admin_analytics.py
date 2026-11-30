@@ -6,7 +6,6 @@ import pytest
 
 from app.services.admin_analytics import (
     VN_TZ,
-    AdminQuery,
     answer_question,
     parse_admin_question,
     period_range,
@@ -64,6 +63,8 @@ PRODUCTS = [
         ("Doanh số sản phẩm nào bán chạy nhất tháng này?", "top_selling", "month", 0, 5),
         ("top 3 bán chạy tuần trước", "top_selling", "week", -1, 3),
         ("Sản phẩm nào tồn kho nhiều?", "overstock", "month", 0, 5),
+        ("Top 5 sản phẩm tồn kho nhiều nhất", "overstock", "month", 0, 5),
+        ("Top 3 sản phẩm sắp hết hàng", "low_stock", "month", 0, 3),
         ("Mã nào sắp hết hàng cần nhập thêm", "low_stock", "month", 0, 5),
         ("Tổng quan tuần này", "overview", "week", 0, 5),
         ("Chào bạn", "help", "month", 0, 5),
@@ -76,7 +77,10 @@ PRODUCTS = [
     ],
 )
 def test_parse_admin_question(question, intent, period, offset, limit):
-    assert parse_admin_question(question) == AdminQuery(intent, period, offset, limit)
+    query = parse_admin_question(question)
+    assert (query.intent, query.period, query.offset, query.limit) == (
+        intent, period, offset, limit
+    )
 
 
 def test_period_range_uses_vietnam_calendar():
@@ -140,10 +144,44 @@ def test_empty_period_and_help():
     assert help_res.intent == "help" and help_res.suggestions
 
 
+def test_explicit_period_and_comparison_follow_question():
+    october = answer_question(
+        "Doanh thu tháng 10/2026", orders=ORDERS, products=PRODUCTS, now=NOW
+    )
+    assert october.period_label == "Tháng 10/2026"
+    assert october.metrics[0]["value"] == 3_000_000
+    comparison = answer_question(
+        "Doanh thu tháng trước so với tháng này", orders=ORDERS, products=PRODUCTS, now=NOW
+    )
+    assert comparison.metrics[-1]["label"].endswith("Tháng 11/2026")
+    assert comparison.metrics[-1]["value"] == 4_100_000
+    invalid = answer_question(
+        "Doanh thu tháng 13/2026", orders=ORDERS, products=PRODUCTS, now=NOW
+    )
+    assert invalid.intent == "help" and invalid.metrics == []
+
+
+def test_specific_stock_and_combined_sales_report():
+    stock = answer_question(
+        "Tồn kho MS-003 còn bao nhiêu?", orders=ORDERS, products=PRODUCTS, now=NOW
+    )
+    assert [row[0] for row in stock.table["rows"]] == ["MS-003"]
+    combined = answer_question(
+        "Doanh thu tháng này và top 1 sản phẩm bán chạy",
+        orders=ORDERS,
+        products=PRODUCTS,
+        now=NOW,
+    )
+    assert combined.metrics[0]["value"] == 4_100_000
+    assert combined.table["columns"][-1] == "Giá trị trước chiết khấu"
+    assert len(combined.table["rows"]) == 1
+
+
 async def test_admin_assistant_endpoint_requires_owner_and_answers(monkeypatch):
     import httpx
     from pydantic import SecretStr
 
+    from app.api import admin
     from app.config import settings
     from app.db import get_session
     from app.main import app
@@ -151,6 +189,8 @@ async def test_admin_assistant_endpoint_requires_owner_and_answers(monkeypatch):
     from app.services.owner_auth import issue_owner_token
 
     monkeypatch.setattr(settings, "owner_password", SecretStr("pw"))
+    monkeypatch.setattr(admin, "datetime", SimpleNamespace(now=lambda _tz: NOW))
+    captured = []
 
     class _Rows:
         def __init__(self, rows: list[Any]):
@@ -164,6 +204,7 @@ async def test_admin_assistant_endpoint_requires_owner_and_answers(monkeypatch):
 
     class _Session:
         async def execute(self, stmt: Any) -> _Rows:
+            captured.append(stmt)
             entity = stmt.column_descriptions[0]["entity"]
             return _Rows(ORDERS if entity is Order else PRODUCTS if entity is Product else [])
 
@@ -176,6 +217,12 @@ async def test_admin_assistant_endpoint_requires_owner_and_answers(monkeypatch):
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             denied = await client.post("/api/admin/assistant", json={"question": "doanh thu"})
+            assert captured == []
+            help_response = await client.post(
+                "/api/admin/assistant", json={"question": "Xin chào"},
+                headers={"Authorization": f"Bearer {issue_owner_token()}"},
+            )
+            assert help_response.json()["intent"] == "help" and captured == []
             resp = await client.post(
                 "/api/admin/assistant",
                 json={"question": "Sản phẩm nào sắp hết hàng?"},
@@ -190,3 +237,5 @@ async def test_admin_assistant_endpoint_requires_owner_and_answers(monkeypatch):
     assert body["intent"] == "low_stock"
     assert body["table"]["columns"][0] == "SKU"
     assert body["suggestions"]
+    assert [stmt.column_descriptions[0]["entity"] for stmt in captured] == [Order, Product]
+    assert "orders.created_at" in str(captured[0].whereclause)
