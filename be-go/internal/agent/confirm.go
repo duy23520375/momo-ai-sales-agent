@@ -126,11 +126,11 @@ var (
 	lowerDongRE  = pyre.MustCompile(`(?<!\d)(?:\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*đồng(?![A-Za-z0-9_])`, false)
 )
 
-func normalizeCityAliases(folded string) string {
-	t := cityHCM.SubString(folded, "ho chi minh")
-	t = cityHN.SubString(t, "ha noi")
-	t = districtRE.Sub(t, func(m pyre.Match) string { g, _ := m.Group(1); return "quan " + g })
-	return wardRE.Sub(t, func(m pyre.Match) string { g, _ := m.Group(1); return "phuong " + g })
+func normalizeCityAliases(folded string, tr *pyre.Tracker) string {
+	t := cityHCM.SubStringTracked(folded, "ho chi minh", tr)
+	t = cityHN.SubStringTracked(t, "ha noi", tr)
+	t = districtRE.SubTracked(t, func(m pyre.Match) string { g, _ := m.Group(1); return "quan " + g }, tr)
+	return wardRE.SubTracked(t, func(m pyre.Match) string { g, _ := m.Group(1); return "phuong " + g }, tr)
 }
 
 func summaryMatchesName(summaryFolded, rawName string) bool {
@@ -142,14 +142,16 @@ func summaryMatchesName(summaryFolded, rawName string) bool {
 	return containsWholeASCIIWords(words, strings.Join(tokens, " "))
 }
 
-func stripCurrencyAmounts(summary string) string {
-	cleaned := guardrails.AmountRE.Sub(summary, func(m pyre.Match) string {
-		if guardrails.IsNonCurrencyAddressToken(summary, m) {
+// stripCurrencyAmounts bỏ số tiền khỏi bản tóm tắt để giá không giả làm số nhà. Regex quá giờ được
+// ghi vào tr: người gọi phải coi đó là "không khớp" (fail-closed) vì giá có thể còn sót lại.
+func stripCurrencyAmounts(summary string, tr *pyre.Tracker) string {
+	cleaned := guardrails.AmountRE.SubTracked(summary, func(m pyre.Match) string {
+		if guardrails.IsNonCurrencyAddressTokenTracked(summary, m, tr) {
 			return m.Text
 		}
 		return " "
-	})
-	return lowerDongRE.SubString(cleaned, " ")
+	}, tr)
+	return lowerDongRE.SubStringTracked(cleaned, " ", tr)
 }
 
 func isDigits(s string) bool {
@@ -161,9 +163,12 @@ func isDigits(s string) bool {
 	return s != ""
 }
 
-func summaryMatchesAddress(summary, rawAddress string) bool {
-	sNorm := normalizeCityAliases(FoldText(stripCurrencyAmounts(summary)))
-	aNorm := normalizeCityAliases(FoldText(rawAddress))
+func summaryMatchesAddress(summary, rawAddress string, tr *pyre.Tracker) bool {
+	sNorm := normalizeCityAliases(FoldText(stripCurrencyAmounts(summary, tr)), tr)
+	aNorm := normalizeCityAliases(FoldText(rawAddress), tr)
+	if tr.Err() != nil {
+		return false
+	}
 	tokens := alnumTokenRE.FindAllString(aNorm, -1)
 	if len(tokens) == 0 {
 		return true
@@ -207,15 +212,15 @@ var (
 	vietqrRE = pyre.MustCompile(`\b(?:vietqr|chuyen\s+khoan|quet\s+(?:ma\s+)?qr|ma\s+qr)\b`, false)
 )
 
-func summaryMatchesPayment(folded, method string) bool {
-	cleaned := negQR.SubString(folded, " ")
+func summaryMatchesPayment(folded, method string, tr *pyre.Tracker) bool {
+	cleaned := negQR.SubStringTracked(folded, " ", tr)
 	switch method {
 	case "cod":
-		return codRE.Search(cleaned)
+		return codRE.SearchTracked(cleaned, tr)
 	case "installment":
-		return instRE.Search(cleaned)
+		return instRE.SearchTracked(cleaned, tr)
 	case "vietqr":
-		return vietqrRE.Search(cleaned)
+		return vietqrRE.SearchTracked(cleaned, tr)
 	}
 	return false
 }
@@ -336,6 +341,7 @@ type confirmedQuote struct {
 
 // getConfirmedPriorQuote port _get_confirmed_prior_quote: xác nhận 2 bước ở tầng điều phối.
 func getConfirmedPriorQuote(msgs []*schema.Message, records []Record, turnID string, args map[string]any) *confirmedQuote {
+	var tr pyre.Tracker
 	lastUser := -1
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if isRealHuman(msgs[i]) {
@@ -485,7 +491,7 @@ func getConfirmedPriorQuote(msgs []*schema.Message, records []Record, turnID str
 	}
 	if singleSKU != "" {
 		mentioned := map[string]bool{}
-		for _, s := range guardrails.SKURE.FindAllStrings(summary) {
+		for _, s := range guardrails.SKURE.FindAllStringsTracked(summary, &tr) {
 			mentioned[strings.ToUpper(s)] = true
 		}
 		if len(mentioned) != 1 || !mentioned[singleSKU] {
@@ -501,22 +507,27 @@ func getConfirmedPriorQuote(msgs []*schema.Message, records []Record, turnID str
 	if n, ok := args["name"].(string); ok && business.PyStrip(n) != "" && !summaryMatchesName(folded, n) {
 		return nil
 	}
-	if a, ok := args["address"].(string); ok && business.PyStrip(a) != "" && !summaryMatchesAddress(summary, a) {
+	if a, ok := args["address"].(string); ok && business.PyStrip(a) != "" && !summaryMatchesAddress(summary, a, &tr) {
 		return nil
 	}
 	quoteHasInst := priorQuote != nil && priorQuote["installment"] != nil
-	summaryInst := summaryMatchesPayment(folded, "installment")
+	summaryInst := summaryMatchesPayment(folded, "installment", &tr)
 	if business.PyStrip(rawMethod) != "" {
-		if !summaryMatchesPayment(folded, method) {
+		if !summaryMatchesPayment(folded, method, &tr) {
 			return nil
 		}
 		if method != "installment" && quoteHasInst && summaryInst {
 			return nil
 		}
 	} else {
-		if quoteHasInst || summaryInst || summaryMatchesPayment(folded, "cod") {
+		if quoteHasInst || summaryInst || summaryMatchesPayment(folded, "cod", &tr) {
 			return nil
 		}
+	}
+	// Một số kiểm tra trên coi "không khớp" là được chốt (vd tóm tắt không nhắc trả góp/COD); regex quá giờ
+	// trả "không khớp" nên phải chặn cả lượt để không tạo đơn khi chưa kiểm xong (fail-closed).
+	if tr.Err() != nil {
+		return nil
 	}
 	approval := ""
 	if priorQuote != nil {

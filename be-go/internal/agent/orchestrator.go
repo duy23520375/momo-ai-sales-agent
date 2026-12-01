@@ -620,6 +620,16 @@ func (r *Runner) RunTurn(ctx context.Context, st *State, id Identity, turnID str
 	}
 }
 
+// TurnCreatedOrder cho biết lượt đã tạo đơn thành công (create_order_with_qr ok).
+func TurnCreatedOrder(recs []Record) bool {
+	for _, rec := range recs {
+		if rec.Name == "create_order_with_qr" && rec.OK && store.Truthy(rec.Output["order_code"]) {
+			return true
+		}
+	}
+	return false
+}
+
 // InterruptedTurnRecoveryText dựng câu trả lời an toàn để lưu lịch sử khi kết nối ngắt sau khi tool đã chạy.
 func InterruptedTurnRecoveryText(recs []Record) string {
 	for _, rec := range recs {

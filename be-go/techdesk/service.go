@@ -33,6 +33,9 @@ type Service struct {
 	runner    *agent.Runner
 }
 
+// productionFrontendOrigin là domain Vercel duy nhất được ghi trong encore.app (không mở *.vercel.app).
+const productionFrontendOrigin = "https://techdesk-kappa.vercel.app"
+
 func isCoveredByStaticCORS(origin string) bool {
 	o := strings.ToLower(strings.TrimSpace(origin))
 	if o == "" {
@@ -42,10 +45,7 @@ func isCoveredByStaticCORS(origin string) bool {
 		strings.HasPrefix(o, "http://127.0.0.1:") || o == "http://127.0.0.1" {
 		return true
 	}
-	if strings.HasPrefix(o, "https://") && strings.HasSuffix(o, ".vercel.app") {
-		return true
-	}
-	return false
+	return o == productionFrontendOrigin
 }
 
 func initService() (*Service, error) {
