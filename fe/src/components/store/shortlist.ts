@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import type { CatalogProduct } from "@/lib/types";
+import type { CatalogProduct, QuoteLine } from "@/lib/types";
 import { productImage } from "@/lib/catalog";
 
 /**
@@ -147,6 +147,40 @@ export const shortlist = {
       }
     }
     emit({ ...state, items: Array.from(nextMap.values()) });
+  },
+  /**
+   * Đồng bộ trực tiếp danh sách báo giá từ `QuoteArtifact` của Backend (Đột phá 3).
+   * Chỉ chép `sku`, `name`, `unit_price` và `qty` nguyên dương từ Backend — tuyệt đối không tính tổng (`BR-01`).
+   */
+  syncFromQuote(lines: QuoteLine[], imageBySku?: ReadonlyMap<string, string | null>) {
+    load();
+    if (!lines.length) {
+      return;
+    }
+    const existingImages = new Map(state.items.map((it) => [it.sku.toUpperCase(), it.image]));
+    const seen = new Set<string>();
+    const nextItems: ShortlistItem[] = [];
+
+    for (const line of lines) {
+      const sku = line.sku.trim().toUpperCase();
+      if (!sku || seen.has(sku) || !Number.isInteger(line.unit_price) || !Number.isInteger(line.qty)) {
+        continue;
+      }
+      seen.add(sku);
+      const qty = Math.max(1, Math.min(MAX_QTY, line.qty));
+      const knownImg = imageBySku?.get(sku) ?? existingImages.get(sku) ?? null;
+      nextItems.push({
+        sku,
+        name: line.name,
+        price: line.unit_price,
+        image: knownImg || productImage({ sku, image_url: null }),
+        qty,
+      });
+    }
+
+    if (nextItems.length > 0) {
+      emit({ ...state, items: nextItems });
+    }
   },
   setQty(sku: string, qty: number) {
     const clamped = Math.max(1, Math.min(MAX_QTY, Math.round(qty)));

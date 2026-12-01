@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { AccountView } from "@/components/store/AccountView";
 
@@ -8,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function AccountPage() {
-  return <AccountView />;
+  return (
+    <Suspense fallback={<div className="min-h-dvh" />}>
+      <AccountView />
+    </Suspense>
+  );
 }

@@ -72,16 +72,6 @@ export const coShopping = {
     const nextLabel = (params.label ?? "").trim().slice(0, 140) || state.label;
     const nextFilter = params.activateFilter ?? state.filterActive;
 
-    // Tránh phát lại liên tục trong lúc SSE stream nếu tập SKU và trạng thái lọc không đổi.
-    const samePrimary =
-      skus.length === state.skus.length && skus.every((s, idx) => s === state.skus[idx]);
-    const sameRelated =
-      relatedSkus.length === state.relatedSkus.length &&
-      relatedSkus.every((s, idx) => s === state.relatedSkus[idx]);
-    if (samePrimary && sameRelated && nextFilter === state.filterActive && nextLabel === state.label) {
-      return;
-    }
-
     emit({
       skus,
       relatedSkus,

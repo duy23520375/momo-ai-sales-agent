@@ -8,9 +8,12 @@ import { Bot, Minus, Plus, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { chatHref, formatVnd } from "@/lib/catalog";
+import { cn } from "@/lib/utils";
 
+import { useChatWidget } from "./chat-widget";
 import { shortlist, shortlistPrompt, useShortlist } from "./shortlist";
 import { DeskMap, WholesaleProgress } from "./ShortlistInsights";
+import { isWideDesktopViewport, useWideDesktopViewport } from "./store-autopilot";
 
 export function ShortlistDrawer({
   onSubmitPrompt,
@@ -22,6 +25,9 @@ export function ShortlistDrawer({
   isBusy?: boolean;
 } = {}) {
   const { items, open } = useShortlist();
+  const { open: chatOpen } = useChatWidget();
+  const wideDesktop = useWideDesktopViewport();
+  const sideBySide = open && chatOpen && wideDesktop;
   const [confirmClear, setConfirmClear] = useState(false);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prompt = shortlistPrompt(items);
@@ -54,6 +60,8 @@ export function ShortlistDrawer({
     <Drawer.Root
       swipeDirection="right"
       open={open}
+      modal={!sideBySide}
+      disablePointerDismissal={sideBySide}
       onOpenChange={(next) => {
         if (!next) {
           setConfirmClear(false);
@@ -62,9 +70,19 @@ export function ShortlistDrawer({
       }}
     >
       <Drawer.Portal>
-        <Drawer.Backdrop className="fixed inset-0 z-50 min-h-dvh bg-black/40 opacity-[calc(1-var(--drawer-swipe-progress))] backdrop-blur-[2px] transition-opacity duration-[360ms] ease-[var(--ease-drawer)] data-ending-style:opacity-0 data-starting-style:opacity-0 data-swiping:duration-0" />
-        <Drawer.Viewport className="fixed inset-0 z-50 flex items-stretch justify-end">
-          <Drawer.Popup className="store flex h-full w-[26rem] max-w-[100vw] flex-col overflow-hidden border-l border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] shadow-2xl outline-none [transform:translateX(var(--drawer-swipe-movement-x))] transition-transform duration-[360ms] ease-[var(--ease-drawer)] overscroll-contain data-ending-style:[transform:translateX(100%)] data-starting-style:[transform:translateX(100%)] data-swiping:select-none">
+        <Drawer.Backdrop
+          className={cn(
+            "fixed inset-0 z-50 min-h-dvh bg-black/40 opacity-[calc(1-var(--drawer-swipe-progress))] backdrop-blur-[2px] transition-opacity duration-[360ms] ease-[var(--ease-drawer)] data-ending-style:opacity-0 data-starting-style:opacity-0 data-swiping:duration-0",
+            sideBySide && "pointer-events-none opacity-0"
+          )}
+        />
+        <Drawer.Viewport
+          className={cn(
+            "fixed inset-0 z-50 flex items-stretch justify-end",
+            sideBySide && "pointer-events-none"
+          )}
+        >
+          <Drawer.Popup className="store pointer-events-auto flex h-full w-[26rem] max-w-[100vw] flex-col overflow-hidden border-l border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] shadow-2xl outline-none [transform:translateX(var(--drawer-swipe-movement-x))] transition-transform duration-[360ms] ease-[var(--ease-drawer)] overscroll-contain data-ending-style:[transform:translateX(100%)] data-starting-style:[transform:translateX(100%)] data-swiping:select-none">
             <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] bg-[rgb(var(--tint)/0.05)] p-5">
               <div>
                 <Drawer.Title className="font-display text-xl font-bold text-[var(--ink)]">
@@ -207,7 +225,11 @@ export function ShortlistDrawer({
                   ) : (
                     <Link
                       href={chatHref(prompt)}
-                      onClick={() => shortlist.setOpen(false)}
+                      onClick={() => {
+                        if (!isWideDesktopViewport()) {
+                          shortlist.setOpen(false);
+                        }
+                      }}
                       className="press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--plum)] text-sm font-semibold text-white shadow-[0_12px_28px_-12px_rgb(165_0_100/0.6)] hover:bg-[var(--plum-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)]"
                     >
                       <Bot className="size-4" aria-hidden="true" />

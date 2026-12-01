@@ -76,6 +76,23 @@ function settleRunningTools(
 export interface UseChatSessionOptions {
   /** Gọi đúng 1 lần khi mount: câu hỏi cần tự gửi sau khi nạp lại lịch sử phiên. */
   getInitialPrompt?: () => string;
+  /** Gọi ngay khi bắt đầu gửi lượt chat của khách trên cửa hàng. */
+  onUserTurnStart?: (params: {
+    turnKey: string;
+    text: string;
+    imageRef: string | null;
+  }) => void;
+  /** Gọi khi nhận sự kiện `message` từ trợ lý AI trên cửa hàng. */
+  onAssistantMessage?: (params: {
+    turnKey: string;
+    userText: string;
+    assistantText: string;
+    artifacts: ChatArtifact[];
+  }) => void;
+  /** Gọi khi trạng thái đơn hàng thay đổi nền (mô phỏng thanh toán / chủ shop duyệt phiếu). */
+  onOrderActivity?: (orderCode?: string | null) => void;
+  /** Gọi thêm khi bắt đầu cuộc trò chuyện mới. */
+  onResetSession?: () => void;
 }
 
 /**
@@ -83,8 +100,28 @@ export interface UseChatSessionOptions {
  * Dùng chung cho trang /chat và khung chat nổi trên cửa hàng: cùng session id trong localStorage
  * nên khách mở trang nào cũng thấy tiếp cuộc trò chuyện.
  */
-export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {}) {
+export function useChatSession({
+  getInitialPrompt,
+  onUserTurnStart,
+  onAssistantMessage,
+  onOrderActivity,
+  onResetSession,
+}: UseChatSessionOptions = {}) {
   const getInitialPromptRef = useRef(getInitialPrompt);
+  const callbacksRef = useRef({
+    onUserTurnStart,
+    onAssistantMessage,
+    onOrderActivity,
+    onResetSession,
+  });
+  useEffect(() => {
+    callbacksRef.current = {
+      onUserTurnStart,
+      onAssistantMessage,
+      onOrderActivity,
+      onResetSession,
+    };
+  });
   // Câu hỏi gửi sẵn được giữ lại tới khi gửi thật: StrictMode (dev) chạy effect mount 2 lần,
   // lần 1 bị hủy ngay — nếu đọc thẳng từ hàng đợi thì lần 2 không còn gì để gửi.
   const initialPromptRef = useRef<string | null>(null);
@@ -277,6 +314,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     setIsStreaming(false);
     if (!isolatedArenaRef.current) {
       coShopping.clear();
+      callbacksRef.current.onResetSession?.();
     }
   }
 
@@ -413,6 +451,11 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     const { text, imageRef = null, imageUrl = null, retryAssistantId } = params;
     const activeSessionId = ensureSessionId();
     const assistantMsgId = retryAssistantId ?? crypto.randomUUID();
+    const turnKey = crypto.randomUUID();
+
+    if (!isolatedArenaRef.current) {
+      callbacksRef.current.onUserTurnStart?.({ turnKey, text, imageRef });
+    }
 
     setIsStreaming(true);
     if (retryAssistantId) {
@@ -494,13 +537,21 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
               text: evt.data.text,
               artifacts: evt.data.artifacts,
             }));
-            const extracted = coShopping.extractFromArtifacts(evt.data.artifacts);
-            if (extracted) {
-              coShopping.publish({
-                skus: extracted.skus,
-                relatedSkus: extracted.relatedSkus,
-                label: text,
-                activateFilter: true,
+            if (!isolatedArenaRef.current) {
+              const extracted = coShopping.extractFromArtifacts(evt.data.artifacts);
+              if (extracted) {
+                coShopping.publish({
+                  skus: extracted.skus,
+                  relatedSkus: extracted.relatedSkus,
+                  label: text,
+                  activateFilter: true,
+                });
+              }
+              callbacksRef.current.onAssistantMessage?.({
+                turnKey,
+                userText: text,
+                assistantText: evt.data.text,
+                artifacts: evt.data.artifacts ?? [],
               });
             }
           } else if (evt.event === "error") {
@@ -699,6 +750,9 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         payment_status: res.payment_status,
         order_status: res.order_status,
       });
+      if (!isolatedArenaRef.current) {
+        callbacksRef.current.onOrderActivity?.(orderCode);
+      }
     }
   }
 

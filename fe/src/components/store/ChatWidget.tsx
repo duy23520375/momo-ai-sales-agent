@@ -13,6 +13,7 @@ import {
 
 import { chatWidget, useChatWidget } from "./chat-widget";
 import { useShortlist } from "./shortlist";
+import { useWideDesktopViewport } from "./store-autopilot";
 import { useReducedMotionSafe } from "./Reveal";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
@@ -32,6 +33,7 @@ function ChatWidgetInner() {
   const reduce = useReducedMotionSafe();
   const { open, mounted } = useChatWidget();
   const { open: listOpen } = useShortlist();
+  const wideDesktop = useWideDesktopViewport();
   const { scrollY } = useScroll();
   const [pastHero, setPastHero] = useState(false);
 
@@ -66,17 +68,17 @@ function ChatWidgetInner() {
     return () => document.removeEventListener("click", onClick, true);
   }, []);
 
-  // Mở ngăn kéo báo giá thì thu khung chat lại (cả hai cùng chiếm cạnh phải).
+  // Trên màn hẹp (< 1280px), mở ngăn kéo báo giá sẽ thu khung chat để không đè nhau; màn lớn đứng song song.
   useEffect(() => {
-    if (listOpen) {
+    if (listOpen && !wideDesktop) {
       chatWidget.close();
     }
-  }, [listOpen]);
+  }, [listOpen, wideDesktop]);
 
   // Trang đăng nhập/đăng ký: ẩn nút nổi để không đè lên nút gửi form trên mobile.
   const onAuthPage = pathname === "/dang-nhap" || pathname === "/dang-ky";
   const showLauncher =
-    !open && !listOpen && !onAuthPage && (pathname !== "/" || pastHero);
+    !open && (!listOpen || wideDesktop) && !onAuthPage && (pathname !== "/" || pastHero);
 
   return (
     <>
@@ -87,7 +89,9 @@ function ChatWidgetInner() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: reduce ? 0 : 10, scale: reduce ? 1 : 0.96 }}
             transition={{ duration: 0.22, ease: EASE_OUT }}
-            className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-30 sm:right-6 sm:bottom-6"
+            className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-30 transition-[right] duration-300 ease-[var(--ease-out)] sm:bottom-6 ${
+              listOpen && wideDesktop ? "right-4 xl:right-[27rem]" : "right-4 sm:right-6"
+            }`}
           >
             <button
               type="button"
