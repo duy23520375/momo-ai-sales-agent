@@ -66,4 +66,4 @@
 ## 4. Phần còn lại dành cho bước Cutover của chủ repo (xem `K7-cutover-runbook.md`)
 
 - Cấu hình `GEMINI_MODEL` phù hợp quota trên staging/production (ví dụ `gemini-3.8-flash` có billing thay vì `gemini-2.5-flash` đã ngừng cấp cho tài khoản mới).
-- Kiểm tra trên staging qua proxy thật (Vercel → backend Go), TLS, Neon pooler (`QueryExecModeSimpleProtocol` đã tự bật khi host chứa `-pooler.`) và chạy ≥ 30 lượt đối chiếu theo runbook `K7` trước khi chuyển upstream.
+- Kiểm tra trên staging qua proxy thật (Vercel → backend Go), TLS, Neon pooler (`QueryExecModeSimpleProtocol` đã tự bật khi host chứa `pooler.` (Neon `-pooler.`, Supabase `pooler.`)) và chạy ≥ 30 lượt đối chiếu theo runbook `K7` trước khi chuyển upstream.

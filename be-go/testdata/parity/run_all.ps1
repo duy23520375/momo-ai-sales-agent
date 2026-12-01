@@ -1,7 +1,8 @@
 ﻿# Chạy toàn bộ bộ đối chiếu Python ↔ Go (K2–K6) trên DB test.
 # Điều kiện: Python baseline ở 127.0.0.1:8012 và Go ở 127.0.0.1:8002 cùng trỏ DB test, cùng
 # AUTH_SECRET/OWNER_PASSWORD/PAYMENT_WEBHOOK_API_KEY/APPROVAL_WEBHOOK_API_KEY, LLM_MODE=mock,
-# ALLOW_PAYMENT_SIMULATION=true (xem docs/migration/K2-K6-port.md). Các kịch bản ghi dữ liệu:
+# ALLOW_PAYMENT_SIMULATION=true; riêng Go cần thêm TECHDESK_PROFILE=spike và ALLOW_SPIKE_ROUTES=true để mở
+# /api/_spike/* cho các bộ RAG, K4 và chốt đơn (xem docs/migration/K2-K6-port.md). Các kịch bản ghi dữ liệu:
 # KHÔNG chạy trên DB thật.
 param([string]$DatabaseName = "techdesk_k0")
 $ErrorActionPreference = "Stop"

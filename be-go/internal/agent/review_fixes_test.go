@@ -65,3 +65,17 @@ func TestTurnCreatedOrder(t *testing.T) {
 		t.Fatalf("text = %q", text)
 	}
 }
+
+// OCR biên lai được phép chạy hết VISION_TIMEOUT_SECONDS, không bị cắt ở 15 giây của tool ghi.
+func TestReceiptToolGetsVisionTimeout(t *testing.T) {
+	r := &Runner{VisionTimeout: 28 * time.Second}
+	if got := r.toolTimeout("verify_payment_receipt"); got != mutatingToolLimit+28*time.Second {
+		t.Fatalf("receipt timeout = %v", got)
+	}
+	if got := r.toolTimeout("create_order_with_qr"); got != mutatingToolLimit {
+		t.Fatalf("order timeout = %v", got)
+	}
+	if got := (&Runner{}).toolTimeout("verify_payment_receipt"); got != mutatingToolLimit {
+		t.Fatalf("thiếu VisionTimeout phải giữ mặc định, got %v", got)
+	}
+}

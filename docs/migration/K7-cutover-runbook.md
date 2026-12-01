@@ -29,7 +29,7 @@ Biến môi trường (chỉ tên, giá trị nằm ở secret store):
 
 | Nhóm | Biến | Ghi chú cho Go |
 | --- | --- | --- |
-| DB/Embedder | `DATABASE_URL`, `EMBEDDER_URL`, `EMBED_DIM` | Chấp nhận cả `postgresql+asyncpg://`; host `-pooler.` tự dùng simple protocol |
+| DB/Embedder | `DATABASE_URL`, `EMBEDDER_URL`, `EMBED_DIM` | Chấp nhận cả `postgresql+asyncpg://`; host chứa `pooler.` (Neon, Supabase) tự dùng simple protocol |
 | LLM | `LLM_MODE`, `GLM_*`, `GOOGLE_API_KEY`, `GEMINI_MODEL`, `LLM_TIMEOUT_SECONDS`, `VISION_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | `GLM_VISION_BACKUP_MODEL` mặc định `glm-4.6v` |
 | Danh tính | `AUTH_SECRET`, `OWNER_USERNAME`, `OWNER_PASSWORD`, `ALLOW_OWNER_DEMO_LOGIN`, `DEMO_ACCESS_CODE`, `FORWARDED_ALLOW_IPS`, `*_RATE_*` | **`AUTH_SECRET` phải giống Python** để token cũ còn hiệu lực |
 | Tiền/upload | `PAYMENT_WEBHOOK_API_KEY`, `APPROVAL_WEBHOOK_API_KEY`, `SHOP_*`, `ALLOW_DEMO_VIETQR`, `ALLOW_PAYMENT_SIMULATION`, `UPLOAD_DIR`, `TECHDESK_BE_DIR` | `UPLOAD_DIR` trỏ **cùng ổ lưu trữ bền** với Python để ảnh cũ còn đọc được |
