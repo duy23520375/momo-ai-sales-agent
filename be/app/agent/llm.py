@@ -47,10 +47,25 @@ def _schema_types(prop: dict[str, Any]) -> set[str]:
     return types
 
 
+def _schema_allows_null(prop: dict[str, Any] | None) -> bool:
+    if not prop:
+        return False
+    declared = prop.get("type")
+    if declared == "null" or (isinstance(declared, list) and "null" in declared):
+        return True
+    for key in ("anyOf", "oneOf"):
+        for option in prop.get(key) or []:
+            if isinstance(option, dict) and _schema_allows_null(option):
+                return True
+    return False
+
+
 def _parse_text_tool_value(raw: str, prop: dict[str, Any] | None) -> Any:
     """Đổi giá trị chữ theo schema của đối số: chuỗi giữ nguyên (vd query "65", SĐT
     "0839070805"); số, bool, mảng, object mới parse JSON."""
     value = raw.strip()
+    if value.lower() == "null" and _schema_allows_null(prop):
+        return None
     types = _schema_types(prop) if prop else set()
     if not types or types == {"string"} or ("string" in types and value[:1] not in "[{"):
         return value

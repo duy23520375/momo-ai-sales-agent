@@ -47,7 +47,7 @@ export function InventoryCareDesk({
   );
   const [ownerNote, setOwnerNote] = useState("");
   const [savingCode, setSavingCode] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
   async function saveWarranty(code: string) {
     setSavingCode(code);
@@ -56,8 +56,13 @@ export function InventoryCareDesk({
       await ownerAdmin.updateWarrantyTicket(code, nextStatus, ownerNote);
       setEditingCode(null);
       setOwnerNote("");
-      setMsg(`Đã cập nhật phiếu ${code}.`);
+      setMsg({ tone: "ok", text: `Đã cập nhật phiếu ${code}.` });
       await onRefresh();
+    } catch (err) {
+      setMsg({
+        tone: "err",
+        text: err instanceof Error ? err.message : `Không thể cập nhật phiếu ${code}.`,
+      });
     } finally {
       setSavingCode(null);
     }
@@ -197,11 +202,16 @@ export function InventoryCareDesk({
 
         {msg ? (
           <div
-            role="status"
-            className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+            role={msg.tone === "err" ? "alert" : "status"}
+            className={cn(
+              "flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium",
+              msg.tone === "err"
+                ? "border-rose-200 bg-rose-50 text-rose-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800"
+            )}
           >
-            <Check className="size-3.5" aria-hidden="true" />
-            {msg}
+            <Check className="size-3.5 shrink-0" aria-hidden="true" />
+            {msg.text}
           </div>
         ) : null}
 

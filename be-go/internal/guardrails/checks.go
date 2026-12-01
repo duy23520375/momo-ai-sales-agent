@@ -18,7 +18,7 @@ var (
 	capStreetAfterDong = pyre.MustCompile(`^\s+[A-ZĐÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ]`, false)
 	streetAbbrevD      = pyre.MustCompile(`\s+Đ$`, false)
 	phoneCandidateRE   = pyre.MustCompile(`(?<!\d)(?:\+?84|0)[.\-\s()]*(?:3|5|7|8|9)(?:[.\-\s()]*\d){8}(?!\d)`, false)
-	millionRE          = pyre.MustCompile(`(?<![\dA-Za-zÀ-ỹ])(?:(\d{1,3})\s*tr\s*(\d{1,2})|(\d+(?:[.,]\d+)?)\s*(?:triệu|tr)(?:\s+(rưỡi))?)(?![\dA-Za-zÀ-ỹ])`, true)
+	millionRE          = pyre.MustCompile(`(?<![\dA-Za-zÀ-ỹ])(?:(\d{1,3})\s*(?:triệu|tr)\s*(\d{1,2})|(\d+(?:[.,]\d+)?)\s*(?:triệu|tr)(?:\s+(rưỡi))?)(?![\dA-Za-zÀ-ỹ])`, true)
 	thousandRE         = pyre.MustCompile(`(?<![\dA-Za-zÀ-ỹ])(\d+(?:[.,]\d+)?)\s*(k|nghìn|ngàn)(?![A-Za-zÀ-ỹ0-9_])`, true)
 	budgetPrefixClean  = pyre.MustCompile(`\b(?:tầm|mức|khoảng|ngân\s+sách|dưới|trên|quanh)\s+giá\b`, true)
 	budgetDelimiter    = pyre.MustCompile(`(?:,|\b(?:hơn|dưới|trên|vượt|so\s+với|ngân\s+sách|tầm|khoảng)\b)`, true)
@@ -410,7 +410,8 @@ func checkActionClaims(reply string, records []ToolRecord, in ClaimInput, tr *py
 	hasTicket := has("upsert_support_ticket")
 	if !hasTicket {
 		for _, r := range okRecs {
-			if (r.Name == "verify_payment_receipt" || r.Name == "request_owner_approval") && store_truthy(r.Output["approval_code"]) {
+			if (r.Name == "verify_payment_receipt" && store_truthy(r.Output["approval_code"])) ||
+				(r.Name == "request_owner_approval" && (store_truthy(r.Output["code"]) || store_truthy(r.Output["approval_code"]))) {
 				hasTicket = true
 				break
 			}

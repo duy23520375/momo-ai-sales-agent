@@ -625,3 +625,106 @@ async def test_stream_chat_persists_turn_and_ignores_db_failure(monkeypatch: pyt
         assert "event: message" in resp2.text
         assert "event: done" in resp2.text
         assert "event: error" not in resp2.text
+
+
+async def test_proactive_discount_notice_keeps_order_and_totals_in_demo_mode(monkeypatch):
+    from app.services.vietqr import DEMO_TRANSFER_NOTICE
+
+    monkeypatch.setattr(settings, "shop_account_no", "0000000000")
+    monkeypatch.setattr(settings, "allow_demo_vietqr", True)
+    db = FakeChatAsyncSession()
+    code, order_code = "AP-0006", "DH-0010"
+    await persist_chat_turn_in_session(
+        db, session_id="payment-demo-s2", turn_id="t-1", user_text="Xin giảm 17% đơn DH-0010",
+        assistant_text="Dạ em báo tin vui...", latency_ms=4, guardrail=None, tool_calls=[],
+        artifacts=[{"type": "approval", "code": code, "order_code": None, "status": "approved"}],
+    )
+    db.messages[1].trace["proactive"] = True
+    db.orders[order_code] = Order(
+        order_code=order_code, order_status="created", payment_status="pending",
+        payment_method="vietqr", total=1_203_500, discount=246_500,
+    )
+    db.tickets[code] = Ticket(
+        code=code, kind="approval", order_code=order_code, status="approved",
+        payload={
+            "approval_kind": "b2b_discount",
+            "approved_discount_pct": 17,
+            "chat_session_id": "payment-demo-s2",
+        },
+    )
+
+    notice = (await load_session_history(db, "payment-demo-s2"))["messages"][1]
+    assert "DH-0010" in notice["text"]
+    assert "AP-0006" in notice["text"]
+    assert "1.203.500₫" in notice["text"]
+    assert "246.500₫" in notice["text"]
+    assert DEMO_TRANSFER_NOTICE in notice["text"]
+    assert any(a["type"] == "qr" and a["order_code"] == "DH-0010" for a in notice["artifacts"])
+
+
+async def test_sse_error_after_create_order_recovers_and_persists(monkeypatch):
+    import httpx
+
+    from app.main import app
+
+    saved_calls: list[dict[str, Any]] = []
+
+    class _FailAfterOrderGraph:
+        async def astream(self, *_args: Any, **_kwargs: Any):
+            yield {
+                "tools": {
+                    "tool_records": [
+                        {
+                            "name": "create_order_with_qr",
+                            "ok": True,
+                            "output": {
+                                "ok": True,
+                                "order_code": "DH-0099",
+                                "order_status": "created",
+                                "payment_status": "pending",
+                                "payment_method": "vietqr",
+                                "total": 1_890_000,
+                                "artifact": {
+                                    "type": "qr",
+                                    "order_code": "DH-0099",
+                                    "amount": 1_890_000,
+                                    "url": "https://img.vietqr.io/image/x.png?amount=1890000",
+                                },
+                            },
+                        }
+                    ]
+                }
+            }
+            raise RuntimeError("LLM timeout after commit")
+
+    async def _fake_save(**kwargs: Any) -> None:
+        saved_calls.append(kwargs)
+
+    monkeypatch.setattr("app.api.chat.get_graph", lambda: _FailAfterOrderGraph())
+    monkeypatch.setattr("app.api.chat.save_chat_turn", _fake_save)
+    monkeypatch.setattr(
+        "app.api.chat.resolve_logged_in_claims",
+        lambda *_a: _async_tuple((None, None)),
+    )
+    monkeypatch.setattr(
+        "app.api.chat.get_session_account_owner",
+        lambda *_a: _async_tuple((None, False)),
+    )
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.post(
+            "/api/chat/stream",
+            json={"session_id": "sess-order-err", "message": "OK chốt đơn"},
+        )
+    assert resp.status_code == 200
+    assert "event: message" in resp.text
+    assert "DH-0099" in resp.text
+    assert "event: error" not in resp.text
+    assert len(saved_calls) == 1
+    assert any(a.get("order_code") == "DH-0099" for a in saved_calls[0]["artifacts"])
+
+
+async def _async_tuple(val: Any) -> Any:
+    return val
+

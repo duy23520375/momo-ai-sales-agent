@@ -254,7 +254,7 @@ func toolSaveCustomerProfile(ctx context.Context, d *Deps, args map[string]any, 
 			sets = append(sets, "email = coalesce(customers.email, excluded.email)")
 		}
 	}
-	if data.CustomerType != "" {
+	if data.CustomerType != "" && auth != nil {
 		sets = append(sets, "customer_type = excluded.customer_type")
 	}
 	if len(data.ProfilePatch) > 0 {
@@ -321,12 +321,15 @@ func toolSaveCustomerProfile(ctx context.Context, d *Deps, args map[string]any, 
 	}
 	if auth == nil && returning {
 		for _, k := range []string{"address", "tax_id"} {
-			if _, ok := data.ProfilePatch[k]; !ok {
+			v, ok := data.ProfilePatch[k]
+			if !ok || profile[k] != v {
 				delete(profile, k)
 			}
 		}
-		if inChat && data.Email == "" {
-			outEmail = nil
+		if inChat {
+			if data.Email == "" || rEmail == nil || *rEmail != data.Email {
+				outEmail = nil
+			}
 			recent = nil
 		}
 	}

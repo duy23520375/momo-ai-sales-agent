@@ -127,6 +127,19 @@ func TestReceiptAndB2BApprovalTicketClaimsAllowed(t *testing.T) {
 	if v := Run("Em đã mở phiếu BH-0099 cho anh/chị rồi ạ.", Input{}); len(v) == 0 {
 		t.Fatalf("expected fabricated ticket claim without tool to fail")
 	}
+	approvalEscalation := Input{
+		Records: []ToolRecord{{
+			Name:   "request_owner_approval",
+			OK:     true,
+			Output: map[string]any{"ok": true, "code": "AP-0006"},
+		}},
+	}
+	if v := Run("Em đã tạo phiếu AP-0006 gửi chủ shop rồi ạ.", approvalEscalation); len(v) != 0 {
+		t.Fatalf("expected request_owner_approval ticket claim allowed, got %+v", v)
+	}
+	if v := Run("Giá mẫu KB-001 khoảng 1 triệu 2 ạ.", Input{}); len(v) == 0 {
+		t.Fatalf("expected ungrounded '1 triệu 2' (1.200.000) to fail guardrails")
+	}
 }
 
 func TestGuardrailsFailClosedOnRegexTimeout(t *testing.T) {

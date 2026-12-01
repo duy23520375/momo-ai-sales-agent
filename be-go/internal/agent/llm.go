@@ -380,8 +380,39 @@ func schemaTypes(prop map[string]any) map[string]bool {
 	return out
 }
 
+func schemaAllowsNull(prop map[string]any) bool {
+	if prop == nil {
+		return false
+	}
+	switch t := prop["type"].(type) {
+	case string:
+		if t == "null" {
+			return true
+		}
+	case []any:
+		for _, it := range t {
+			if s, ok := it.(string); ok && s == "null" {
+				return true
+			}
+		}
+	}
+	for _, key := range []string{"anyOf", "oneOf"} {
+		if opts, ok := prop[key].([]any); ok {
+			for _, opt := range opts {
+				if om, ok := opt.(map[string]any); ok && schemaAllowsNull(om) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func parseTextToolValue(raw string, prop map[string]any) any {
 	val := strings.TrimSpace(raw)
+	if strings.EqualFold(val, "null") && schemaAllowsNull(prop) {
+		return nil
+	}
 	types := schemaTypes(prop)
 	onlyString := len(types) == 1 && types["string"]
 	startsComposite := strings.HasPrefix(val, "[") || strings.HasPrefix(val, "{")

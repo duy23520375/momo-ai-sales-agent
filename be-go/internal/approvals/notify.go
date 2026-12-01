@@ -478,6 +478,14 @@ func StageDecisionNotices(ctx context.Context, tx pgx.Tx, cfg sessions.Settings,
 		if verified, err = verifiedSessionsForOrder(ctx, tx, sids, order); err != nil {
 			return nil, err
 		}
+		if originSID, ok := t.Payload["chat_session_id"].(string); ok && originSID != "" && t.OrderCode != nil && *t.OrderCode == order.OrderCode {
+			for _, sid := range sids {
+				if sid == originSID {
+					verified[originSID] = true
+					break
+				}
+			}
+		}
 	} else {
 		for _, s := range sids {
 			verified[s] = true

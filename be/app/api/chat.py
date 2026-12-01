@@ -22,6 +22,7 @@ from app.services.account_store import logged_in_claims as resolve_logged_in_cla
 from app.services.demo_protection import limit_chat_session
 from app.services.session_store import load_session_history, save_chat_turn
 from app.services.upload_store import resolve_image_ref
+from app.services.vietqr import checkout_payment_message
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,53 @@ def _get_session_lock(session_id: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _SESSION_LOCKS[session_id] = lock
     return lock
+
+
+def _interrupted_turn_recovery_text(
+    completed_tools: list[dict[str, Any]],
+    final_artifacts: list[dict[str, Any]],
+) -> str:
+    order_art = next(
+        (
+            a
+            for a in final_artifacts
+            if isinstance(a, dict) and a.get("type") == "order" and a.get("order_code")
+        ),
+        None,
+    )
+    if order_art is not None:
+        order_code = str(order_art["order_code"])
+        qr_art = next(
+            (
+                a
+                for a in final_artifacts
+                if isinstance(a, dict)
+                and a.get("type") in {"qr", "vietqr"}
+                and a.get("order_code") == order_code
+            ),
+            None,
+        )
+        return checkout_payment_message(
+            order_code,
+            _safe_int(order_art.get("total"), 0),
+            available=bool((qr_art or {}).get("url")),
+            is_demo=bool((qr_art or {}).get("is_demo")),
+        )
+    if completed_tools:
+        return (
+            "Dạ yêu cầu của anh/chị đã được hệ thống ghi nhận. "
+            "Anh/chị tải lại trang hoặc nhắn tiếp để em hỗ trợ nhé."
+        )
+    return ""
+
+
+def _log_background_persist_error(task: asyncio.Task[Any]) -> None:
+    try:
+        exc = task.exception()
+    except BaseException:
+        return
+    if exc is not None:
+        logger.warning("Failed to persist interrupted chat turn", exc_info=exc)
 
 
 def _sse(event: str, payload: dict[str, Any]) -> dict[str, str]:
@@ -321,6 +369,7 @@ async def stream_chat(
             customer_id: int | None = logged_in_customer_id
             turn_artifacts: list[dict[str, Any]] = []
             final_text = ""
+            turn_persisted = False
 
             try:
                 async for chunk in graph.astream(turn_input, config=config, stream_mode="updates"):
@@ -429,6 +478,7 @@ async def stream_chat(
                 final_artifacts = _dedup_turn_artifacts(turn_artifacts)
                 if final_text or final_artifacts or guardrail_payload is not None:
                     latency_ms = max(0, round((time.perf_counter() - turn_started) * 1000))
+                    turn_persisted = True
                     try:
                         await save_chat_turn(
                             session_id=req.session_id,
@@ -454,6 +504,47 @@ async def stream_chat(
                     "Unhandled error during chat stream for session %s",
                     req.session_id,
                 )
+                final_artifacts = _dedup_turn_artifacts(turn_artifacts)
+                has_created_order = any(
+                    isinstance(a, dict) and a.get("type") == "order" and a.get("order_code")
+                    for a in final_artifacts
+                )
+                if not turn_persisted and has_created_order:
+                    recovery_text = _interrupted_turn_recovery_text(
+                        completed_tools, final_artifacts
+                    )
+                    latency_ms = max(0, round((time.perf_counter() - turn_started) * 1000))
+                    turn_persisted = True
+                    try:
+                        await save_chat_turn(
+                            session_id=req.session_id,
+                            turn_id=turn_id,
+                            user_text=user_display_text,
+                            assistant_text=recovery_text,
+                            latency_ms=latency_ms,
+                            tool_calls=completed_tools,
+                            guardrail=guardrail_payload,
+                            artifacts=final_artifacts,
+                            user_image_ref=clean_image_ref,
+                            customer_id=customer_id,
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Failed to persist interrupted order turn for session %s",
+                            req.session_id,
+                            exc_info=True,
+                        )
+                    yield _sse(
+                        "guardrail",
+                        guardrail_payload
+                        or {"passed": True, "violations": [], "retried": False},
+                    )
+                    yield _sse(
+                        "message",
+                        {"text": recovery_text, "artifacts": final_artifacts},
+                    )
+                    yield _sse("done", {})
+                    return
                 yield _sse(
                     "error",
                     {
@@ -464,6 +555,34 @@ async def stream_chat(
                     },
                 )
                 yield _sse("done", {})
+            finally:
+                if not turn_persisted and (completed_tools or turn_artifacts or final_text):
+                    final_artifacts = _dedup_turn_artifacts(turn_artifacts)
+                    recovery_text = final_text or _interrupted_turn_recovery_text(
+                        completed_tools, final_artifacts
+                    )
+                    if recovery_text or final_artifacts:
+                        latency_ms = max(0, round((time.perf_counter() - turn_started) * 1000))
+                        turn_persisted = True
+                        save_task = asyncio.create_task(
+                            save_chat_turn(
+                                session_id=req.session_id,
+                                turn_id=turn_id,
+                                user_text=user_display_text,
+                                assistant_text=recovery_text,
+                                latency_ms=latency_ms,
+                                tool_calls=completed_tools,
+                                guardrail=guardrail_payload,
+                                artifacts=final_artifacts,
+                                user_image_ref=clean_image_ref,
+                                customer_id=customer_id,
+                            )
+                        )
+                        save_task.add_done_callback(_log_background_persist_error)
+                        try:
+                            await asyncio.shield(save_task)
+                        except BaseException:
+                            pass
 
     return EventSourceResponse(event_generator())
 

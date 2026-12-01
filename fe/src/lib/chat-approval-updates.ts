@@ -126,7 +126,24 @@ export function mergeApprovalUpdates(
   const updated = messages.map((message, index) => {
     const original = message.artifacts ?? [];
     const artifacts = original.flatMap((artifact): ChatArtifact[] => {
-      if (isQr(artifact) && destinations.has(artifact.order_code)) return [];
+      if (isQr(artifact)) {
+        if (destinations.has(artifact.order_code)) return [];
+        const live = latestOrders.get(artifact.order_code);
+        if (
+          !live ||
+          (artifact.order_status === live.order_status &&
+            artifact.payment_status === live.payment_status)
+        ) {
+          return [artifact];
+        }
+        return [
+          {
+            ...artifact,
+            order_status: live.order_status,
+            payment_status: live.payment_status,
+          },
+        ];
+      }
       if (isOrder(artifact)) {
         const live = latestOrders.get(artifact.order_code);
         if (!live) return [artifact];

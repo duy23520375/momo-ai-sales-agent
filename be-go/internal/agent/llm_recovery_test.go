@@ -56,6 +56,22 @@ func TestRecoverTextToolCallsPreservesStringsAndCoercesTypes(t *testing.T) {
 	if !ok || len(items) != 1 {
 		t.Fatalf("expected parsed items array, got %#v", orderArgs["items"])
 	}
+
+	nullableRaw := "<tool_call>request_owner_approval\n" +
+		"<arg_key>kind</arg_key><arg_value>b2b_discount</arg_value>\n" +
+		"<arg_key>order_code</arg_key><arg_value>null</arg_value>\n" +
+		"</tool_call>"
+	nullableGot := RecoverTextToolCalls(schema.AssistantMessage(nullableRaw, nil), func() string { return "rec-null" })
+	if len(nullableGot.ToolCalls) != 1 {
+		t.Fatalf("expected 1 recovered call for nullable test, got %+v", nullableGot.ToolCalls)
+	}
+	var nullArgs map[string]any
+	if err := json.Unmarshal([]byte(nullableGot.ToolCalls[0].Function.Arguments), &nullArgs); err != nil {
+		t.Fatalf("unmarshal nullable args: %v", err)
+	}
+	if nullArgs["order_code"] != nil {
+		t.Fatalf("expected nil for nullable string arg 'null', got %#v", nullArgs["order_code"])
+	}
 }
 
 func TestRecoverTextToolCallsStripsUnknownToolAndPreservesWordsBeforeStrayTag(t *testing.T) {

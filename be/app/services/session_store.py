@@ -283,7 +283,7 @@ async def load_session_history(session: AsyncSession, session_id: str) -> dict[s
         }
 
     messages = [serialize_chat_message(row) for row in rows]
-    await _overlay_live_artifact_statuses(session, messages)
+    await _overlay_live_artifact_statuses(session, messages, session_id=clean_id)
     return {
         "session_id": clean_id,
         "exists": True,
@@ -340,6 +340,8 @@ def _approval_payment_qr(
 async def _overlay_live_artifact_statuses(
     session: AsyncSession,
     messages: list[dict[str, Any]],
+    *,
+    session_id: str | None = None,
 ) -> None:
     """Đồng bộ trạng thái và số tiền mới nhất lên các thẻ artifact khi F5."""
     order_codes: set[str] = set()
@@ -382,6 +384,15 @@ async def _overlay_live_artifact_statuses(
                 )
             ).all()
             ticket_map = {str(row.code): row for row in ticket_rows}
+            if session_id:
+                for ticket in ticket_map.values():
+                    if (
+                        ticket.kind == "approval"
+                        and ticket.order_code
+                        and (ticket.payload or {}).get("chat_session_id") == session_id
+                    ):
+                        order_codes.add(str(ticket.order_code))
+                        verified_order_codes.add(str(ticket.order_code))
         if order_codes:
             order_rows = (
                 await session.execute(
@@ -521,15 +532,29 @@ async def _overlay_live_artifact_statuses(
                                 f"{decision} Bạn có thể thanh toán qua VietQR bên dưới."
                             )
                         if msg.get("proactive"):
+                            total_fmt = f"{int(order.total):,}₫".replace(",", ".")
+                            discount_fmt = f"{int(order.discount):,}₫".replace(",", ".")
+                            lead = (
+                                f"Dạ em báo tin vui: chủ shop đã duyệt{suffix} cho đơn "
+                                f"{order.order_code} (phiếu {ticket.code}) ạ. "
+                                f"Tổng thanh toán mới của đơn là {total_fmt} "
+                                f"(đã giảm {discount_fmt})."
+                            )
                             if is_demo:
-                                msg["text"] = f"{decision} {DEMO_TRANSFER_NOTICE}"
+                                msg["text"] = f"{lead} {DEMO_TRANSFER_NOTICE}"
                             elif not qr["url"]:
-                                msg["text"] = f"{decision} {TRANSFER_UNAVAILABLE}"
+                                msg["text"] = f"{lead} {TRANSFER_UNAVAILABLE}"
                             elif any(
                                 notice in msg.get("text", "")
-                                for notice in (TRANSFER_UNAVAILABLE, "Vui lòng không chuyển tiền.")
+                                for notice in (
+                                    TRANSFER_UNAVAILABLE,
+                                    DEMO_TRANSFER_NOTICE,
+                                    "Vui lòng không chuyển tiền.",
+                                )
                             ):
-                                msg["text"] = art_copy["customer_message"]
+                                msg["text"] = (
+                                    f"{lead} Bạn có thể thanh toán qua VietQR bên dưới."
+                                )
                         updated_arts.append(art_copy)
                         updated_arts.append(qr)
                         continue

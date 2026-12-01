@@ -522,7 +522,10 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
       if (abortRef.current !== controller) {
         return;
       }
-      if (err instanceof ApiRequestError && err.status === 403) {
+      const isSampleReceiptForbidden =
+        Boolean(imageRef?.startsWith("sample:bill_")) ||
+        /biên lai mẫu|demo giả lập/i.test(err instanceof Error ? err.message : "");
+      if (err instanceof ApiRequestError && err.status === 403 && !isSampleReceiptForbidden) {
         const freshId = crypto.randomUUID();
         const { storage, key } = getSessionStoragePair();
         storage.setItem(key, freshId);
