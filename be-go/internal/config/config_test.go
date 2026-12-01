@@ -12,6 +12,9 @@ func TestOwnerPasswordAutoDisablesDemoAndRedactsSecrets(t *testing.T) {
 	t.Setenv("LLM_MODE", "auto")
 	t.Setenv("ALLOW_OWNER_DEMO_LOGIN", "true")
 	t.Setenv("OWNER_PASSWORD", "")
+	// Biến của môi trường dev/đối chiếu không được lọt vào kỳ vọng "mặc định".
+	t.Setenv("TECHDESK_PROFILE", "")
+	t.Setenv("ALLOW_SPIKE_ROUTES", "")
 
 	cfgDemo := Load()
 	if cfgDemo.Profile != "prod" {
