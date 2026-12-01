@@ -22,51 +22,81 @@ _TEXT_TOOL_CALL_RE = re.compile(
 _TEXT_TOOL_ARG_RE = re.compile(
     r"<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>", re.DOTALL
 )
-_JSON_SCALAR_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?|true|false|null")
+# Mảnh thẻ tool còn sót (thẻ mở/đóng lẻ) không bao giờ được gửi cho khách.
+_TOOL_MARKUP_RE = re.compile(r"</?(?:tool_call|arg_key|arg_value)>")
+_RECOVERY_FALLBACK_TEXT = (
+    "Dạ em chưa xử lý được yêu cầu này, anh/chị mô tả thêm giúp em một chút nhé."
+)
 
 
-def _parse_text_tool_value(raw: str) -> Any:
+def _schema_types(prop: dict[str, Any]) -> set[str]:
+    """Các kiểu JSON schema một đối số chấp nhận (gộp anyOf/oneOf, bỏ null)."""
+    types: set[str] = set()
+    declared = prop.get("type")
+    if isinstance(declared, str):
+        types.add(declared)
+    elif isinstance(declared, list):
+        types.update(t for t in declared if isinstance(t, str))
+    for key in ("anyOf", "oneOf"):
+        for option in prop.get(key) or []:
+            if isinstance(option, dict):
+                types |= _schema_types(option)
+    if "$ref" in prop or "items" in prop:
+        types.add("array" if "items" in prop else "object")
+    types.discard("null")
+    return types
+
+
+def _parse_text_tool_value(raw: str, prop: dict[str, Any] | None) -> Any:
+    """Đổi giá trị chữ theo schema của đối số: chuỗi giữ nguyên (vd query "65", SĐT
+    "0839070805"); số, bool, mảng, object mới parse JSON."""
     value = raw.strip()
-    if value[:1] in "[{" or _JSON_SCALAR_RE.fullmatch(value):
-        try:
-            return json.loads(value)
-        except ValueError:
-            return value
-    # Giữ nguyên chuỗi (vd SĐT "0839070805" không được thành số).
-    return value
+    types = _schema_types(prop) if prop else set()
+    if not types or types == {"string"} or ("string" in types and value[:1] not in "[{"):
+        return value
+    if value.lower() == "null":
+        return None
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
 
 
-def recover_text_tool_calls(message: Any, allowed_tools: set[str]) -> Any:
-    """Chuyển lời gọi tool bị LLM viết thành chữ về `tool_calls` thật (chỉ tool hợp lệ)."""
+def _tool_arg_schemas(tool: Any) -> dict[str, dict[str, Any]]:
+    args = getattr(tool, "args", None)
+    return args if isinstance(args, dict) else {}
+
+
+def recover_text_tool_calls(message: Any, tools: dict[str, Any]) -> Any:
+    """Chuyển lời gọi tool bị LLM viết thành chữ về `tool_calls` thật (chỉ tool hợp lệ) và luôn
+    gỡ mọi khối/thẻ tool (kể cả tool lạ) khỏi văn bản gửi khách."""
     if not isinstance(message, AIMessage) or message.tool_calls:
         return message
     text = _extract_text(message.content)
-    if "</tool_call>" not in text:
+    if "</tool_call>" not in text and not _TOOL_MARKUP_RE.search(text):
         return message
-    matches = [m for m in _TEXT_TOOL_CALL_RE.finditer(text) if m.group(1) in allowed_tools]
-    if not matches:
-        return message
-    calls = [
-        {
-            "name": m.group(1),
-            "args": {
-                key.strip(): _parse_text_tool_value(val)
-                for key, val in _TEXT_TOOL_ARG_RE.findall(m.group(2))
-            },
-            "id": f"recovered-{uuid4().hex[:12]}",
+    matches = [m for m in _TEXT_TOOL_CALL_RE.finditer(text) if m.group(1) in tools]
+    calls = []
+    for m in matches:
+        schemas = _tool_arg_schemas(tools[m.group(1)])
+        args = {}
+        for key, val in _TEXT_TOOL_ARG_RE.findall(m.group(2)):
+            name = key.strip()
+            args[name] = _parse_text_tool_value(val, schemas.get(name))
+        calls.append({
+            "name": m.group(1), "args": args, "id": f"recovered-{uuid4().hex[:12]}",
             "type": "tool_call",
-        }
-        for m in matches
-    ]
-    remaining = _TEXT_TOOL_CALL_RE.sub(
-        lambda m: "" if m.group(1) in allowed_tools else m.group(0), text
-    ).strip()
-    logger.warning(
-        "Recovered %d text-form tool call(s) from LLM output: %s",
-        len(calls),
-        ", ".join(c["name"] for c in calls),
-    )
-    return AIMessage(content=remaining, tool_calls=calls, id=message.id)
+        })
+    remaining = _TOOL_MARKUP_RE.sub("", _TEXT_TOOL_CALL_RE.sub("", text)).strip()
+    if calls:
+        logger.warning(
+            "Recovered %d text-form tool call(s) from LLM output: %s",
+            len(calls),
+            ", ".join(c["name"] for c in calls),
+        )
+        return AIMessage(content=remaining, tool_calls=calls, id=message.id)
+    logger.warning("Dropped text-form tool markup with no valid tool from LLM output.")
+    return AIMessage(content=remaining or _RECOVERY_FALLBACK_TEXT, id=message.id)
 
 
 # Model vision yếu (vd glm-4.6v) dễ bỏ qua quy tắc nằm sâu trong system prompt dài; nhắc ngắn

@@ -928,7 +928,7 @@ def build_graph(
                     ]
                 }
             raise
-        response = recover_text_tool_calls(response, set(active_tools))
+        response = recover_text_tool_calls(response, active_tools)
         if turn_tool_count >= MAX_TOOL_CALLS_PER_TURN and getattr(response, "tool_calls", None):
             response = AIMessage(content=_extract_text(response.content) or "Dạ em đã ghi nhận.")
         return {"messages": [response]}

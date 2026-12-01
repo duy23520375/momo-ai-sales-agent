@@ -1,3 +1,5 @@
+import logging
+import math
 import unicodedata
 from collections import defaultdict
 from typing import Any
@@ -7,9 +9,12 @@ from sqlalchemy.dialects.postgresql import TEXT, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, defer
 
+from app.config import settings
 from app.models import FAQ, KBEdge, Product
 from app.rag.embedder_client import embed
 from app.rag.sku import normalize_product_sku
+
+logger = logging.getLogger(__name__)
 
 _RRF_K = 60
 
@@ -269,14 +274,32 @@ def _graph_links(edges: list[Any]) -> tuple[list[dict[str, str]], list[str]]:
     return related, faq_ids
 
 
+def _valid_query_vector(raw: Any) -> list[float] | None:
+    """Vector hợp lệ: đúng số chiều, mọi phần tử là số hữu hạn (bool không tính là số)."""
+    if not isinstance(raw, list) or len(raw) != settings.embed_dim:
+        return None
+    for value in raw:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        if not math.isfinite(value):
+            return None
+    return [float(value) for value in raw]
+
+
 async def _embed_query(q_clean: str) -> list[float] | None:
     if not q_clean:
         return None
     try:
-        return (await embed([q_clean], kind="query"))[0]
+        vectors = await embed([q_clean], kind="query")
+        raw = vectors[0] if isinstance(vectors, list) and vectors else None
     except Exception:
         # Embedder lỗi/quá tải: vẫn trả kết quả từ khóa thay vì làm hỏng lượt chat.
         return None
+    vector = _valid_query_vector(raw)
+    if vector is None:
+        # Vector hỏng nằm chung câu SQL với nhánh từ khóa: bỏ nhánh vector để từ khóa vẫn chạy.
+        logger.warning("Embedder returned an invalid query vector; using keyword search only.")
+    return vector
 
 
 async def search_products(
