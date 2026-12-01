@@ -3,7 +3,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from app.db import SessionLocal
+from app.db import ReadSessionLocal
 from app.rag.retrieve import search_faqs as rag_search_faqs
 from app.rag.retrieve import search_products as rag_search_products
 
@@ -24,7 +24,7 @@ async def search_products(
     'Webcam & Micro', 'Tổ chức & Vệ sinh' (để None nếu không chắc nhóm).
     """
     try:
-        async with SessionLocal() as session:
+        async with ReadSessionLocal() as session:
             items = await rag_search_products(
                 session=session,
                 query=query,
@@ -62,7 +62,7 @@ async def search_products(
 async def search_faq(query: str) -> dict[str, Any]:
     """Tra cứu chính sách bảo hành, đổi mới, vận chuyển, trả góp 0%, sỉ và sửa lỗi."""
     try:
-        async with SessionLocal() as session:
+        async with ReadSessionLocal() as session:
             items = await rag_search_faqs(session=session, query=query, k=3)
         return {"ok": True, "items": items}
     except Exception:

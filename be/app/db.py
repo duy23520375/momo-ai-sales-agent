@@ -71,6 +71,12 @@ engine = create_async_engine(
     pool_use_lifo=True,
 )
 SessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+# Phiên chỉ-đọc (tra cứu catalog/FAQ): AUTOCOMMIT bỏ được BEGIN + ROLLBACK, tiết kiệm 2 lượt
+# đi về mạng mỗi lần tra cứu khi DB ở xa. Dùng chung pool với `engine`; KHÔNG dùng để ghi.
+read_engine = engine.execution_options(isolation_level="AUTOCOMMIT")
+ReadSessionLocal = async_sessionmaker(
+    bind=read_engine, class_=AsyncSession, expire_on_commit=False
+)
 
 
 class Base(DeclarativeBase):

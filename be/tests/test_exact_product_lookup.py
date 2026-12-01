@@ -30,12 +30,14 @@ async def test_exact_retrieval_bypasses_embedding_and_returns_single_match(query
     embed = AsyncMock(return_value=[[0.0] * 384])
     monkeypatch.setattr(retrieve, "embed", embed)
     session = AsyncMock()
-    session.execute.side_effect = [Rows([product]), Rows([]), Rows([])]
+    # Dòng trả về: (product, nguồn, thứ hạng, cạnh GraphRAG) — gộp trong 1 câu SQL.
+    session.execute.side_effect = [Rows([(product, 2, 1, None)])]
 
     results = await retrieve.search_products(session, query)
 
     assert [item["sku"] for item in results] == ["MS-001"]
     embed.assert_not_awaited()
+    session.execute.assert_awaited_once()
     statement = session.execute.await_args_list[0].args[0]
     assert "products.sku = :sku_1" in str(statement)
     assert statement.compile().params["sku_1"] == "MS-001"

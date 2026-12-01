@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from typing import Any
 from uuid import uuid4
@@ -8,6 +9,107 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+# GLM (đặc biệt glm-4.6v) thỉnh thoảng trả lời gọi tool dưới dạng chữ theo template gốc của nó
+# thay vì `tool_calls` chuẩn OpenAI; thẻ mở `<tool_call>` có thể bị cắt mất.
+_TEXT_TOOL_CALL_RE = re.compile(
+    r"(?:<tool_call>\s*)?([A-Za-z_]\w*)\s*"
+    r"((?:<arg_key>.*?</arg_key>\s*<arg_value>.*?</arg_value>\s*)*)</tool_call>",
+    re.DOTALL,
+)
+_TEXT_TOOL_ARG_RE = re.compile(
+    r"<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>", re.DOTALL
+)
+# Mảnh thẻ tool còn sót (thẻ mở/đóng lẻ) không bao giờ được gửi cho khách.
+_TOOL_MARKUP_RE = re.compile(r"</?(?:tool_call|arg_key|arg_value)>")
+_RECOVERY_FALLBACK_TEXT = (
+    "Dạ em chưa xử lý được yêu cầu này, anh/chị mô tả thêm giúp em một chút nhé."
+)
+
+
+def _schema_types(prop: dict[str, Any]) -> set[str]:
+    """Các kiểu JSON schema một đối số chấp nhận (gộp anyOf/oneOf, bỏ null)."""
+    types: set[str] = set()
+    declared = prop.get("type")
+    if isinstance(declared, str):
+        types.add(declared)
+    elif isinstance(declared, list):
+        types.update(t for t in declared if isinstance(t, str))
+    for key in ("anyOf", "oneOf"):
+        for option in prop.get(key) or []:
+            if isinstance(option, dict):
+                types |= _schema_types(option)
+    if "$ref" in prop or "items" in prop:
+        types.add("array" if "items" in prop else "object")
+    types.discard("null")
+    return types
+
+
+def _parse_text_tool_value(raw: str, prop: dict[str, Any] | None) -> Any:
+    """Đổi giá trị chữ theo schema của đối số: chuỗi giữ nguyên (vd query "65", SĐT
+    "0839070805"); số, bool, mảng, object mới parse JSON."""
+    value = raw.strip()
+    types = _schema_types(prop) if prop else set()
+    if not types or types == {"string"} or ("string" in types and value[:1] not in "[{"):
+        return value
+    if value.lower() == "null":
+        return None
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
+
+
+def _tool_arg_schemas(tool: Any) -> dict[str, dict[str, Any]]:
+    args = getattr(tool, "args", None)
+    return args if isinstance(args, dict) else {}
+
+
+def recover_text_tool_calls(message: Any, tools: dict[str, Any]) -> Any:
+    """Chuyển lời gọi tool bị LLM viết thành chữ về `tool_calls` thật (chỉ tool hợp lệ) và luôn
+    gỡ mọi khối/thẻ tool (kể cả tool lạ) khỏi văn bản gửi khách."""
+    if not isinstance(message, AIMessage) or message.tool_calls:
+        return message
+    text = _extract_text(message.content)
+    if "</tool_call>" not in text and not _TOOL_MARKUP_RE.search(text):
+        return message
+    matches = [m for m in _TEXT_TOOL_CALL_RE.finditer(text) if m.group(1) in tools]
+    calls = []
+    for m in matches:
+        schemas = _tool_arg_schemas(tools[m.group(1)])
+        args = {}
+        for key, val in _TEXT_TOOL_ARG_RE.findall(m.group(2)):
+            name = key.strip()
+            args[name] = _parse_text_tool_value(val, schemas.get(name))
+        calls.append({
+            "name": m.group(1), "args": args, "id": f"recovered-{uuid4().hex[:12]}",
+            "type": "tool_call",
+        })
+    remaining = _TOOL_MARKUP_RE.sub("", _TEXT_TOOL_CALL_RE.sub("", text)).strip()
+    if calls:
+        logger.warning(
+            "Recovered %d text-form tool call(s) from LLM output: %s",
+            len(calls),
+            ", ".join(c["name"] for c in calls),
+        )
+        return AIMessage(content=remaining, tool_calls=calls, id=message.id)
+    logger.warning("Dropped text-form tool markup with no valid tool from LLM output.")
+    return AIMessage(content=remaining or _RECOVERY_FALLBACK_TEXT, id=message.id)
+
+
+# Model vision yếu (vd glm-4.6v) dễ bỏ qua quy tắc nằm sâu trong system prompt dài; nhắc ngắn
+# ngay cạnh ảnh của lượt hiện tại. Chỉ ghép khi gửi LLM, không lưu vào lịch sử hội thoại.
+VISION_TURN_HINT = (
+    "[HƯỚNG DẪN NỘI BỘ – không nhắc lại cho khách] Xác định loại ảnh và gọi tool TRƯỚC khi trả "
+    "lời: biên lai chuyển khoản → `verify_payment_receipt`; danh sách mua sắm → "
+    "`search_products` rồi `calculate_quote`; góc bàn/setup làm việc, thiết bị, dây cáp, củ sạc "
+    "→ `search_products` với từ khóa các món nên nâng cấp (kể cả khi khách không nói nhu cầu); "
+    "thiết bị đã mua bị lỗi → `search_faq`; ảnh hoàn toàn không liên quan công nghệ → chỉ mô tả "
+    "ngắn và hỏi nhu cầu."
+)
+
 
 IMAGE_TAG_RE = re.compile(r"\n?\[ĐÍNH KÈM ẢNH:\s*image_ref=([^\]]+)\]")
 _IMAGE_DH_RE = re.compile(r"DH[-_]?(\d+)", re.IGNORECASE)
@@ -82,7 +184,7 @@ class MockLLM:
                     extra.get("image_ref")
                     or (ref_match.group(1).strip() if ref_match else "uploaded")
                 )
-                clean_text = IMAGE_TAG_RE.sub("", text).strip()
+                clean_text = IMAGE_TAG_RE.sub("", text.replace(VISION_TURN_HINT, "")).strip()
                 lower_hint = f"{clean_text} {img_ref}".lower()
                 if any(kw in lower_hint for kw in _RECEIPT_KEYWORDS):
                     order_code = _extract_order_code(clean_text, img_ref)
@@ -237,9 +339,11 @@ def _build_vision_candidates(
         )
         candidates.append(gemini.bind_tools(tools) if tools is not None else gemini)
 
-    if settings.glm_api_key.strip() and primary_glm_vision != "glm-4.6v":
+    backup_glm_vision = settings.glm_vision_backup_model.strip()
+    use_backup = bool(backup_glm_vision) and backup_glm_vision != primary_glm_vision
+    if settings.glm_api_key.strip() and use_backup:
         glm_backup = ChatOpenAI(
-            model="glm-4.6v",
+            model=backup_glm_vision,
             api_key=settings.glm_api_key,
             base_url=settings.glm_base_url,
             temperature=temperature,

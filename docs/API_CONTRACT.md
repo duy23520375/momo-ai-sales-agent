@@ -107,6 +107,7 @@ Backend luôn áp giới hạn theo IP. Client có thể gửi `X-Chat-Session-I
 }
 ```
 - **Mã lỗi kiểm duyệt:** `400` (file rỗng), `413` (file, body hoặc tổng số pixel vượt giới hạn), `415` (sai định dạng, MIME khai báo không khớp hoặc ảnh hỏng không thể phục hồi), `422` (mã phiên không hợp lệ). Áp dụng cùng quy tắc truy cập demo và `429` như chat bên dưới.
+- **`503`:** máy chủ không ghi được file vào `UPLOAD_DIR` (thiếu quyền ghi khi container chạy user không phải root, đĩa đầy...). Trả JSON `{"detail": "..."}` tiếng Việt kèm header CORS để Frontend hiển thị đúng lý do; nguyên nhân chi tiết ghi ở log backend.
 
 ### `GET /api/uploads/{image_ref}`
 
@@ -116,7 +117,7 @@ Trả ảnh đã upload (`img_<24hex>`) hoặc ảnh mẫu kiểm thử trong kh
 
 ## 4. `POST /api/chat/stream`
 
-Gửi một lượt hội thoại (văn bản và/hoặc `image_ref`) và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`). Khi lượt mang theo `image_ref`, Backend nạp dữ liệu ảnh thành `HumanMessage` đa phương thức và định tuyến riêng sang Vision model (ưu tiên `glm-5.3-flash` đa phương thức khi có `GLM_API_KEY`, dự phòng Gemini Vision / `glm-4.6v`). Khi lượt kết thúc, Backend tự động upsert `chat_sessions` (`thread_id = session_id` với LangGraph Postgres Checkpointer) và lưu cặp tin nhắn `user` / `assistant` vào `chat_messages` kèm `trace` (`turn_id`, `image_ref`, `latency_ms`, `tool_calls`, `tools`, `guardrail`, `artifacts`).
+Gửi một lượt hội thoại (văn bản và/hoặc `image_ref`) và nhận luồng **Server-Sent Events (SSE)** (`Content-Type: text/event-stream`). Khi lượt mang theo `image_ref`, Backend nạp dữ liệu ảnh thành `HumanMessage` đa phương thức và định tuyến riêng sang Vision model (ưu tiên `glm-5.3-flash` đa phương thức khi có `GLM_API_KEY`, dự phòng Gemini Vision rồi `GLM_VISION_BACKUP_MODEL`, mặc định `glm-4.6v`). Khi lượt kết thúc, Backend tự động upsert `chat_sessions` (`thread_id = session_id` với LangGraph Postgres Checkpointer) và lưu cặp tin nhắn `user` / `assistant` vào `chat_messages` kèm `trace` (`turn_id`, `image_ref`, `latency_ms`, `tool_calls`, `tools`, `guardrail`, `artifacts`).
 
 **Request body:**
 ```json

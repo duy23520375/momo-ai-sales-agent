@@ -149,15 +149,19 @@ def test_category_alias_normalization_and_zero_hit_fallback(
     class _FakeSession:
         def __init__(self) -> None:
             self.sqls: list[str] = []
+            self.params: list[list[Any]] = []
 
         async def execute(self, stmt: Any) -> _FakeResult:
-            sql_text = str(stmt.compile(dialect=postgresql.dialect()))
-            self.sqls.append(sql_text)
+            compiled = stmt.compile(dialect=postgresql.dialect())
+            params = list(compiled.params.values())
+            self.sqls.append(str(compiled))
+            self.params.append(params)
             # Fail any query filtered by unrecognized category, succeed once fallback drops category
-            if "FROM products" in sql_text and "products.category ILIKE" in sql_text:
+            if "%unknown-category-name%" in params:
                 return _FakeResult([])
-            if "FROM products" in sql_text:
-                return _FakeResult([_FakeProduct()])
+            if "FROM products" in str(compiled):
+                # Dòng gộp: (product, nguồn vector, thứ hạng, cạnh GraphRAG)
+                return _FakeResult([(_FakeProduct(), 0, 1, None)])
             return _FakeResult([])
 
     async def _fake_embed(texts: list[str], kind: str = "query") -> list[list[float]]:
@@ -179,13 +183,11 @@ def test_category_alias_normalization_and_zero_hit_fallback(
     assert len(items) == 1
     assert items[0]["sku"] == "KB-002"
     # Verify fallback ran a product query without category filter while keeping max_price
-    assert any("products.category ILIKE" in s for s in fake_session.sqls)
-    assert any(
-        "FROM products" in s
-        and "products.category ILIKE" not in s
-        and "products.price <=" in s
-        for s in fake_session.sqls
-    )
+    assert len(fake_session.sqls) == 2
+    assert "%unknown-category-name%" in fake_session.params[0]
+    assert "%unknown-category-name%" not in fake_session.params[1]
+    assert 1_200_000 in fake_session.params[1]
+    assert "products.price <=" in fake_session.sqls[1]
 
 
 async def test_graph_extracts_user_amounts_phones_and_retries_guardrail_once() -> None:

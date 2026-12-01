@@ -685,7 +685,7 @@ async def test_load_customer_context_verifies_password_tag(
     async def _fake_orders(session: Any, cid: int, limit: int = 20) -> list[dict[str, Any]]:
         return []
 
-    monkeypatch.setattr(account_store, "SessionLocal", _CtxSession)
+    monkeypatch.setattr(account_store, "ReadSessionLocal", _CtxSession)
     monkeypatch.setattr(account_store, "list_customer_context_orders", _fake_orders, raising=False)
     monkeypatch.setattr(account_store, "list_customer_orders", _fake_orders)
 

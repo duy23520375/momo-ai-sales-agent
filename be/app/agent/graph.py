@@ -14,7 +14,14 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.catalog_lookup import exact_catalog_reply, requested_product_sku
-from app.agent.llm import _extract_text, get_llm, get_vision_llm, has_image_content
+from app.agent.llm import (
+    VISION_TURN_HINT,
+    _extract_text,
+    get_llm,
+    get_vision_llm,
+    has_image_content,
+    recover_text_tool_calls,
+)
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
 from app.agent.tools import ALL_TOOLS, TOOLS_BY_NAME
@@ -530,6 +537,7 @@ def _prepare_prompt_messages(messages: list[Any]) -> tuple[list[Any], bool]:
                             content=[
                                 {"type": "text", "text": _extract_text(msg.content)},
                                 {"type": "image_url", "image_url": {"url": data_url}},
+                                {"type": "text", "text": VISION_TURN_HINT},
                             ],
                             additional_kwargs=dict(extra),
                         )
@@ -920,6 +928,7 @@ def build_graph(
                     ]
                 }
             raise
+        response = recover_text_tool_calls(response, active_tools)
         if turn_tool_count >= MAX_TOOL_CALLS_PER_TURN and getattr(response, "tool_calls", None):
             response = AIMessage(content=_extract_text(response.content) or "Dạ em đã ghi nhận.")
         return {"messages": [response]}

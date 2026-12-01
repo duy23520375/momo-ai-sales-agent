@@ -1,15 +1,20 @@
+import logging
+import math
 import unicodedata
 from collections import defaultdict
 from typing import Any
 
-from sqlalchemy import cast, or_, select
-from sqlalchemy.dialects.postgresql import TEXT
+from sqlalchemy import Select, and_, cast, func, literal, or_, select, union_all
+from sqlalchemy.dialects.postgresql import TEXT, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
+from sqlalchemy.orm import aliased, defer
 
+from app.config import settings
 from app.models import FAQ, KBEdge, Product
 from app.rag.embedder_client import embed
 from app.rag.sku import normalize_product_sku
+
+logger = logging.getLogger(__name__)
 
 _RRF_K = 60
 
@@ -149,33 +154,68 @@ def _fuse_rrf_products(
     return [by_sku[sku] for sku in ranked_skus[:k]]
 
 
-async def _query_merged_products(
-    session: AsyncSession,
-    q_clean: str,
-    filters: list[Any],
-    k: int,
-) -> list[Product]:
-    vector_hits: list[Product] = []
-    if q_clean:
-        try:
-            q_vec = (await embed([q_clean], kind="query"))[0]
-            stmt = (
-                select(Product)
-                .options(defer(Product.embedding))
-                .where(Product.embedding.is_not(None), *filters)
-                .order_by(Product.embedding.cosine_distance(q_vec))
-                .limit(k)
-            )
-            vector_hits = list((await session.execute(stmt)).scalars().all())
-        except Exception:
-            vector_hits = []
+_SRC_VECTOR, _SRC_KEYWORD, _SRC_EXACT = 0, 1, 2
 
-    keyword_hits: list[Product] = []
+
+def _keyword_terms(q_clean: str) -> list[str]:
+    tokens = [t for t in q_clean.split() if len(t) >= 2]
+    return list(dict.fromkeys([q_clean, *tokens[:4]]))
+
+
+def _ranked_ids(id_col: Any, src: int, order_by: list[Any], where: list[Any], k: int) -> Select:
+    """Top-k id kèm nhãn nguồn + thứ hạng (row_number) để trộn RRF ở Python."""
+    rnk = func.row_number().over(order_by=order_by).label("rnk")
+    return (
+        select(id_col.label("id"), literal(src).label("src"), rnk)
+        .where(*where)
+        .order_by(rnk)
+        .limit(k)
+    )
+
+
+def _union(parts: list[Select]) -> Any:
+    return (parts[0] if len(parts) == 1 else union_all(*parts)).subquery("cand")
+
+
+def _edges_column() -> Any:
+    """Cạnh 1-hop của sản phẩm + tên sản phẩm đích, gom JSON ngay trong cùng câu truy vấn."""
+    dst = aliased(Product, name="dst_product")
+    return (
+        select(
+            func.json_agg(
+                aggregate_order_by(
+                    func.json_build_array(KBEdge.dst_type, KBEdge.dst_id, KBEdge.rel, dst.name),
+                    KBEdge.id,
+                )
+            )
+        )
+        .select_from(KBEdge)
+        .outerjoin(dst, and_(KBEdge.dst_type == "product", dst.sku == KBEdge.dst_id))
+        .where(KBEdge.src_type == "product", KBEdge.src_id == Product.sku)
+        .correlate(Product)
+        .scalar_subquery()
+        .label("edges")
+    )
+
+
+def _hybrid_products_stmt(
+    q_clean: str, q_vec: list[float] | None, filters: list[Any], k: int
+) -> Select:
+    """Một câu SQL duy nhất: vector top-k ∪ keyword top-k, kèm cạnh GraphRAG."""
+    parts: list[Select] = []
+    if q_vec is not None:
+        parts.append(
+            _ranked_ids(
+                Product.sku,
+                _SRC_VECTOR,
+                [Product.embedding.cosine_distance(q_vec)],
+                [Product.embedding.is_not(None), *filters],
+                k,
+            )
+        )
     if q_clean:
-        tokens = [t for t in q_clean.split() if len(t) >= 2]
-        terms = list(dict.fromkeys([q_clean, *tokens[:4]]))
         kw_clauses = []
-        for term in terms:
+        for term in _keyword_terms(q_clean):
             pat = f"%{escape_ilike(term)}%"
             kw_clauses.extend(
                 [
@@ -187,25 +227,79 @@ async def _query_merged_products(
                     cast(Product.specs, TEXT).ilike(pat, escape="\\"),
                 ]
             )
-        kw_stmt = (
-            select(Product)
-            .options(defer(Product.embedding))
-            .where(*filters, or_(*kw_clauses))
-            .order_by(Product.stock.desc(), Product.sku.asc())
-            .limit(k)
+        parts.append(
+            _ranked_ids(
+                Product.sku,
+                _SRC_KEYWORD,
+                [Product.stock.desc(), Product.sku.asc()],
+                [*filters, or_(*kw_clauses)],
+                k,
+            )
         )
-        keyword_hits = list((await session.execute(kw_stmt)).scalars().all())
-    elif not vector_hits:
-        kw_stmt = (
-            select(Product)
-            .options(defer(Product.embedding))
-            .where(*filters)
-            .order_by(Product.sku)
-            .limit(k)
-        )
-        keyword_hits = list((await session.execute(kw_stmt)).scalars().all())
+    else:
+        # Không có từ khóa: duyệt theo bộ lọc, xếp theo SKU.
+        parts.append(_ranked_ids(Product.sku, _SRC_KEYWORD, [Product.sku.asc()], filters, k))
 
-    return _fuse_rrf_products(vector_hits, keyword_hits, q_clean, k)
+    cand = _union(parts)
+    return (
+        select(Product, cand.c.src, cand.c.rnk, _edges_column())
+        .join(cand, cand.c.id == Product.sku)
+        .options(defer(Product.embedding))
+    )
+
+
+def _split_by_source(rows: list[Any]) -> dict[int, list[Any]]:
+    """Tách các dòng (entity, src, rnk, ...) theo nguồn, giữ đúng thứ hạng trong từng nguồn."""
+    buckets: dict[int, list[tuple[int, Any]]] = defaultdict(list)
+    for row in rows:
+        buckets[int(row[1])].append((int(row[2]), row[0]))
+    return {src: [ent for _, ent in sorted(items, key=lambda i: i[0])] for src, items in
+            buckets.items()}
+
+
+def _graph_links(edges: list[Any]) -> tuple[list[dict[str, str]], list[str]]:
+    related: list[dict[str, str]] = []
+    seen_products: set[str] = set()
+    faq_ids: list[str] = []
+    for dst_type, dst_id, rel, dst_name in edges:
+        if dst_type == "product":
+            if dst_id in seen_products:
+                continue
+            seen_products.add(dst_id)
+            # Sản phẩm đích không còn trong kho → không gợi ý.
+            if dst_name is not None:
+                related.append({"sku": dst_id, "name": dst_name, "rel": rel})
+        elif dst_type == "faq" and dst_id not in faq_ids:
+            faq_ids.append(dst_id)
+    return related, faq_ids
+
+
+def _valid_query_vector(raw: Any) -> list[float] | None:
+    """Vector hợp lệ: đúng số chiều, mọi phần tử là số hữu hạn (bool không tính là số)."""
+    if not isinstance(raw, list) or len(raw) != settings.embed_dim:
+        return None
+    for value in raw:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        if not math.isfinite(value):
+            return None
+    return [float(value) for value in raw]
+
+
+async def _embed_query(q_clean: str) -> list[float] | None:
+    if not q_clean:
+        return None
+    try:
+        vectors = await embed([q_clean], kind="query")
+        raw = vectors[0] if isinstance(vectors, list) and vectors else None
+    except Exception:
+        # Embedder lỗi/quá tải: vẫn trả kết quả từ khóa thay vì làm hỏng lượt chat.
+        return None
+    vector = _valid_query_vector(raw)
+    if vector is None:
+        # Vector hỏng nằm chung câu SQL với nhánh từ khóa: bỏ nhánh vector để từ khóa vẫn chạy.
+        logger.warning("Embedder returned an invalid query vector; using keyword search only.")
+    return vector
 
 
 async def search_products(
@@ -215,6 +309,7 @@ async def search_products(
     max_price: int | None = None,
     k: int = 5,
 ) -> list[dict[str, Any]]:
+    """GraphRAG hybrid: mỗi lần tra cứu chỉ 1 câu SQL (2 nếu phải nới bộ lọc danh mục)."""
     norm_category = normalize_category_filter(category)
     price_filters = [Product.price <= max_price] if max_price is not None else []
     filters = [*price_filters]
@@ -225,15 +320,22 @@ async def search_products(
     exact_sku = normalize_product_sku(q_clean)
     if exact_sku:
         stmt = (
-            select(Product)
+            select(Product, literal(_SRC_EXACT), literal(1), _edges_column())
             .options(defer(Product.embedding))
             .where(Product.sku == exact_sku, *price_filters)
         )
-        merged = list((await session.execute(stmt)).scalars().all())
+        rows = (await session.execute(stmt)).all()
+        merged = _split_by_source(rows).get(_SRC_EXACT, [])
     else:
-        merged = await _query_merged_products(session, q_clean, filters, k)
-        if not merged and norm_category is not None and q_clean:
-            merged = await _query_merged_products(session, q_clean, price_filters, k)
+        q_vec = await _embed_query(q_clean)
+        rows = (await session.execute(_hybrid_products_stmt(q_clean, q_vec, filters, k))).all()
+        if not rows and norm_category is not None and q_clean:
+            stmt = _hybrid_products_stmt(q_clean, q_vec, price_filters, k)
+            rows = (await session.execute(stmt)).all()
+        by_src = _split_by_source(rows)
+        merged = _fuse_rrf_products(
+            by_src.get(_SRC_VECTOR, []), by_src.get(_SRC_KEYWORD, []), q_clean, k
+        )
 
     if not merged:
         return []
@@ -244,76 +346,53 @@ async def search_products(
         )
     )
 
-    hit_skus = [p.sku for p in merged]
-    edge_stmt = select(KBEdge).where(KBEdge.src_type == "product", KBEdge.src_id.in_(hit_skus))
-    edges = list((await session.execute(edge_stmt)).scalars().all())
-
-    related_skus: set[str] = set()
-    seen_rel_dsts: dict[str, set[str]] = defaultdict(set)
-    rel_prod_map: dict[str, list[tuple[str, str]]] = defaultdict(list)
-    rel_faq_map: dict[str, list[str]] = defaultdict(list)
-    for edge in edges:
-        if edge.dst_type == "product" and edge.dst_id not in seen_rel_dsts[edge.src_id]:
-            seen_rel_dsts[edge.src_id].add(edge.dst_id)
-            rel_prod_map[edge.src_id].append((edge.dst_id, edge.rel))
-            related_skus.add(edge.dst_id)
-        elif edge.dst_type == "faq" and edge.dst_id not in rel_faq_map[edge.src_id]:
-            rel_faq_map[edge.src_id].append(edge.dst_id)
-
-    related_names: dict[str, str] = {}
-    if related_skus:
-        rel_rows = (
-            await session.execute(
-                select(Product.sku, Product.name).where(Product.sku.in_(related_skus))
-            )
-        ).all()
-        related_names = {sku: name for sku, name in rel_rows}
+    edges_by_sku: dict[str, list[Any]] = {}
+    for row in rows:
+        edges_by_sku.setdefault(row[0].sku, list(row[3] or []))
 
     results: list[dict[str, Any]] = []
     for p in merged:
-        rel_items = [
-            {"sku": dst_sku, "name": related_names[dst_sku], "rel": rel}
-            for dst_sku, rel in rel_prod_map.get(p.sku, [])
-            if dst_sku in related_names
-        ]
-        results.append(
-            _serialize_product(p, related=rel_items, faq_ids=rel_faq_map.get(p.sku, []))
-        )
+        related, faq_ids = _graph_links(edges_by_sku.get(p.sku, []))
+        results.append(_serialize_product(p, related=related, faq_ids=faq_ids))
     return results
 
 
 async def search_faqs(session: AsyncSession, query: str, k: int = 3) -> list[dict[str, Any]]:
+    """Hybrid FAQ (vector ∪ keyword) gộp 1 câu SQL rồi trộn RRF."""
     q_clean = query.strip()
-    vector_hits: list[FAQ] = []
-    if q_clean:
-        try:
-            q_vec = (await embed([q_clean], kind="query"))[0]
-            stmt = (
-                select(FAQ)
-                .options(defer(FAQ.embedding))
-                .where(FAQ.embedding.is_not(None))
-                .order_by(FAQ.embedding.cosine_distance(q_vec))
-                .limit(k)
-            )
-            vector_hits = list((await session.execute(stmt)).scalars().all())
-        except Exception:
-            vector_hits = []
+    q_vec = await _embed_query(q_clean)
 
-    kw_hits: list[FAQ] = []
+    parts: list[Select] = []
+    if q_vec is not None:
+        parts.append(
+            _ranked_ids(
+                FAQ.id,
+                _SRC_VECTOR,
+                [FAQ.embedding.cosine_distance(q_vec)],
+                [FAQ.embedding.is_not(None)],
+                k,
+            )
+        )
     if q_clean:
-        tokens = [t for t in q_clean.split() if len(t) >= 2]
-        terms = list(dict.fromkeys([q_clean, *tokens[:4]]))
         clauses = []
-        for term in terms:
+        for term in _keyword_terms(q_clean):
             pat = f"%{escape_ilike(term)}%"
             clauses.extend(
                 [FAQ.question.ilike(pat, escape="\\"), FAQ.answer.ilike(pat, escape="\\")]
             )
-        kw_stmt = select(FAQ).options(defer(FAQ.embedding)).where(or_(*clauses)).limit(k)
-        kw_hits = list((await session.execute(kw_stmt)).scalars().all())
-    elif not vector_hits:
-        kw_stmt = select(FAQ).options(defer(FAQ.embedding)).limit(k)
-        kw_hits = list((await session.execute(kw_stmt)).scalars().all())
+        parts.append(_ranked_ids(FAQ.id, _SRC_KEYWORD, [FAQ.id.asc()], [or_(*clauses)], k))
+    else:
+        parts.append(_ranked_ids(FAQ.id, _SRC_KEYWORD, [FAQ.id.asc()], [], k))
+
+    cand = _union(parts)
+    stmt = (
+        select(FAQ, cand.c.src, cand.c.rnk)
+        .join(cand, cand.c.id == FAQ.id)
+        .options(defer(FAQ.embedding))
+    )
+    by_src = _split_by_source((await session.execute(stmt)).all())
+    vector_hits = by_src.get(_SRC_VECTOR, [])
+    kw_hits = by_src.get(_SRC_KEYWORD, [])
 
     scores: dict[int, float] = defaultdict(float)
     by_id: dict[int, FAQ] = {}

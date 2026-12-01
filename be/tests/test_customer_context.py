@@ -145,7 +145,7 @@ async def test_chat_stream_passes_logged_in_customer_to_graph(
         async def get(self, model: Any, key: int) -> Any:
             return SimpleNamespace(id=5, password_hash=pwd_hash) if key == 5 else None
 
-    monkeypatch.setattr("app.services.account_store.SessionLocal", _Session)
+    monkeypatch.setattr("app.services.account_store.ReadSessionLocal", _Session)
     token = auth_core.issue_token(5, pwd_hash)
     # Token cấp cho mật khẩu cũ (đã đổi) không còn được nhận là khách đăng nhập.
     stale_token = auth_core.issue_token(5, "scrypt$16384$8$1$c2FsdA$Y3U")

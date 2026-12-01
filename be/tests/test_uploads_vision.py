@@ -71,6 +71,24 @@ async def test_upload_and_fetch_valid_images(
         assert fetched.content == payload
 
 
+async def test_upload_storage_failure_returns_clear_503_not_bare_500(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    # Thư mục upload không ghi được (vd container chạy uid=1000 trên thư mục của root):
+    # đường dẫn đi xuyên qua một FILE nên mkdir chắc chắn ném OSError trên mọi hệ điều hành.
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x")
+    monkeypatch.setattr(settings, "upload_dir", str(blocker / "uploads"))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        up = await client.post(
+            "/api/uploads", files={"file": ("photo.png", _PNG_BYTES, "image/png")}
+        )
+    assert up.status_code == 503
+    assert "lưu ảnh" in up.json()["detail"]
+    assert any("UPLOAD_DIR" in rec.getMessage() for rec in caplog.records)
+
+
 async def test_upload_rejects_empty_fake_mime_and_oversize(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -514,6 +532,16 @@ def test_get_vision_llm_priority_and_fallback(monkeypatch: pytest.MonkeyPatch):
     assert override_chain.model == "glm-4.6v"
     assert [fb.model for fb in override_chain.fallbacks] == [settings.gemini_model]
 
+    # Model dự phòng cuối cấu hình được (GLM_VISION_BACKUP_MODEL), không thêm trùng model chính.
+    monkeypatch.setattr(settings, "glm_vision_model", "")
+    monkeypatch.setattr(settings, "glm_vision_backup_model", "glm-5.4")
+    backup_chain = get_vision_llm([dummy_tool])
+    assert [fb.model for fb in backup_chain.fallbacks] == [settings.gemini_model, "glm-5.4"]
+    monkeypatch.setattr(settings, "glm_vision_model", "glm-5.4")
+    same_chain = get_vision_llm([dummy_tool])
+    assert same_chain.model == "glm-5.4"
+    assert [fb.model for fb in same_chain.fallbacks] == [settings.gemini_model]
+
     monkeypatch.setattr(settings, "glm_api_key", "")
     gemini_only = get_vision_llm([dummy_tool])
     assert gemini_only.kind == "gemini"
@@ -546,3 +574,26 @@ async def test_graph_graceful_live_error_never_returns_mock_prefix():
     reply = out["messages"][-1].content
     assert "[MOCK]" not in reply
     assert "quá tải" in reply
+
+
+def test_image_turn_gets_inline_tool_hint_without_touching_history() -> None:
+    from app.agent.graph import _prepare_prompt_messages
+
+    old = HumanMessage(content="Ảnh cũ\n[ĐÍNH KÈM ẢNH: image_ref=sample:desk_setup_sample.png]",
+                       additional_kwargs={"image_ref": "sample:desk_setup_sample.png"})
+    current = HumanMessage(
+        content="Nhờ shop xem giúp mình ảnh đính kèm này ạ.\n"
+        "[ĐÍNH KÈM ẢNH: image_ref=sample:desk_setup_sample.png]",
+        additional_kwargs={"image_ref": "sample:desk_setup_sample.png"},
+    )
+    prepared, use_vision = _prepare_prompt_messages([old, AIMessage(content="Dạ"), current])
+
+    assert use_vision
+    blocks = prepared[-1].content
+    assert [b["type"] for b in blocks] == ["text", "image_url", "text"]
+    hint = blocks[2]["text"]
+    for tool_name in ("search_products", "verify_payment_receipt"):
+        assert tool_name in hint
+    # Lượt cũ không bị gắn nhắc và tin nhắn gốc trong state không bị sửa.
+    assert "search_products" not in str(prepared[0].content)
+    assert isinstance(current.content, str)
