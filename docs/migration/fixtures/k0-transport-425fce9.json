@@ -605,6 +605,91 @@
       },
       "body": "Disallowed CORS origin",
       "note": "CORS_ORIGINS=http://localhost:3000"
+    },
+    "admin_overview_customer_token_403": {
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Tài khoản khách hàng không có quyền truy cập bàn điều hành Chủ shop."
+      },
+      "note": "Token khách hàng gọi /api/admin/* -> 403 chống leo thang đặc quyền"
+    },
+    "chat_session_id_too_long": {
+      "status": 422,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "session_id"
+            ],
+            "msg": "String should have at most 128 characters",
+            "input": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "ctx": {
+              "max_length": 128
+            }
+          },
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "session_id"
+            ],
+            "msg": "String should have at most 128 characters",
+            "input": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "ctx": {
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "note": "session_id tối đa 128 ký tự"
+    },
+    "chat_utf8_vietnamese_4000_runes": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/event-stream; charset=utf-8"
+      },
+      "utf8_byte_len": 12000,
+      "rune_len": 4000,
+      "note": "4.000 ký tự tiếng Việt = 12.000 byte UTF-8 -> 200 SSE hợp lệ (Go phải đếm rune bằng utf8.RuneCountInString, không đếm byte len(s))"
+    },
+    "chat_utf8_vietnamese_4001_runes": {
+      "status": 422,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "utf8_byte_len": 12003,
+      "rune_len": 4001,
+      "detail_type": "string_too_long",
+      "note": "4.001 ký tự tiếng Việt -> 422 string_too_long"
+    },
+    "chat_demo_code_invalid_401": {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Vui lòng nhập mã truy cập demo hợp lệ."
+      },
+      "note": "Thiếu hoặc sai X-Demo-Access-Code khi bật DEMO_ACCESS_CODE -> 401"
+    },
+    "chat_rate_limit_429": {
+      "status": 429,
+      "headers": {
+        "content-type": "application/json",
+        "retry-after": "60"
+      },
+      "body": {
+        "detail": "Bạn gửi yêu cầu quá nhanh. Vui lòng thử lại sau 60 giây."
+      },
+      "note": "Vượt quota phiên/IP -> 429 kèm header Retry-After nguyên giây"
     }
   }
 }

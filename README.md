@@ -83,6 +83,16 @@ uv run ruff check .
 uv run pytest -q
 ```
 
+### Backend Go đang di trú (`be-go/`)
+```bash
+cd be-go
+gofmt -l .
+go vet ./...
+go test ./internal/... ./api/...   # không cần DB/LLM
+encore test ./...                  # thêm test route Encore
+```
+Đối chiếu Python ↔ Go trên DB test: `be-go/testdata/parity/run_all.ps1` (xem [docs/migration/K2-K6-port.md](./docs/migration/K2-K6-port.md)).
+
 ### Frontend (`fe/`)
 ```bash
 cd fe
@@ -99,6 +109,7 @@ pnpm build
 - **Backend:** Python 3.12, FastAPI, Uvicorn (`uvicorn[standard]`), `python-multipart`, [Pillow](https://pillow.readthedocs.io/) (giải mã và kiểm tra ảnh tải lên), SQLAlchemy 2 (async), `asyncpg`, `pgvector`, Alembic, Pydantic v2 (`pydantic-settings`), `sse-starlette`, `httpx`, VietQR QuickLink, SePay Webhook (đối soát biến động số dư chuyển khoản), `ngrok` (tunnel khi test webhook cục bộ, không thuộc mã nguồn runtime).
 - **Công cụ kiểm thử giao diện (dev-time, không thuộc mã nguồn runtime):** Playwright MCP (`@playwright/mcp`, Apache-2.0) điều khiển Chrome để chụp màn hình 375/768/1440 trong vòng tự review `/design-review` (`.claude/commands/design-review.md`).
 - **Điều phối AI & LLM:** `LangGraph`, `langgraph-checkpoint-postgres` (`psycopg` / `psycopg-pool` cho PostgreSQL checkpointer), `langchain-core`, `langchain-openai` (kết nối `glm-5.3-flash` đa phương thức text & Vision và model vision dự phòng cấu hình qua `GLM_VISION_BACKUP_MODEL` (mặc định `glm-4.6v`, khuyến nghị `glm-5.4`) theo chuẩn OpenAI-compatible), `langchain-google-genai` (Gemini Flash fallback & Vision).
+- **Backend Go đang di trú (`be-go/`, đã port K2–K6, chưa nhận traffic thật):** Go 1.27, Encore.go (Encore CLI v1.58.10, runtime `encore.dev` v1.57.13, MPL-2.0) cho API/runtime, Eino `github.com/cloudwego/eino` v0.9.23 (Apache-2.0) và `github.com/eino-contrib/jsonschema` v1.0.3 (Apache-2.0) cho kiểu message/model/tool của Agent, pgx `github.com/jackc/pgx/v5` v5.13.0 (MIT) kết nối PostgreSQL + pgvector hiện có, `github.com/dlclark/regexp2` v1.12.0 (MIT) chạy đúng cú pháp regex Python của Guardrails, `golang.org/x/text` (chuẩn hóa Unicode NFC/NFKC/NFD), `golang.org/x/crypto/scrypt` (băm mật khẩu tương thích Python) và `golang.org/x/image/webp` (giải mã WebP) — đều BSD-3-Clause. GLM/Gemini gọi qua HTTP chuẩn OpenAI-compatible, không thêm SDK. Kế hoạch, số đo và runbook: [docs/migration/](./docs/migration/).
 - **Tìm kiếm & GraphRAG:** `sentence-transformers` tự host model `intfloat/multilingual-e5-small` (384 chiều, chạy CPU, kèm tiền tố `query: ` / `passage: `) + PostgreSQL 16 với `pgvector` và bảng cạnh đồ thị `kb_edges`.
 - **Giám sát & Kiểm soát chất lượng:** Guardrails kiểm chứng logic/số tiền/mã đơn thuần Python, Langfuse Cloud (tùy chọn cấu hình qua `.env`).
 - **Dữ liệu & Mã nguồn:** Toàn bộ mã nguồn, prompt, quy tắc kiểm duyệt và bộ dữ liệu cửa hàng (`be/data/*.json`) đều do đội tự xây mới hoàn toàn dưới dạng dữ liệu giả lập (synthetic) phục vụ demo cuộc thi.

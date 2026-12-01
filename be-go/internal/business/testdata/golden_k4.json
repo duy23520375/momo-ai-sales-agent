@@ -1,0 +1,926 @@
+{
+ "confirm": [
+  {
+   "text": "chốt",
+   "want": true
+  },
+  {
+   "text": "Chốt đơn",
+   "want": true
+  },
+  {
+   "text": "chốtttt đơn nha",
+   "want": true
+  },
+  {
+   "text": "ok",
+   "want": true
+  },
+  {
+   "text": "ok em",
+   "want": true
+  },
+  {
+   "text": "okkkk",
+   "want": true
+  },
+  {
+   "text": "dạ đúng rồi",
+   "want": true
+  },
+  {
+   "text": "dừng",
+   "want": false
+  },
+  {
+   "text": "đã",
+   "want": false
+  },
+  {
+   "text": "dạ",
+   "want": true
+  },
+  {
+   "text": "vâng",
+   "want": true
+  },
+  {
+   "text": "vàng",
+   "want": false
+  },
+  {
+   "text": "đúng",
+   "want": true
+  },
+  {
+   "text": "dung",
+   "want": false
+  },
+  {
+   "text": "dung roi",
+   "want": true
+  },
+  {
+   "text": "chot don",
+   "want": true
+  },
+  {
+   "text": "chot",
+   "want": true
+  },
+  {
+   "text": "ok cảm ơn shop",
+   "want": false
+  },
+  {
+   "text": "Chốt, mình chuyển khoản",
+   "want": true
+  },
+  {
+   "text": "cảm ơn",
+   "want": false
+  },
+  {
+   "text": "👍",
+   "want": true
+  },
+  {
+   "text": "😡👍",
+   "want": false
+  },
+  {
+   "text": "❌",
+   "want": false
+  },
+  {
+   "text": "👌 chốt",
+   "want": true
+  },
+  {
+   "text": "chốt?",
+   "want": false
+  },
+  {
+   "text": "chốt luôn đi em ơi",
+   "want": true
+  },
+  {
+   "text": "xác nhận đặt hàng",
+   "want": true
+  },
+  {
+   "text": "đặt",
+   "want": false
+  },
+  {
+   "text": "đặt hàng",
+   "want": true
+  },
+  {
+   "text": "mua",
+   "want": true
+  },
+  {
+   "text": "mua luôn",
+   "want": true
+  },
+  {
+   "text": "lấy",
+   "want": false
+  },
+  {
+   "text": "lấy luôn",
+   "want": true
+  },
+  {
+   "text": "thôi chốt",
+   "want": true
+  },
+  {
+   "text": "à vâng chốt đơn",
+   "want": true
+  },
+  {
+   "text": "bàn",
+   "want": false
+  },
+  {
+   "text": "bạn",
+   "want": false
+  },
+  {
+   "text": "ok, ok, ok, ok",
+   "want": false
+  },
+  {
+   "text": "yes",
+   "want": true
+  },
+  {
+   "text": "Yes please",
+   "want": true
+  },
+  {
+   "text": "go ahead",
+   "want": true
+  },
+  {
+   "text": "proceed",
+   "want": true
+  },
+  {
+   "text": "ＯＫ",
+   "want": true
+  },
+  {
+   "text": "chốt đơn hàng giúp mình nhé",
+   "want": true
+  },
+  {
+   "text": "chuyển khoản",
+   "want": false
+  },
+  {
+   "text": "đc r",
+   "want": true
+  },
+  {
+   "text": "dc roi",
+   "want": true
+  },
+  {
+   "text": "uh",
+   "want": true
+  },
+  {
+   "text": "uhm",
+   "want": true
+  },
+  {
+   "text": "ừa",
+   "want": true
+  },
+  {
+   "text": "ủa",
+   "want": false
+  },
+  {
+   "text": "đỏ",
+   "want": false
+  },
+  {
+   "text": "đó",
+   "want": false
+  },
+  {
+   "text": "ok shop",
+   "want": true
+  },
+  {
+   "text": "gửi mã qr",
+   "want": true
+  },
+  {
+   "text": "xuat vietqr",
+   "want": true
+  },
+  {
+   "text": "tien hanh",
+   "want": true
+  },
+  {
+   "text": "triển",
+   "want": true
+  },
+  {
+   "text": "confirm",
+   "want": true
+  },
+  {
+   "text": "confirmed",
+   "want": true
+  },
+  {
+   "text": "",
+   "want": false
+  },
+  {
+   "text": " ",
+   "want": false
+  },
+  {
+   "text": "ok...",
+   "want": true
+  },
+  {
+   "text": "ok!!!",
+   "want": true
+  },
+  {
+   "text": "ok - chốt",
+   "want": true
+  },
+  {
+   "text": "đúng r đó",
+   "want": true
+  },
+  {
+   "text": "chuẩn rồi",
+   "want": true
+  },
+  {
+   "text": "duyệt luôn",
+   "want": true
+  },
+  {
+   "text": "Đồng ý mua",
+   "want": true
+  },
+  {
+   "text": "dong y",
+   "want": true
+  },
+  {
+   "text": "dong y mua",
+   "want": true
+  },
+  {
+   "text": "okê",
+   "want": true
+  },
+  {
+   "text": "oke la",
+   "want": false
+  },
+  {
+   "text": "ok la",
+   "want": false
+  },
+  {
+   "text": "chốt_đơn",
+   "want": false
+  },
+  {
+   "text": "chốt\nmình chuyển khoản",
+   "want": true
+  },
+  {
+   "text": "chốt 2 cái",
+   "want": false
+  },
+  {
+   "text": "mình đồng ý đặt đơn",
+   "want": true
+  },
+  {
+   "text": "ben minh chot don",
+   "want": true
+  },
+  {
+   "text": "minh chot",
+   "want": true
+  },
+  {
+   "text": "1",
+   "want": false
+  },
+  {
+   "text": "ok 👍",
+   "want": true
+  },
+  {
+   "text": "👍👍",
+   "want": true
+  },
+  {
+   "text": "✅ ok",
+   "want": true
+  },
+  {
+   "text": "ok’",
+   "want": true
+  },
+  {
+   "text": "đặt đi",
+   "want": true
+  },
+  {
+   "text": "đặt luôn em",
+   "want": true
+  },
+  {
+   "text": "mua đi",
+   "want": true
+  },
+  {
+   "text": "lên đơn",
+   "want": true
+  },
+  {
+   "text": "tạo đơn hàng",
+   "want": true
+  },
+  {
+   "text": "làm đơn",
+   "want": true
+  },
+  {
+   "text": "chốt đơn nhanh please",
+   "want": true
+  },
+  {
+   "text": "thanks",
+   "want": false
+  },
+  {
+   "text": "thank you",
+   "want": false
+  },
+  {
+   "text": "tks shop",
+   "want": false
+  },
+  {
+   "text": "cam on shop",
+   "want": false
+  },
+  {
+   "text": "ok cam on",
+   "want": false
+  },
+  {
+   "text": "chot, minh chuyen khoan",
+   "want": true
+  }
+ ],
+ "products": {
+  "KB-001": {
+   "sku": "KB-001",
+   "name": "Phím",
+   "price": 1590000,
+   "stock": 10,
+   "wholesale_min_qty": 10,
+   "wholesale_discount_pct": 5
+  },
+  "MS-002": {
+   "sku": "MS-002",
+   "name": "Chuột",
+   "price": 890000,
+   "stock": 3,
+   "wholesale_min_qty": 5,
+   "wholesale_discount_pct": 7
+  },
+  "HUB-003": {
+   "sku": "HUB-003",
+   "name": "Hub",
+   "price": 350000,
+   "stock": 0,
+   "wholesale_min_qty": 10,
+   "wholesale_discount_pct": 5
+  },
+  "ARM-001": {
+   "sku": "ARM-001",
+   "name": "Arm",
+   "price": 1150000,
+   "stock": 100,
+   "wholesale_min_qty": 20,
+   "wholesale_discount_pct": 10
+  }
+ },
+ "quotes": [
+  {
+   "items": [
+    {
+     "sku": "KB-001",
+     "qty": 1
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "KB-001",
+      "name": "Phím",
+      "qty": 1,
+      "unit_price": 1590000,
+      "line_total": 1590000
+     }
+    ],
+    "subtotal": 1590000,
+    "discount": 0,
+    "total": 1590000,
+    "installment": null,
+    "warnings": []
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "kb-001",
+     "qty": 2
+    },
+    {
+     "sku": "KB-001 ",
+     "qty": 1
+    }
+   ],
+   "months": 3,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "KB-001",
+      "name": "Phím",
+      "qty": 3,
+      "unit_price": 1590000,
+      "line_total": 4770000
+     }
+    ],
+    "subtotal": 4770000,
+    "discount": 0,
+    "total": 4770000,
+    "installment": {
+     "months": 3,
+     "monthly": 1590000,
+     "final_monthly": 1590000
+    },
+    "warnings": []
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "KB-001",
+     "qty": 10
+    }
+   ],
+   "months": 6,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "KB-001",
+      "name": "Phím",
+      "qty": 10,
+      "unit_price": 1590000,
+      "line_total": 15900000
+     }
+    ],
+    "subtotal": 15900000,
+    "discount": 795000,
+    "total": 15105000,
+    "installment": {
+     "months": 6,
+     "monthly": 2517500,
+     "final_monthly": 2517500
+    },
+    "warnings": []
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "MS-002",
+     "qty": 4
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [],
+    "subtotal": 0,
+    "discount": 0,
+    "total": 0,
+    "installment": null,
+    "warnings": [
+     "INSUFFICIENT_STOCK:MS-002:available=3"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "HUB-003",
+     "qty": 1
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [],
+    "subtotal": 0,
+    "discount": 0,
+    "total": 0,
+    "installment": null,
+    "warnings": [
+     "OUT_OF_STOCK:HUB-003"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "XX-999",
+     "qty": 1
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [],
+    "subtotal": 0,
+    "discount": 0,
+    "total": 0,
+    "installment": null,
+    "warnings": [
+     "UNKNOWN_SKU:XX-999"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "KB-001",
+     "qty": true
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [],
+    "subtotal": 0,
+    "discount": 0,
+    "total": 0,
+    "installment": null,
+    "warnings": [
+     "INVALID_ITEM:KB-001"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "KB-001",
+     "qty": 1.0
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [],
+    "subtotal": 0,
+    "discount": 0,
+    "total": 0,
+    "installment": null,
+    "warnings": [
+     "INVALID_ITEM:KB-001"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "",
+     "qty": 1
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [],
+    "subtotal": 0,
+    "discount": 0,
+    "total": 0,
+    "installment": null,
+    "warnings": [
+     "INVALID_ITEM:"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "KB-001",
+     "qty": 0
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [],
+    "subtotal": 0,
+    "discount": 0,
+    "total": 0,
+    "installment": null,
+    "warnings": [
+     "INVALID_ITEM:KB-001"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "KB-001",
+     "qty": 1
+    }
+   ],
+   "months": 12,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "KB-001",
+      "name": "Phím",
+      "qty": 1,
+      "unit_price": 1590000,
+      "line_total": 1590000
+     }
+    ],
+    "subtotal": 1590000,
+    "discount": 0,
+    "total": 1590000,
+    "installment": null,
+    "warnings": [
+     "INSTALLMENT_NOT_ELIGIBLE:months=12"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "MS-002",
+     "qty": 1
+    }
+   ],
+   "months": 3,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "MS-002",
+      "name": "Chuột",
+      "qty": 1,
+      "unit_price": 890000,
+      "line_total": 890000
+     }
+    ],
+    "subtotal": 890000,
+    "discount": 0,
+    "total": 890000,
+    "installment": null,
+    "warnings": [
+     "INSTALLMENT_NOT_ELIGIBLE:min_total=1500000"
+    ]
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "ARM-001",
+     "qty": 7
+    },
+    {
+     "sku": "KB-001",
+     "qty": 3
+    }
+   ],
+   "months": null,
+   "approved": 15,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "ARM-001",
+      "name": "Arm",
+      "qty": 7,
+      "unit_price": 1150000,
+      "line_total": 8050000
+     },
+     {
+      "sku": "KB-001",
+      "name": "Phím",
+      "qty": 3,
+      "unit_price": 1590000,
+      "line_total": 4770000
+     }
+    ],
+    "subtotal": 12820000,
+    "discount": 1923000,
+    "total": 10897000,
+    "installment": null,
+    "warnings": []
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "ARM-001",
+     "qty": 20
+    }
+   ],
+   "months": 6,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "ARM-001",
+      "name": "Arm",
+      "qty": 20,
+      "unit_price": 1150000,
+      "line_total": 23000000
+     }
+    ],
+    "subtotal": 23000000,
+    "discount": 2300000,
+    "total": 20700000,
+    "installment": {
+     "months": 6,
+     "monthly": 3450000,
+     "final_monthly": 3450000
+    },
+    "warnings": []
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "ARM-001",
+     "qty": 3
+    }
+   ],
+   "months": 3,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "ARM-001",
+      "name": "Arm",
+      "qty": 3,
+      "unit_price": 1150000,
+      "line_total": 3450000
+     }
+    ],
+    "subtotal": 3450000,
+    "discount": 0,
+    "total": 3450000,
+    "installment": {
+     "months": 3,
+     "monthly": 1150000,
+     "final_monthly": 1150000
+    },
+    "warnings": []
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "MS-002",
+     "qty": 3
+    },
+    {
+     "sku": "KB-001",
+     "qty": 2
+    }
+   ],
+   "months": null,
+   "approved": null,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "MS-002",
+      "name": "Chuột",
+      "qty": 3,
+      "unit_price": 890000,
+      "line_total": 2670000
+     },
+     {
+      "sku": "KB-001",
+      "name": "Phím",
+      "qty": 2,
+      "unit_price": 1590000,
+      "line_total": 3180000
+     }
+    ],
+    "subtotal": 5850000,
+    "discount": 292500,
+    "total": 5557500,
+    "installment": null,
+    "warnings": []
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "ARM-001",
+     "qty": 33
+    }
+   ],
+   "months": 6,
+   "approved": 33,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "ARM-001",
+      "name": "Arm",
+      "qty": 33,
+      "unit_price": 1150000,
+      "line_total": 37950000
+     }
+    ],
+    "subtotal": 37950000,
+    "discount": 12523500,
+    "total": 25426500,
+    "installment": {
+     "months": 6,
+     "monthly": 4237750,
+     "final_monthly": 4237750
+    },
+    "warnings": []
+   }
+  },
+  {
+   "items": [
+    {
+     "sku": "KB-001",
+     "qty": 1
+    }
+   ],
+   "months": null,
+   "approved": 100,
+   "want": {
+    "type": "quote",
+    "lines": [
+     {
+      "sku": "KB-001",
+      "name": "Phím",
+      "qty": 1,
+      "unit_price": 1590000,
+      "line_total": 1590000
+     }
+    ],
+    "subtotal": 1590000,
+    "discount": 1590000,
+    "total": 0,
+    "installment": null,
+    "warnings": []
+   }
+  }
+ ]
+}

@@ -86,12 +86,16 @@ OpenAPI gốc: [`openapi-baseline-425fce9.json`](./openapi-baseline-425fce9.json
 ## 4. Fixture tầng giao vận
 
 [`fixtures/k0-transport-425fce9.json`](./fixtures/k0-transport-425fce9.json): status, header quan trọng và body
-của 17 ca, dữ liệu giả lập, `turn_id` đã chuẩn hóa. Các điểm Go **phải giữ nguyên**:
+của **23 ca** (17 ca gốc + 6 ca biên §06), dữ liệu giả lập, `turn_id` đã chuẩn hóa. Các điểm Go **phải giữ nguyên**:
 
 | Ca | Baseline |
 | --- | --- |
-| `message` > 4.000 ký tự / thiếu cả `message` lẫn `image_ref` | `422`, `detail` là **danh sách lỗi kiểu Pydantic** (`type`, `loc`, `msg`, `input`…), không phải chuỗi |
-| Body chat > 64 KiB | `413`, `detail` chuỗi tiếng Việt |
+| `message` > 4.000 ký tự / `session_id` > 128 / thiếu cả `message` lẫn `image_ref` | `422`, `detail` là **danh sách lỗi kiểu Pydantic** (`type`, `loc`, `msg`, `input`…), không phải chuỗi |
+| Tiếng Việt UTF-8 `4.000` ký tự (`12.000` byte UTF-8) vs `4.001` ký tự | `4.000` ký tự → `200 SSE`; `4.001` ký tự → `422` (**Go phải đếm rune `utf8.RuneCountInString`, không dùng `len(s)` theo byte**) |
+| Body chat > 64 KiB (kể cả chunked) | `413`, `detail` chuỗi tiếng Việt |
+| Thiếu/sai `X-Demo-Access-Code` khi bật `DEMO_ACCESS_CODE` | `401`, `detail: "Vui lòng nhập mã truy cập demo hợp lệ."` |
+| Vượt hạn mức `CHAT_RATE_PER_SESSION` / `CHAT_RATE_PER_IP` | `429`, `detail` tiếng Việt kèm header `Retry-After: <giây nguyên>` |
+| Token khách hàng (`v2`) gọi `/api/admin/*` | `403`, `detail` tiếng Việt (chống leo thang đặc quyền sang `v2_owner`) |
 | `image_ref` không tồn tại | `404` trước khi mở SSE |
 | `/api/approvals`, `/api/admin/*` thiếu token | `401`, `detail` tiếng Việt |
 | Upload sai định dạng | `415` |
@@ -101,6 +105,7 @@ của 17 ca, dữ liệu giả lập, `turn_id` đã chuẩn hóa. Các điểm 
 | SSE chat (mock) | `200 text/event-stream; charset=utf-8`; thứ tự `session → tool_start → tool_end → guardrail → message → done` |
 
 Fixture SSE kèm `t_ms` từng frame để so độ trễ frame đầu khi có bản Go.
+*(Ghi chú kỹ thuật: FastAPI sinh 2 phần tử trùng nhau trong `detail` của `ChatRequest` vì cả handler `chat_stream` và dependency `limit_chat_session` đều khai báo `req: ChatRequest`; FE chỉ kiểm `Array.isArray(detail)` và lấy `detail[0].msg`, nên Go trả 1 phần tử chuẩn trong mảng `detail` là hoàn toàn tương thích).*
 
 ## 5. Số đo có sẵn (build Docker, cùng máy)
 
@@ -124,9 +129,18 @@ Fixture SSE kèm `t_ms` từng frame để so độ trễ frame đầu khi có b
 | D2 | Lỗi `422` validate trả `detail` dạng danh sách Pydantic, các lỗi nghiệp vụ trả `detail` chuỗi | Go giữ **cả hai** dạng để FE không đổi; viết helper lỗi validate riêng |
 | D3 | `scripts.seed` lần đầu `httpx.ReadTimeout` (client embed chờ đọc 6 s, mỗi lô 64 đoạn passage); chạy lại thành công trong 15 s | Ghi nhận như vấn đề vận hành độc lập (§11); có thể nới timeout riêng cho seed ở PR khác |
 | D4 | Lịch sử phiên chưa tồn tại trả `200` rỗng | Giữ nguyên trong Go (FE đang dựa vào) |
-| D5 | **Go toolchain và Encore CLI chưa có trên máy** (tài liệu ghi CLI v1.58.9 lúc lập kế hoạch) | Cần cài trước K1: Go (bản ghim sau spike) + Encore CLI; quyết định cài bằng installer chính thức hay winget |
+| D5 | **Go toolchain và Encore CLI chưa có trên máy** (tài liệu ghi CLI v1.58.9 lúc lập kế hoạch) | **Đã xử lý ở K1**: Go 1.27.4 (winget) + Encore CLI v1.58.10 (toolchain đi kèm `go1.27.3-encore`); xem [K1-spike.md](./K1-spike.md) |
 
-## 7. Bước tiếp theo
+## 7. Bảng mapping cấu hình môi trường (§17 · Chỉ lưu tên biến, không lưu giá trị thật)
 
-K1 (spike) chỉ bắt đầu khi có Go + Encore CLI: `/health` có probe DB/Embedder, một route SSE thử
-(2 frame, đo frame đầu), Eino với model giả gọi 1 tool, pgx + pgvector, đo vòng reload 10 lần trên Windows.
+| Nhóm | Biến môi trường cần giữ trong `be-go/` | Phân biệt Host vs Container & Quy tắc bảo mật |
+| --- | --- | --- |
+| DB, Embedder, FE | `DATABASE_URL`, `EMBEDDER_URL`, `EMBED_DIM`, `NEXT_PUBLIC_API_BASE_URL` | Khi `encore run` chạy trên host Windows: `DATABASE_URL` trỏ `127.0.0.1:5433/techdesk_k0` (hoặc Neon TLS `?sslmode=require`), `EMBEDDER_URL=http://127.0.0.1:8001`; trong Docker network là `db:5432` và `http://embedder:8000`. Tự chuyển `postgresql+asyncpg://` → `postgresql://` cho `pgx`. Tuyệt đối không log DSN. |
+| LLM, Vision | `LLM_MODE`, `GLM_API_KEY`, `GLM_BASE_URL`, `GLM_MODEL`, `GLM_THINKING`, `GLM_VISION_MODEL`, `GLM_VISION_BACKUP_MODEL`, `GOOGLE_API_KEY`, `GEMINI_MODEL`, `LLM_TIMEOUT_SECONDS`, `VISION_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | `LLM_MODE=mock` hoặc cả hai API key rỗng → tự chuyển sang `mock` deterministic (offline). Chỉ log cờ `configured: true/false`, không log key. |
+| Identity, giới hạn | `AUTH_SECRET`, `OWNER_USERNAME`, `OWNER_NAME`, `OWNER_PASSWORD`, `ALLOW_OWNER_DEMO_LOGIN`, `DEMO_ACCESS_CODE`, `CORS_ORIGINS`, `FORWARDED_ALLOW_IPS`, `AUTH_RATE_PER_IP`, `CHAT_RATE_PER_IP`, `CHAT_RATE_PER_SESSION`, `UPLOAD_RATE_PER_IP`, `UPLOAD_RATE_PER_SESSION` | Đặt `OWNER_PASSWORD` khác rỗng tự động khóa đăng nhập demo Chủ shop kể cả khi `ALLOW_OWNER_DEMO_LOGIN=true`. Staging và production bắt buộc dùng `AUTH_SECRET` khác nhau. |
+| Thanh toán, upload | `PAYMENT_WEBHOOK_API_KEY`, `APPROVAL_WEBHOOK_API_KEY`, `SHOP_NAME`, `SHOP_BANK_ID`, `SHOP_ACCOUNT_NO`, `SHOP_ACCOUNT_NAME`, `ALLOW_DEMO_VIETQR`, `ALLOW_PAYMENT_SIMULATION`, `UPLOAD_DIR` | Production giữ `ALLOW_DEMO_VIETQR=false`, `ALLOW_PAYMENT_SIMULATION=false`; không log raw/base64 biên lai. |
+| Quan sát | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | Không ghi dữ liệu nhạy cảm/PII thô vào Encore trace hay span attributes. |
+
+## 8. Bước tiếp theo
+
+K1 (spike) dựng dưới `be-go/` sau khi cài Go + Encore CLI: `/health` có probe DB (`pgvector` 384d) và Embedder (`384d`), một route SSE thử ở profile spike/test (gửi các frame cách nhau có kiểm soát để đo thời điểm nhận frame đầu trước khi đóng stream), Eino với model giả gọi 1 tool qua middleware đếm/chặn tool, và đo vòng startup/reload 10 lần trên Windows.
