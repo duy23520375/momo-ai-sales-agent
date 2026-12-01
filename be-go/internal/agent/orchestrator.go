@@ -53,7 +53,10 @@ type Runner struct {
 	ShopName     string
 	LiveGraceful bool
 	TurnTimeout  time.Duration
-	IDGen        func() string
+	// VisionTimeout là thời hạn một lần gọi Vision (VISION_TIMEOUT_SECONDS); verify_payment_receipt
+	// gọi OCR bên trong nên được cộng thêm khoản này ngoài giới hạn chung của tool ghi.
+	VisionTimeout time.Duration
+	IDGen         func() string
 	// Fetchers có thể thay trong test.
 	LiveOrders     func(ctx context.Context, codes []string) map[string]map[string]any
 	Profile        func(ctx context.Context, customerID int64, tag string) map[string]any
@@ -64,6 +67,16 @@ const (
 	defaultTurnTimeout = 75 * time.Second
 	mutatingToolLimit  = 15 * time.Second
 )
+
+// toolTimeout là giới hạn chạy một tool (không bị hủy khi khách ngắt kết nối). Riêng
+// verify_payment_receipt có OCR Vision bên trong: nếu cắt ở 15 giây thì biên lai hợp lệ nhưng OCR chậm
+// sẽ bị coi là "ảnh mờ" và đơn bị chuyển sang chờ chủ shop rà soát.
+func (r *Runner) toolTimeout(name string) time.Duration {
+	if name == "verify_payment_receipt" && r.VisionTimeout > 0 {
+		return mutatingToolLimit + r.VisionTimeout
+	}
+	return mutatingToolLimit
+}
 
 // NewRunner gắn tool cho model và các fetcher mặc định dùng DB.
 func NewRunner(d *Deps, text, vision model.ToolCallingChatModel, shopName string, graceful bool) (*Runner, error) {
@@ -620,6 +633,16 @@ func (r *Runner) RunTurn(ctx context.Context, st *State, id Identity, turnID str
 	}
 }
 
+// TurnCreatedOrder cho biết lượt đã tạo đơn thành công (create_order_with_qr ok).
+func TurnCreatedOrder(recs []Record) bool {
+	for _, rec := range recs {
+		if rec.Name == "create_order_with_qr" && rec.OK && store.Truthy(rec.Output["order_code"]) {
+			return true
+		}
+	}
+	return false
+}
+
 // InterruptedTurnRecoveryText dựng câu trả lời an toàn để lưu lịch sử khi kết nối ngắt sau khi tool đã chạy.
 func InterruptedTurnRecoveryText(recs []Record) string {
 	for _, rec := range recs {
@@ -828,7 +851,7 @@ func (r *Runner) toolsStep(ctx context.Context, st *State, id Identity, turnID s
 					cfg.ConfirmedQuoteTotal = confirmed.Total
 					cfg.ConfirmedQuoteApprovalCode = confirmed.ApprovalCode
 				}
-				mutCtx, mutCancel := context.WithTimeout(context.WithoutCancel(ctx), mutatingToolLimit)
+				mutCtx, mutCancel := context.WithTimeout(context.WithoutCancel(ctx), r.toolTimeout(name))
 				out = r.runTool(mutCtx, name, args, cfg)
 				mutCancel()
 				if name == "create_order_with_qr" {

@@ -3,7 +3,6 @@ package techdesk
 import (
 	"context"
 	"errors"
-	"hash/fnv"
 	"net/http"
 	"strings"
 	"sync"
@@ -22,15 +21,49 @@ import (
 	"techdesk.local/be-go/internal/store"
 )
 
-// sessionLocks tuần tự hóa các lượt cùng session_id bằng mảng sharded cố định (không rò rỉ RAM).
-var sessionLocks [4096]sync.Mutex
+// sessionLock là mutex của một session_id kèm số lượt đang giữ/chờ.
+type sessionLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+// sessionLocks tuần tự hóa các lượt cùng session_id (như _SESSION_LOCKS của Python). Mỗi phiên có
+// mutex riêng nên phiên khác nhau không bao giờ chờ nhau; entry bị xóa khi refs về 0 nên không rò RAM.
+var (
+	sessionLocksMu sync.Mutex
+	sessionLocks   = map[string]*sessionLock{}
+)
 
 func lockSession(id string) func() {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(id))
-	mu := &sessionLocks[h.Sum32()%uint32(len(sessionLocks))]
-	mu.Lock()
-	return mu.Unlock
+	sessionLocksMu.Lock()
+	l := sessionLocks[id]
+	if l == nil {
+		l = &sessionLock{}
+		sessionLocks[id] = l
+	}
+	l.refs++
+	sessionLocksMu.Unlock()
+
+	l.mu.Lock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			l.mu.Unlock()
+			sessionLocksMu.Lock()
+			l.refs--
+			if l.refs == 0 {
+				delete(sessionLocks, id)
+			}
+			sessionLocksMu.Unlock()
+		})
+	}
+}
+
+// activeSessionLocks trả số phiên đang có entry khóa (dùng trong test).
+func activeSessionLocks() int {
+	sessionLocksMu.Lock()
+	defer sessionLocksMu.Unlock()
+	return len(sessionLocks)
 }
 
 // receiptOCR port extract_receipt_from_image.
@@ -252,9 +285,20 @@ func (s *Service) ChatStream(w http.ResponseWriter, req *http.Request) {
 				rlog.Warn("failed to persist interrupted chat turn", "session_id", payload.SessionID, "err", perr)
 			}
 		}
-		if !errors.Is(err, context.Canceled) {
-			fail(err)
+		if errors.Is(err, context.Canceled) {
+			return
 		}
+		if result != nil && agent.TurnCreatedOrder(result.NewRecs) {
+			// Đơn đã tạo thành công rồi mới quá giờ/lỗi: khách phải thấy ngay xác nhận đơn và mã QR
+			// (giống lịch sử đã lưu), không phải báo lỗi rồi tự bấm thử lại dễ đặt trùng.
+			rlog.Warn("chat turn interrupted after order creation", "session_id", payload.SessionID, "err", err)
+			send("guardrail", map[string]any{"passed": true, "violations": []string{}, "retried": false})
+			send("message", map[string]any{"text": agent.InterruptedTurnRecoveryText(result.NewRecs),
+				"artifacts": nonNilArts(finalArts)})
+			send("done", map[string]any{})
+			return
+		}
+		fail(err)
 		return
 	}
 	if finalText != "" || len(finalArts) > 0 || guardPayload != nil {

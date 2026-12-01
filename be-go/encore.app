@@ -6,13 +6,13 @@
 			"http://localhost:3000",
 			"http://localhost:*",
 			"http://127.0.0.1:*",
-			"https://*.vercel.app"
+			"https://techdesk-kappa.vercel.app"
 		],
 		"allow_origins_without_credentials": [
 			"http://localhost:3000",
 			"http://localhost:*",
 			"http://127.0.0.1:*",
-			"https://*.vercel.app"
+			"https://techdesk-kappa.vercel.app"
 		],
 		"allow_headers": [
 			"Authorization",
