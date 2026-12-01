@@ -193,7 +193,7 @@ func LoadHistory(ctx context.Context, db store.Querier, cfg Settings, sessionID 
 	for i, r := range rows {
 		msgs[i] = SerializeMessage(r)
 	}
-	OverlayLiveArtifacts(ctx, db, cfg, msgs)
+	OverlayLiveArtifactsForSession(ctx, db, cfg, id, msgs)
 	stage, slots := "consult", map[string]any{}
 	if cs != nil {
 		stage, slots = cs.Stage, cs.Slots
@@ -284,6 +284,11 @@ var closedOrder = map[string]bool{"cancelled": true, "refund_approved": true}
 
 // OverlayLiveArtifacts port _overlay_live_artifact_statuses (lỗi DB → giữ nguyên artifact).
 func OverlayLiveArtifacts(ctx context.Context, db store.Querier, cfg Settings, messages []map[string]any) {
+	OverlayLiveArtifactsForSession(ctx, db, cfg, "", messages)
+}
+
+// OverlayLiveArtifactsForSession đồng bộ artifact kèm kiểm tra quyền sở hữu đơn từ phiên tạo phiếu AP.
+func OverlayLiveArtifactsForSession(ctx context.Context, db store.Querier, cfg Settings, sessionID string, messages []map[string]any) {
 	orderCodes, ticketCodes := map[string]bool{}, map[string]bool{}
 	verified := map[string]bool{}
 	existingQRs := map[string]map[string]any{}
@@ -339,6 +344,14 @@ func OverlayLiveArtifacts(ctx context.Context, db store.Querier, cfg Settings, m
 			return
 		}
 		rows.Close()
+		if sessionID != "" {
+			for _, t := range ticketMap {
+				if t.Kind == "approval" && t.OrderCode != nil && *t.OrderCode != "" && t.Payload["chat_session_id"] == sessionID {
+					orderCodes[*t.OrderCode] = true
+					verified[*t.OrderCode] = true
+				}
+			}
+		}
 	}
 	if len(orderCodes) > 0 {
 		rows, err := db.Query(ctx, `SELECT order_code, order_status, payment_status, total, discount, payment_method
@@ -466,13 +479,15 @@ func OverlayLiveArtifacts(ctx context.Context, db store.Querier, cfg Settings, m
 							}
 							if msg["proactive"] == true {
 								text := str(msg["text"])
+								lead := fmt.Sprintf("Dạ em báo tin vui: chủ shop đã duyệt%s cho đơn %s (phiếu %s) ạ. Tổng thanh toán mới của đơn là %s₫ (đã giảm %s₫).",
+									pctSuffix(pct, pctInt), o.OrderCode, tk.Code, business.FormatVND(o.Total), business.FormatVND(o.Discount))
 								switch {
 								case isDemo:
-									msg["text"] = decision + " " + business.DemoTransferNotice
+									msg["text"] = lead + " " + business.DemoTransferNotice
 								case str(qr["url"]) == "":
-									msg["text"] = decision + " " + business.TransferUnavailable
-								case strings.Contains(text, business.TransferUnavailable) || strings.Contains(text, "Vui lòng không chuyển tiền."):
-									msg["text"] = cp["customer_message"]
+									msg["text"] = lead + " " + business.TransferUnavailable
+								case strings.Contains(text, business.TransferUnavailable) || strings.Contains(text, business.DemoTransferNotice) || strings.Contains(text, "Vui lòng không chuyển tiền."):
+									msg["text"] = lead + " Bạn có thể thanh toán qua VietQR bên dưới."
 								}
 							}
 							updated = append(updated, cp, qr)

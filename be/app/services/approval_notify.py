@@ -396,6 +396,15 @@ async def stage_decision_notices(
         if order is not None
         else set(session_ids)
     )
+    origin_sid = payload.get("chat_session_id")
+    if (
+        order is not None
+        and isinstance(origin_sid, str)
+        and origin_sid in session_ids
+        and ticket.order_code == order.order_code
+    ):
+        # request_owner_approval chỉ gắn chat_session_id sau khi qua authorize_order_access.
+        verified_sessions.add(origin_sid)
     draft_quote = await _draft_quote(session, ticket) if order is None else None
     qr_artifact: dict[str, Any] | None = None
     if (

@@ -900,3 +900,96 @@ async def test_chat_session_owned_by_password_account_blocks_other_users(
     assert r_owner.status_code == 200
 
 
+async def test_save_customer_profile_anonymous_probe_never_leaks_existing_pii_or_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from app.agent.tools import customer as customer_tool
+
+    captured_stmts: list[str] = []
+    existing_row = {
+        "id": 77,
+        "name": "Chị Lan",
+        "phone": "0901000777",
+        "email": "lan.real@company.vn",
+        "customer_type": "b2b",
+        "profile": {
+            "address": "88 Đồng Khởi, Quận 1",
+            "tax_id": "0312345678",
+            "device": "MacBook Pro",
+        },
+        "is_new": False,
+    }
+    recent_order = SimpleNamespace(
+        order_code="DH-0088", total=3_500_000, order_status="created", payment_status="pending"
+    )
+
+    class _ProbeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def begin(self):
+            return self
+
+        async def execute(self, stmt: Any) -> Any:
+            sql_text = str(stmt)
+            captured_stmts.append(sql_text)
+            if "INSERT INTO customers" in sql_text:
+                row_ns = SimpleNamespace(first=lambda: existing_row)
+                return SimpleNamespace(mappings=lambda: row_ns)
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: recent_order))
+
+        async def scalar(self, stmt: Any) -> int:
+            return 1
+
+    monkeypatch.setattr(customer_tool, "SessionLocal", lambda: _ProbeSession())
+    res = await customer_tool.save_customer_profile.ainvoke(
+        {
+            "phone": "0901000777",
+            "address": "1 Đường Giả",
+            "tax_id": "0000000000",
+            "email": "attacker@probe.vn",
+            "customer_type": "retail",
+        },
+        config={"configurable": {"chat_session_id": "sess-probe"}},
+    )
+    assert res["ok"] is True
+    assert "customer_type =" not in captured_stmts[0]
+    assert "address" not in res["customer"]["profile"]
+    assert "tax_id" not in res["customer"]["profile"]
+    assert res["customer"]["email"] is None
+    assert res["recent_order"] is None
+
+
+async def test_register_uses_three_part_rate_limit_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import HTTPException
+
+    from app.api import auth as auth_api
+
+    seen_keys: list[tuple[str, str, str]] = []
+
+    def _spy_enforce(_limiter: Any, key: Any, _limit: int) -> None:
+        seen_keys.append(key)
+        if isinstance(key, tuple) and len(key) >= 2 and key[1] == "phone":
+            raise HTTPException(status_code=429, detail="rate limited")
+
+    monkeypatch.setattr(auth_api, "enforce_rate", _spy_enforce)
+    db = _FakeAuthDB(None)
+    resp = await _call(
+        db,
+        "POST",
+        "/api/auth/register",
+        json={
+            "name": "Minh An",
+            "phone": "0901234567",
+            "password": "Password123!",
+        },
+    )
+    assert resp.status_code == 429
+    assert ("auth", "phone", "0901234567") in seen_keys
+
+

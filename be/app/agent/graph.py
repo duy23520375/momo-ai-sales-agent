@@ -501,17 +501,49 @@ def _has_inline_image_block(content: Any) -> bool:
 
 
 def _prepare_prompt_messages(messages: list[Any]) -> tuple[list[Any], bool]:
-    """Hydrate ảnh base64 cho lượt hiện tại và bỏ base64 ở các lượt cũ."""
+    """Hydrate ảnh base64 cho lượt hiện tại, bỏ base64 cũ và lọc tool_calls mồ côi."""
     last_real_human_idx = -1
     for idx in range(len(messages) - 1, -1, -1):
         if _is_real_human_message(messages[idx]):
             last_real_human_idx = idx
             break
 
+    answered_ids = {
+        getattr(m, "tool_call_id", None)
+        for m in messages
+        if isinstance(m, ToolMessage) and getattr(m, "tool_call_id", None)
+    }
+
     prepared: list[Any] = []
     use_vision = False
 
     for idx, msg in enumerate(messages):
+        if isinstance(msg, AIMessage) and getattr(msg, "tool_calls", None):
+            valid_calls = [
+                tc
+                for tc in msg.tool_calls
+                if isinstance(tc, dict) and tc.get("id") in answered_ids
+            ]
+            if len(valid_calls) != len(msg.tool_calls):
+                if valid_calls:
+                    extra_ai = dict(getattr(msg, "additional_kwargs", None) or {})
+                    prepared.append(
+                        AIMessage(
+                            content=_extract_text(msg.content),
+                            tool_calls=valid_calls,
+                            id=msg.id,
+                            additional_kwargs=extra_ai,
+                        )
+                    )
+                else:
+                    prepared.append(
+                        AIMessage(
+                            content=_extract_text(msg.content) or "Dạ em đã ghi nhận.",
+                            id=msg.id,
+                        )
+                    )
+                continue
+
         if isinstance(msg, HumanMessage) and idx != last_real_human_idx:
             if _has_inline_image_block(msg.content):
                 prepared.append(HumanMessage(content=_extract_text(msg.content)))
@@ -1041,7 +1073,9 @@ def build_graph(
                         total, approval_code = confirmed_quote
                         configurable["confirmed_quote_total"] = total
                         configurable["confirmed_quote_approval_code"] = approval_code
-                    raw_out = await tool_fn.ainvoke(args, config={"configurable": configurable})
+                    raw_out = await asyncio.shield(
+                        tool_fn.ainvoke(args, config={"configurable": configurable})
+                    )
                     out = raw_out if isinstance(raw_out, dict) else {"ok": True, "data": raw_out}
                 except Exception as exc:
                     out = {"ok": False, "error": str(exc)}

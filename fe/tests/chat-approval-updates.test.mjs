@@ -127,3 +127,23 @@ test("appends proactive owner messages once and syncs earlier order card totals"
   assert.equal(synced[0].artifacts[0].total, 738700);
   assert.equal(synced[0].artifacts[0].discount, 151300);
 });
+
+test("syncs QrArtifact status when receipt_review or refund_exception updates order status", () => {
+  const orderPending = {
+    type: "order",
+    order_code: "DH-0042",
+    order_status: "created",
+    payment_status: "pending",
+    payment_method: "vietqr",
+    total: 738700,
+  };
+  const qrPending = { ...qr, order_status: "created", payment_status: "pending" };
+  const local = [message("checkout", [orderPending, qrPending])];
+  const history = [
+    message("paid-notice", [{ ...orderPending, order_status: "processing", payment_status: "paid" }]),
+  ];
+  const synced = mergeApprovalUpdates(local, history);
+  assert.equal(synced[0].artifacts[0].payment_status, "paid");
+  assert.equal(synced[0].artifacts[1].payment_status, "paid");
+  assert.equal(synced[0].artifacts[1].order_status, "processing");
+});

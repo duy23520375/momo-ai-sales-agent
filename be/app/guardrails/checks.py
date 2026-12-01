@@ -28,7 +28,7 @@ _PHONE_CANDIDATE_RE = re.compile(
 )
 _MILLION_SHORTHAND_RE = re.compile(
     r"(?<![\dA-Za-zÀ-ỹ])"
-    r"(?:(\d{1,3})\s*tr\s*(\d{1,2})"
+    r"(?:(\d{1,3})\s*(?:triệu|tr)\s*(\d{1,2})"
     r"|(\d+(?:[.,]\d+)?)\s*(?:triệu|tr)(?:\s+(rưỡi))?)"
     r"(?![\dA-Za-zÀ-ỹ])",
     re.IGNORECASE,
@@ -319,9 +319,18 @@ def check_action_claims(
             ),
         )
 
-    if TICKET_CLAIM_RE.search(reply) and not any(
-        r.name == "upsert_support_ticket" for r in ok_records
-    ):
+    has_ticket_action = any(r.name == "upsert_support_ticket" for r in ok_records) or any(
+        (
+            r.name == "verify_payment_receipt"
+            and bool(r.output.get("approval_code"))
+        )
+        or (
+            r.name == "request_owner_approval"
+            and bool(r.output.get("code") or r.output.get("approval_code"))
+        )
+        for r in ok_records
+    )
+    if TICKET_CLAIM_RE.search(reply) and not has_ticket_action:
         return Violation(
             code="fabricated_action",
             hint=(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -102,6 +102,9 @@ export function ApprovalsDesk({
   compactLayout = false,
 }: ApprovalsDeskProps) {
   const [draft, setDraft] = useState<ApprovalDraft | null>(null);
+  const [activeCode, setActiveCode] = useState<string | null>(() => items[0]?.code ?? null);
+  const [prevFilter, setPrevFilter] = useState(statusFilter);
+  const decisionLockRef = useRef(false);
   const [preview, setPreview] = useState<DiscountPreviewResponse | null>(null);
   const [busyDecision, setBusyDecision] = useState<"approved" | "rejected" | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -110,8 +113,19 @@ export function ApprovalsDesk({
     text: string;
   } | null>(null);
 
-  const selected = draft
-    ? (items.find((it) => it.code === draft.code) ?? null)
+  if (prevFilter !== statusFilter) {
+    setPrevFilter(statusFilter);
+    setActiveCode(null);
+    setDraft(null);
+    setFeedback(null);
+  }
+  if (activeCode === null && items.length > 0 && !draft) {
+    setActiveCode(items[0].code);
+  }
+
+  const effectiveCode = draft?.code ?? activeCode;
+  const selected = effectiveCode
+    ? (items.find((it) => it.code === effectiveCode) ?? null)
     : (items[0] ?? null);
   const selectedDraft = draft && selected && draft.code === selected.code ? draft : null;
   const note = selectedDraft?.note ?? selected?.reviewer_note ?? "";
@@ -125,6 +139,7 @@ export function ApprovalsDesk({
   const assignOrderCode = selectedDraft?.assignOrderCode ?? "";
 
   function selectItem(item: AdminApprovalItem, orderCode?: string) {
+    setActiveCode(item.code);
     setDraft({ code: item.code, assignOrderCode: orderCode });
     setFeedback(null);
   }
@@ -176,7 +191,9 @@ export function ApprovalsDesk({
   ]);
 
   async function handleDecision(decision: "approved" | "rejected") {
-    if (!selected) return;
+    if (!selected || decisionLockRef.current) return;
+    decisionLockRef.current = true;
+    const decidedCode = selected.code;
     setBusyDecision(decision);
     setFeedback(null);
     try {
@@ -196,10 +213,10 @@ export function ApprovalsDesk({
       if (decision === "approved" && selected.transfer) {
         payload.assign_order_code = assignOrderCode.trim() || null;
       }
-      const decidedCode = selected.code;
       const res = await ownerAdmin.decideApproval(decidedCode, decision, payload);
+      setDraft((current) => (current?.code === decidedCode ? null : current));
       if (statusFilter === "pending") {
-        setDraft(null);
+        setActiveCode((current) => (current === decidedCode ? null : current));
       }
       setFeedback({
         code: decidedCode,
@@ -217,11 +234,12 @@ export function ApprovalsDesk({
       await onRefresh();
     } catch (err) {
       setFeedback({
-        code: selected.code,
+        code: decidedCode,
         tone: "err",
         text: err instanceof Error ? err.message : "Không thể xử lý yêu cầu phê duyệt.",
       });
     } finally {
+      decisionLockRef.current = false;
       setBusyDecision(null);
     }
   }
@@ -752,6 +770,10 @@ export function ApprovalsDesk({
                         Tổng sau duyệt: {formatVnd(activePct.total_vnd)}
                       </span>
                     </div>
+                  ) : discountPct !== null && discountPct !== selected.requested_discount_pct ? (
+                    <p className="mt-2 text-[var(--ink-dim)]">
+                      Đang tính tổng sau chiết khấu {discountPct}%…
+                    </p>
                   ) : selected.order_context?.preview_total_vnd != null ? (
                     <p className="mt-2 text-[var(--ink-dim)]">
                       Mức đề xuất {selected.requested_discount_pct}% → tổng dự kiến{" "}
@@ -823,10 +845,10 @@ export function ApprovalsDesk({
                 </div>
               )}
             </section>
-          ) : draft ? (
+          ) : effectiveCode ? (
             <section className="edge-glow flex flex-col items-center justify-center gap-3 rounded-3xl bg-[var(--surface)] p-8 text-center shadow-[var(--lift-shadow)]">
               <p className="font-display text-base font-bold text-[var(--ink)]">
-                Phiếu <span className="font-mono">{draft.code}</span> không còn trong bộ lọc hiện tại
+                Phiếu <span className="font-mono">{effectiveCode}</span> không còn trong bộ lọc hiện tại
               </p>
               <p className="max-w-md text-xs leading-relaxed text-[var(--ink-dim)]">
                 Phiếu này vừa được cập nhật trạng thái nên hệ thống giữ nguyên màn hình để tránh bấm
@@ -834,7 +856,10 @@ export function ApprovalsDesk({
               </p>
               <button
                 type="button"
-                onClick={() => setDraft(null)}
+                onClick={() => {
+                  setDraft(null);
+                  setActiveCode(items[0]?.code ?? null);
+                }}
                 className="press mt-1 inline-flex min-h-10 items-center justify-center rounded-full bg-[var(--plum)] px-5 text-xs font-semibold text-white hover:bg-[var(--plum-hover)]"
               >
                 Chọn phiếu kế tiếp

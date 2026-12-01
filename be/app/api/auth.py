@@ -123,7 +123,7 @@ async def register(req: RegisterRequest, request: Request, session: SessionDep) 
     address = clean_profile_text(req.address, 500)
     enforce_rate(
         request.app.state.demo_rate_limiter,
-        ("auth_phone", phone),
+        ("auth", "phone", phone),
         settings.auth_rate_per_ip,
     )
     password_hash = await _hash_password(req.password)

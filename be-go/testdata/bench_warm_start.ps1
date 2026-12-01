@@ -9,6 +9,7 @@ $ErrorActionPreference = "Stop"
 $BeGoDir = Split-Path -Parent $PSScriptRoot
 $env:PATH = "C:\Program Files\Go\bin;$env:USERPROFILE\.encore\bin;$env:PATH"
 $env:TECHDESK_PROFILE = "spike"
+$env:ALLOW_SPIKE_ROUTES = "true"
 $env:LLM_MODE = "mock"
 $env:DATABASE_URL = "postgresql://app:app@127.0.0.1:5433/$DatabaseName"
 $env:EMBEDDER_URL = "http://127.0.0.1:8001"

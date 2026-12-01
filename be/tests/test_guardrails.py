@@ -241,3 +241,26 @@ def test_pending_payment_wording_is_not_a_claim():
             verified_unpaid_orders={"DH-0013"},
         )
         assert violations == [], reply
+
+
+def test_ticket_claim_allowed_for_approvals_and_million_shorthand() -> None:
+    approval_rec = ToolRecord(
+        name="request_owner_approval",
+        ok=True,
+        output={"ok": True, "code": "AP-0006", "message": "Đã tạo yêu cầu AP-0006"},
+    )
+    assert run_guardrails("Em đã tạo phiếu AP-0006 gửi chủ shop rồi ạ.", [approval_rec]) == []
+    violations = run_guardrails("Giá mẫu KB-001 chỉ khoảng 1 triệu 2 ạ.", [])
+    assert any(v.code == "ungrounded_amount" for v in violations)
+    grounded = run_guardrails(
+        "Giá mẫu KB-001 chỉ khoảng 1 triệu 2 ạ.",
+        [
+            ToolRecord(
+                name="search_products",
+                ok=True,
+                output={"items": [{"sku": "KB-001", "price": 1_200_000}]},
+            )
+        ],
+    )
+    assert grounded == []
+

@@ -13,7 +13,7 @@ import type { OwnerAuthConfig } from "@/lib/types";
 
 export function OwnerGate() {
   const [config, setConfig] = useState<OwnerAuthConfig | null>(null);
-  const [username, setUsername] = useState("0909000999");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState<"login" | "demo" | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -51,7 +51,7 @@ services:
     env_file:
       - .env
     environment:
-      TECHDESK_PROFILE: prod
+      TECHDESK_PROFILE: ${TECHDESK_PROFILE:-dev}
       EMBEDDER_URL: http://embedder:8000
       TECHDESK_BE_DIR: /app/be
       UPLOAD_DIR: /data/uploads

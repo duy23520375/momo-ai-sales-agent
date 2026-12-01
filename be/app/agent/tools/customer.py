@@ -93,7 +93,7 @@ async def save_customer_profile(
                 update_set["email"] = data.email
             else:
                 update_set["email"] = func.coalesce(Customer.email, insert_stmt.excluded.email)
-        if data.customer_type is not None:
+        if data.customer_type is not None and auth_id is not None:
             update_set["customer_type"] = data.customer_type
         if data.profile_patch:
             if auth_id is not None:
@@ -157,13 +157,17 @@ async def save_customer_profile(
         raw_profile = dict(row["profile"] or {})
         out_email = row["email"]
         if auth_id is None and is_returning:
-            # Phiên ẩn danh tra cứu khách vãng lai cũ: ẩn địa chỉ giao hàng và MST cũ đã lưu
-            # (trừ khi chính lượt gọi này vừa cung cấp giá trị mới).
+            # Phiên ẩn danh tra cứu khách vãng lai cũ: tuyệt đối không lộ địa chỉ, MST, email cũ
+            # (kể cả khi kẻ hỏi truyền giá trị mồi để kích COALESCE/JSONB merge) hay mã đơn cũ.
             for sensitive_key in ("address", "tax_id"):
-                if sensitive_key not in data.profile_patch:
+                if (
+                    sensitive_key not in data.profile_patch
+                    or raw_profile.get(sensitive_key) != data.profile_patch[sensitive_key]
+                ):
                     raw_profile.pop(sensitive_key, None)
-            if in_chat_session and data.email is None:
-                out_email = None
+            if in_chat_session:
+                if data.email is None or out_email != data.email:
+                    out_email = None
                 recent_order = None
         customer_data = {
             "id": row["id"],

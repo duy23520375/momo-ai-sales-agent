@@ -95,7 +95,7 @@ def test_arguments_follow_tool_schema_types() -> None:
         "<tool_call>search_products\n<arg_key>query</arg_key><arg_value>65</arg_value>\n"
         "<arg_key>max_price</arg_key><arg_value>500000</arg_value>\n</tool_call>"
     )
-    call = recover_text_tool_calls(AIMessage(content=text), ALLOWED).tool_calls[0]
+    call = recover_text_tool_calls(AIMessage(content=text), TOOLS_BY_NAME).tool_calls[0]
     assert call["args"] == {"query": "65", "max_price": 500000}
     TOOLS_BY_NAME["search_products"].args_schema.model_validate(call["args"])
 
@@ -155,3 +155,28 @@ async def test_stream_never_sends_unknown_tool_markup(monkeypatch: pytest.Monkey
     assert "Dạ em xem ảnh rồi ạ." in message_frame
     for marker in ("tool_call", "arg_key", "arg_value", "drop_tables"):
         assert marker not in message_frame
+
+
+def test_nullable_string_arg_null_becomes_none_and_orphaned_tool_calls_cleaned() -> None:
+    from app.agent.graph import _prepare_prompt_messages
+
+    text = (
+        "<tool_call>request_owner_approval\n"
+        "<arg_key>kind</arg_key><arg_value>b2b_discount</arg_value>\n"
+        "<arg_key>summary</arg_key><arg_value>Xin giảm 15%</arg_value>\n"
+        "<arg_key>order_code</arg_key><arg_value>null</arg_value>\n"
+        "</tool_call>"
+    )
+    call = recover_text_tool_calls(AIMessage(content=text), TOOLS_BY_NAME).tool_calls[0]
+    assert call["args"]["order_code"] is None
+
+    orphaned = AIMessage(
+        content="",
+        tool_calls=[{"name": "search_products", "args": {"query": "hub"}, "id": "call-orphan"}],
+    )
+    prepared, _ = _prepare_prompt_messages([HumanMessage(content="tìm hub"), orphaned])
+    assert len(prepared) == 2
+    assert isinstance(prepared[1], AIMessage)
+    assert not prepared[1].tool_calls
+    assert prepared[1].content
+
