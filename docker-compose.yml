@@ -28,38 +28,25 @@ services:
       retries: 10
       start_period: 60s
 
+  # Đóng gói container production cho Backend Encore.go (tùy chọn, không bật khi chạy dev `cd be && encore run`):
+  #   cd be && encore build docker techdesk-be:latest
+  #   docker compose --profile prod up -d be
   be:
-    build: ./be
-    restart: unless-stopped
-    env_file:
-      - .env
-    ports:
-      - "8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy
-      embedder:
-        condition: service_healthy
-
-  # Backend Go (Encore + Eino) đang di trú — chỉ chạy khi bật profile "go":
-  #   cd be-go && encore build docker techdesk-go:latest
-  #   docker compose --profile go up -d be-go
-  be-go:
-    image: ${TECHDESK_GO_IMAGE:-techdesk-go:latest}
-    profiles: ["go"]
+    image: ${TECHDESK_BE_IMAGE:-techdesk-be:latest}
+    profiles: ["prod"]
     restart: unless-stopped
     env_file:
       - .env
     environment:
-      TECHDESK_PROFILE: ${TECHDESK_PROFILE:-dev}
+      TECHDESK_PROFILE: ${TECHDESK_PROFILE:-prod}
       EMBEDDER_URL: http://embedder:8000
       TECHDESK_BE_DIR: /app/be
       UPLOAD_DIR: /data/uploads
     volumes:
-      - go_uploads:/data/uploads
+      - be_uploads:/data/uploads
       - ./be/data/test_images:/app/be/data/test_images:ro
     ports:
-      - "8002:8080"
+      - "4000:8080"
     depends_on:
       db:
         condition: service_healthy
@@ -68,4 +55,4 @@ services:
 
 volumes:
   pgdata:
-  go_uploads:
+  be_uploads:
