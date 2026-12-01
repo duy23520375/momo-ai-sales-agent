@@ -113,6 +113,7 @@ func (s *Service) newRunner() *agent.Runner {
 	if err != nil {
 		panic(err)
 	}
+	r.VisionTimeout = s.cfg.VisionTimeout
 	return r
 }
 
