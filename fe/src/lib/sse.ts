@@ -18,7 +18,7 @@ const DEFAULT_STREAM_EVENT_TIMEOUT_MS = 120_000;
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 
 function getApiBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
+  return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000").replace(/\/$/, "");
 }
 
 // ngrok free tunnels answer browser requests with an HTML warning page unless this header is

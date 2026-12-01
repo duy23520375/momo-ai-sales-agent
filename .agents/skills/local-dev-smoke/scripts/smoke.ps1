@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$BaseUrl = "http://localhost:8000",
+    [string]$BaseUrl = "http://localhost:4000",
     [string]$Message = "tư vấn bàn phím cơ cho macbook"
 )
 

@@ -21,7 +21,7 @@ export async function generateMetadata(
     return { title: "Sản phẩm · TechDesk" };
   }
 
-  const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
+  const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000").replace(/\/$/, "");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 800);
   try {
