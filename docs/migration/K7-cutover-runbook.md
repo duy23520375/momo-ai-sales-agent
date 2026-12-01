@@ -14,7 +14,7 @@
 
 ```powershell
 cd be-go
-# Nếu dùng custom domain ngoài localhost / *.vercel.app, chép infra.prod.example.json -> infra.prod.json rồi truyền --config:
+# Nếu dùng domain khác ngoài localhost / https://techdesk-kappa.vercel.app, chép infra.prod.example.json -> infra.prod.json rồi truyền --config:
 encore build docker --config infra.prod.json techdesk-go:<sha>   # ~2–3 phút, image ~130 MB, lắng nghe :8080
 docker compose --profile go up -d be-go                          # dịch vụ be-go: cổng 8002, profile go (không ảnh hưởng stack cũ)
 curl.exe -s http://127.0.0.1:8002/health
@@ -34,7 +34,7 @@ Biến môi trường (chỉ tên, giá trị nằm ở secret store):
 | Danh tính | `AUTH_SECRET`, `OWNER_USERNAME`, `OWNER_PASSWORD`, `ALLOW_OWNER_DEMO_LOGIN`, `DEMO_ACCESS_CODE`, `FORWARDED_ALLOW_IPS`, `*_RATE_*` | **`AUTH_SECRET` phải giống Python** để token cũ còn hiệu lực |
 | Tiền/upload | `PAYMENT_WEBHOOK_API_KEY`, `APPROVAL_WEBHOOK_API_KEY`, `SHOP_*`, `ALLOW_DEMO_VIETQR`, `ALLOW_PAYMENT_SIMULATION`, `UPLOAD_DIR`, `TECHDESK_BE_DIR` | `UPLOAD_DIR` trỏ **cùng ổ lưu trữ bền** với Python để ảnh cũ còn đọc được |
 | Go | `TECHDESK_PROFILE=prod` (mặc định) | Các route `/api/_spike/*` tự khóa cứng (404); chỉ mở khi đặt đồng thời `TECHDESK_PROFILE=test` (hoặc `spike`) **và** `ALLOW_SPIKE_ROUTES=true` |
-| CORS | `be-go/encore.app` / `infra.prod.example.json` | `encore.app` đã mở sẵn `http://localhost:*`, `http://127.0.0.1:*` và `https://*.vercel.app`; với custom domain riêng hãy truyền `--config infra.prod.json` khi chạy `encore build docker` |
+| CORS | `be-go/encore.app` / `infra.prod.example.json` | `encore.app` chỉ mở `http://localhost:*`, `http://127.0.0.1:*` và đúng `https://techdesk-kappa.vercel.app` (không mở `*.vercel.app` vì mọi site trên Vercel đều khớp); với domain khác hãy truyền `--config infra.prod.json` khi chạy `encore build docker` |
 
 ## 2. Kiểm tra trên staging (trước khi nhận traffic)
 

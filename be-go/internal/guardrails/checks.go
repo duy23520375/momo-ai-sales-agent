@@ -67,6 +67,11 @@ func IsNonCurrencyAddressToken(full string, m pyre.Match) bool {
 	return isNonCurrencyAddressTokenTracked(full, m, nil)
 }
 
+// IsNonCurrencyAddressTokenTracked như IsNonCurrencyAddressToken nhưng ghi timeout vào Tracker.
+func IsNonCurrencyAddressTokenTracked(full string, m pyre.Match, tr *pyre.Tracker) bool {
+	return isNonCurrencyAddressTokenTracked(full, m, tr)
+}
+
 func collect(value any, ints map[int64]bool, strs *[]string) {
 	switch v := value.(type) {
 	case bool, nil:
