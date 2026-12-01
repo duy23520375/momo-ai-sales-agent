@@ -1,0 +1,228 @@
+[
+ {
+  "id": "register empty body",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "body": "",
+  "headers": {
+   "content-type": "application/json"
+  }
+ },
+ {
+  "id": "register invalid json",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "body": "{bad",
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status_only": true
+ },
+ {
+  "id": "register list body",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": [
+   1,
+   2
+  ]
+ },
+ {
+  "id": "register missing all",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {}
+ },
+ {
+  "id": "register name int",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {
+   "name": 123,
+   "phone": "0901234567",
+   "password": "x"
+  }
+ },
+ {
+  "id": "register phone short",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {
+   "name": "A",
+   "phone": "0901",
+   "password": "x"
+  }
+ },
+ {
+  "id": "register bad phone",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {
+   "name": "A",
+   "phone": "0123456789",
+   "password": "matkhau123"
+  }
+ },
+ {
+  "id": "register short pwd",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {
+   "name": "A",
+   "phone": "0901234567",
+   "password": "abc"
+  }
+ },
+ {
+  "id": "register bad email",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {
+   "name": "A",
+   "phone": "0901234567",
+   "password": "matkhau123",
+   "email": "x@y"
+  }
+ },
+ {
+  "id": "register blank name",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {
+   "name": "   ",
+   "phone": "0901234567",
+   "password": "matkhau123"
+  }
+ },
+ {
+  "id": "register name too long",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "phone": "0901234567",
+   "password": "matkhau123"
+  }
+ },
+ {
+  "id": "register pwd 129",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "json": {
+   "name": "A",
+   "phone": "0901234567",
+   "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+ },
+ {
+  "id": "login wrong",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "json": {
+   "phone": "0900000001",
+   "password": "whatever1"
+  }
+ },
+ {
+  "id": "login bad phone",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "json": {
+   "phone": "abc",
+   "password": "whatever1"
+  }
+ },
+ {
+  "id": "login missing pwd",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "json": {
+   "phone": "0900000001"
+  }
+ },
+ {
+  "id": "login empty pwd",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "json": {
+   "phone": "0900000001",
+   "password": ""
+  }
+ },
+ {
+  "id": "me no token",
+  "method": "GET",
+  "path": "/api/auth/me"
+ },
+ {
+  "id": "me garbage token",
+  "method": "GET",
+  "path": "/api/auth/me",
+  "headers": {
+   "Authorization": "Bearer abc.def"
+  }
+ },
+ {
+  "id": "me basic scheme",
+  "method": "GET",
+  "path": "/api/auth/me",
+  "headers": {
+   "Authorization": "Basic abc"
+  }
+ },
+ {
+  "id": "patch no token",
+  "method": "PATCH",
+  "path": "/api/auth/me",
+  "json": {
+   "name": "x"
+  }
+ },
+ {
+  "id": "orders no token",
+  "method": "GET",
+  "path": "/api/auth/me/orders"
+ },
+ {
+  "id": "pwd no token",
+  "method": "POST",
+  "path": "/api/auth/me/password",
+  "json": {
+   "current_password": "a",
+   "new_password": "b"
+  }
+ },
+ {
+  "id": "upload no file",
+  "method": "POST",
+  "path": "/api/uploads",
+  "body": "",
+  "headers": {
+   "content-type": "application/json"
+  }
+ },
+ {
+  "id": "upload get missing",
+  "method": "GET",
+  "path": "/api/uploads/img_000000000000000000000000"
+ },
+ {
+  "id": "upload get bad ref",
+  "method": "GET",
+  "path": "/api/uploads/..%2F..%2Fetc"
+ },
+ {
+  "id": "upload get sample traversal",
+  "method": "GET",
+  "path": "/api/uploads/sample:..png"
+ },
+ {
+  "id": "upload session too long",
+  "method": "POST",
+  "path": "/api/uploads",
+  "headers": {
+   "X-Chat-Session-Id": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+  },
+  "body": "x"
+ }
+]

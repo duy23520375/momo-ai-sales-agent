@@ -1,0 +1,3262 @@
+{
+ "now": "2026-11-18T03:30:00+00:00",
+ "parse": [
+  {
+   "q": "Doanh thu tuần này",
+   "want": {
+    "intent": "revenue",
+    "period": "week",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "Doanh thu tháng này so với tháng trước",
+   "want": {
+    "intent": "revenue",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": -1,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu quý này",
+   "want": {
+    "intent": "revenue",
+    "period": "quarter",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "Doanh thu năm nay",
+   "want": {
+    "intent": "revenue",
+    "period": "year",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "Top 5 sản phẩm bán chạy tháng này",
+   "want": {
+    "intent": "top_selling",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "Sản phẩm nào tồn kho nhiều?",
+   "want": {
+    "intent": "overstock",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "Sản phẩm nào sắp hết hàng?",
+   "want": {
+    "intent": "low_stock",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "Tổng quan tuần này",
+   "want": {
+    "intent": "overview",
+    "period": "week",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu tháng 3/2026",
+   "want": {
+    "intent": "revenue",
+    "period": "month",
+    "offset": -8,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu quý 2 năm 2025",
+   "want": {
+    "intent": "revenue",
+    "period": "quarter",
+    "offset": -6,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu năm 2025",
+   "want": {
+    "intent": "revenue",
+    "period": "year",
+    "offset": -1,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu tuần 3",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu hôm qua",
+   "want": {
+    "intent": "revenue",
+    "period": "day",
+    "offset": -1,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "top 10 tháng trước",
+   "want": {
+    "intent": "top_selling",
+    "period": "month",
+    "offset": -1,
+    "limit": 10,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "top 30 bán chạy",
+   "want": {
+    "intent": "top_selling",
+    "period": "month",
+    "offset": 0,
+    "limit": 20,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu tháng này và top sản phẩm",
+   "want": {
+    "intent": "overview",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": {
+     "intent": "top_selling",
+     "period": "month",
+     "offset": 0,
+     "limit": 5,
+     "comparison_offset": null,
+     "sku": null,
+     "sales": null
+    }
+   }
+  },
+  {
+   "q": "doanh thu tháng này và top 3 tuần trước",
+   "want": {
+    "intent": "overview",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": {
+     "intent": "top_selling",
+     "period": "week",
+     "offset": -1,
+     "limit": 3,
+     "comparison_offset": null,
+     "sku": null,
+     "sales": null
+    }
+   }
+  },
+  {
+   "q": "tồn kho KB-001",
+   "want": {
+    "intent": "overstock",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": "KB-001",
+    "sales": null
+   }
+  },
+  {
+   "q": "tồn kho kb-001 và ms-002",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu kb-001",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "xin chào",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu tháng 13",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu tháng này so với tháng này",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "báo cáo quý trước",
+   "want": {
+    "intent": "overview",
+    "period": "quarter",
+    "offset": -1,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu việt nam",
+   "want": {
+    "intent": "revenue",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "hàng ế",
+   "want": {
+    "intent": "overstock",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh số theo sản phẩm năm nay",
+   "want": {
+    "intent": "top_selling",
+    "period": "year",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu trong ngày",
+   "want": {
+    "intent": "revenue",
+    "period": "day",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "thu được bao nhiêu tiền quý vừa rồi",
+   "want": {
+    "intent": "revenue",
+    "period": "quarter",
+    "offset": -1,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu 12/11",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "doanh thu từ ngày 1",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "tổng quan tháng này so với tháng trước",
+   "want": {
+    "intent": "overview",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": -1,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "top 5 bán chạy so với tháng trước",
+   "want": {
+    "intent": "help",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  },
+  {
+   "q": "nhập thêm hàng gì",
+   "want": {
+    "intent": "low_stock",
+    "period": "month",
+    "offset": 0,
+    "limit": 5,
+    "comparison_offset": null,
+    "sku": null,
+    "sales": null
+   }
+  }
+ ],
+ "answers": [
+  {
+   "q": "Doanh thu tuần này",
+   "want": {
+    "intent": "revenue",
+    "answer": "Doanh thu tuần 16/11 – 22/11/2026 đạt **2.480.000₫** từ 2 đơn đã thanh toán (giá trị trung bình 1.240.000₫/đơn), tăng 12,7% so với tuần trước.",
+    "period": "week",
+    "period_label": "Tuần 16/11 – 22/11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 2480000,
+      "unit": "vnd",
+      "change_pct": 12.7
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 2,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1240000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Tuần 09/11 – 15/11/2026",
+      "value": 2200000,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "16/11",
+      "value": 890000
+     },
+     {
+      "label": "17/11",
+      "value": 0
+     },
+     {
+      "label": "18/11",
+      "value": 1590000
+     },
+     {
+      "label": "19/11",
+      "value": 0
+     },
+     {
+      "label": "20/11",
+      "value": 0
+     },
+     {
+      "label": "21/11",
+      "value": 0
+     },
+     {
+      "label": "22/11",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "Doanh thu tháng này so với tháng trước",
+   "want": {
+    "intent": "revenue",
+    "answer": "Doanh thu tháng 11/2026 đạt **4.680.000₫** từ 3 đơn đã thanh toán (giá trị trung bình 1.560.000₫/đơn), tăng 836,0% so với tháng 10/2026.",
+    "period": "month",
+    "period_label": "Tháng 11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 4680000,
+      "unit": "vnd",
+      "change_pct": 836.0
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 3,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1560000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ đối chiếu · Tháng 10/2026",
+      "value": 500000,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "01/11",
+      "value": 0
+     },
+     {
+      "label": "02/11",
+      "value": 0
+     },
+     {
+      "label": "03/11",
+      "value": 0
+     },
+     {
+      "label": "04/11",
+      "value": 0
+     },
+     {
+      "label": "05/11",
+      "value": 0
+     },
+     {
+      "label": "06/11",
+      "value": 0
+     },
+     {
+      "label": "07/11",
+      "value": 0
+     },
+     {
+      "label": "08/11",
+      "value": 0
+     },
+     {
+      "label": "09/11",
+      "value": 2200000
+     },
+     {
+      "label": "10/11",
+      "value": 0
+     },
+     {
+      "label": "11/11",
+      "value": 0
+     },
+     {
+      "label": "12/11",
+      "value": 0
+     },
+     {
+      "label": "13/11",
+      "value": 0
+     },
+     {
+      "label": "14/11",
+      "value": 0
+     },
+     {
+      "label": "15/11",
+      "value": 0
+     },
+     {
+      "label": "16/11",
+      "value": 890000
+     },
+     {
+      "label": "17/11",
+      "value": 0
+     },
+     {
+      "label": "18/11",
+      "value": 1590000
+     },
+     {
+      "label": "19/11",
+      "value": 0
+     },
+     {
+      "label": "20/11",
+      "value": 0
+     },
+     {
+      "label": "21/11",
+      "value": 0
+     },
+     {
+      "label": "22/11",
+      "value": 0
+     },
+     {
+      "label": "23/11",
+      "value": 0
+     },
+     {
+      "label": "24/11",
+      "value": 0
+     },
+     {
+      "label": "25/11",
+      "value": 0
+     },
+     {
+      "label": "26/11",
+      "value": 0
+     },
+     {
+      "label": "27/11",
+      "value": 0
+     },
+     {
+      "label": "28/11",
+      "value": 0
+     },
+     {
+      "label": "29/11",
+      "value": 0
+     },
+     {
+      "label": "30/11",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu quý này",
+   "want": {
+    "intent": "revenue",
+    "answer": "Doanh thu quý 4/2026 đạt **5.180.000₫** từ 4 đơn đã thanh toán (giá trị trung bình 1.295.000₫/đơn), tăng 72,7% so với quý trước.",
+    "period": "quarter",
+    "period_label": "Quý 4/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 5180000,
+      "unit": "vnd",
+      "change_pct": 72.7
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 4,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1295000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Quý 3/2026",
+      "value": 3000000,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "T10",
+      "value": 500000
+     },
+     {
+      "label": "T11",
+      "value": 4680000
+     },
+     {
+      "label": "T12",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "Doanh thu năm nay",
+   "want": {
+    "intent": "revenue",
+    "answer": "Doanh thu năm 2026 đạt **8.180.000₫** từ 5 đơn đã thanh toán (giá trị trung bình 1.636.000₫/đơn), tăng 718,0% so với năm trước.",
+    "period": "year",
+    "period_label": "Năm 2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 8180000,
+      "unit": "vnd",
+      "change_pct": 718.0
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 5,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1636000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Năm 2025",
+      "value": 1000000,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "T1",
+      "value": 0
+     },
+     {
+      "label": "T2",
+      "value": 0
+     },
+     {
+      "label": "T3",
+      "value": 0
+     },
+     {
+      "label": "T4",
+      "value": 0
+     },
+     {
+      "label": "T5",
+      "value": 0
+     },
+     {
+      "label": "T6",
+      "value": 0
+     },
+     {
+      "label": "T7",
+      "value": 0
+     },
+     {
+      "label": "T8",
+      "value": 3000000
+     },
+     {
+      "label": "T9",
+      "value": 0
+     },
+     {
+      "label": "T10",
+      "value": 500000
+     },
+     {
+      "label": "T11",
+      "value": 4680000
+     },
+     {
+      "label": "T12",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "Top 5 sản phẩm bán chạy tháng này",
+   "want": {
+    "intent": "top_selling",
+    "answer": "Top 3 sản phẩm bán chạy tháng 11/2026: dẫn đầu là **Cáp** (CBL-001) với 3 sản phẩm, giá trị bán trước chiết khấu 660.000₫.",
+    "period": "month",
+    "period_label": "Tháng 11/2026",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "CBL-001",
+       "Cáp",
+       3,
+       "660.000₫"
+      ],
+      [
+       2,
+       "KB-001",
+       "Phím",
+       2,
+       "3.180.000₫"
+      ],
+      [
+       3,
+       "MS-002",
+       "Chuột",
+       2,
+       "1.780.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "CBL-001",
+      "value": 3
+     },
+     {
+      "label": "KB-001",
+      "value": 2
+     },
+     {
+      "label": "MS-002",
+      "value": 2
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "Sản phẩm nào tồn kho nhiều?",
+   "want": {
+    "intent": "overstock",
+    "answer": "Tồn kho nhiều nhất là **Cáp** (CBL-001) với 50 sản phẩm, bán 3 trong 30 ngày qua. Tổng giá trị hàng tồn theo giá bán là 32.520.000₫.",
+    "period": null,
+    "period_label": "Tồn kho hiện tại · bán 30 ngày qua",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "SKU",
+      "Sản phẩm",
+      "Tồn kho",
+      "Bán 30 ngày",
+      "Giá trị tồn"
+     ],
+     "rows": [
+      [
+       "CBL-001",
+       "Cáp",
+       50,
+       3,
+       "11.000.000₫"
+      ],
+      [
+       "ARM-001",
+       "Arm",
+       12,
+       0,
+       "13.800.000₫"
+      ],
+      [
+       "HUB-001",
+       "Hub",
+       5,
+       0,
+       "2.950.000₫"
+      ],
+      [
+       "KB-001",
+       "Phím",
+       3,
+       2,
+       "4.770.000₫"
+      ],
+      [
+       "MS-002",
+       "Chuột",
+       0,
+       2,
+       "0₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "CBL-001",
+      "value": 50
+     },
+     {
+      "label": "ARM-001",
+      "value": 12
+     },
+     {
+      "label": "HUB-001",
+      "value": 5
+     },
+     {
+      "label": "KB-001",
+      "value": 3
+     },
+     {
+      "label": "MS-002",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "Sản phẩm nào sắp hết hàng?",
+   "want": {
+    "intent": "low_stock",
+    "answer": "Có 3 mã còn từ 5 sản phẩm trở xuống, trong đó 1 mã đã hết hàng. Nên ưu tiên nhập các mã bán được nhiều trong 30 ngày qua.",
+    "period": null,
+    "period_label": "Còn ≤ 5 sản phẩm",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "SKU",
+      "Sản phẩm",
+      "Tồn kho",
+      "Bán 30 ngày",
+      "Giá trị tồn"
+     ],
+     "rows": [
+      [
+       "MS-002",
+       "Chuột",
+       0,
+       2,
+       "0₫"
+      ],
+      [
+       "KB-001",
+       "Phím",
+       3,
+       2,
+       "4.770.000₫"
+      ],
+      [
+       "HUB-001",
+       "Hub",
+       5,
+       0,
+       "2.950.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "MS-002",
+      "value": 0
+     },
+     {
+      "label": "KB-001",
+      "value": 3
+     },
+     {
+      "label": "HUB-001",
+      "value": 5
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "Tổng quan tuần này",
+   "want": {
+    "intent": "overview",
+    "answer": "Doanh thu tuần 16/11 – 22/11/2026 đạt **2.480.000₫** từ 2 đơn đã thanh toán (giá trị trung bình 1.240.000₫/đơn), tăng 12,7% so với tuần trước.\n\nTop 2 sản phẩm bán chạy tuần 16/11 – 22/11/2026: dẫn đầu là **Chuột** (MS-002) với 2 sản phẩm, giá trị bán trước chiết khấu 1.780.000₫.\n\nCó 3 mã còn từ 5 sản phẩm trở xuống, trong đó 1 mã đã hết hàng. Nên ưu tiên nhập các mã bán được nhiều trong 30 ngày qua.",
+    "period": "week",
+    "period_label": "Tuần 16/11 – 22/11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 2480000,
+      "unit": "vnd",
+      "change_pct": 12.7
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 2,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1240000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Tuần 09/11 – 15/11/2026",
+      "value": 2200000,
+      "unit": "vnd"
+     }
+    ],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "MS-002",
+       "Chuột",
+       2,
+       "1.780.000₫"
+      ],
+      [
+       2,
+       "KB-001",
+       "Phím",
+       1,
+       "1.590.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "16/11",
+      "value": 890000
+     },
+     {
+      "label": "17/11",
+      "value": 0
+     },
+     {
+      "label": "18/11",
+      "value": 1590000
+     },
+     {
+      "label": "19/11",
+      "value": 0
+     },
+     {
+      "label": "20/11",
+      "value": 0
+     },
+     {
+      "label": "21/11",
+      "value": 0
+     },
+     {
+      "label": "22/11",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu tháng 3/2026",
+   "want": {
+    "intent": "revenue",
+    "answer": "Tháng 03/2026 chưa có đơn nào đã thanh toán.",
+    "period": "month",
+    "period_label": "Tháng 03/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 0,
+      "unit": "vnd",
+      "change_pct": null
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 0,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Tháng 02/2026",
+      "value": 0,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "01/03",
+      "value": 0
+     },
+     {
+      "label": "02/03",
+      "value": 0
+     },
+     {
+      "label": "03/03",
+      "value": 0
+     },
+     {
+      "label": "04/03",
+      "value": 0
+     },
+     {
+      "label": "05/03",
+      "value": 0
+     },
+     {
+      "label": "06/03",
+      "value": 0
+     },
+     {
+      "label": "07/03",
+      "value": 0
+     },
+     {
+      "label": "08/03",
+      "value": 0
+     },
+     {
+      "label": "09/03",
+      "value": 0
+     },
+     {
+      "label": "10/03",
+      "value": 0
+     },
+     {
+      "label": "11/03",
+      "value": 0
+     },
+     {
+      "label": "12/03",
+      "value": 0
+     },
+     {
+      "label": "13/03",
+      "value": 0
+     },
+     {
+      "label": "14/03",
+      "value": 0
+     },
+     {
+      "label": "15/03",
+      "value": 0
+     },
+     {
+      "label": "16/03",
+      "value": 0
+     },
+     {
+      "label": "17/03",
+      "value": 0
+     },
+     {
+      "label": "18/03",
+      "value": 0
+     },
+     {
+      "label": "19/03",
+      "value": 0
+     },
+     {
+      "label": "20/03",
+      "value": 0
+     },
+     {
+      "label": "21/03",
+      "value": 0
+     },
+     {
+      "label": "22/03",
+      "value": 0
+     },
+     {
+      "label": "23/03",
+      "value": 0
+     },
+     {
+      "label": "24/03",
+      "value": 0
+     },
+     {
+      "label": "25/03",
+      "value": 0
+     },
+     {
+      "label": "26/03",
+      "value": 0
+     },
+     {
+      "label": "27/03",
+      "value": 0
+     },
+     {
+      "label": "28/03",
+      "value": 0
+     },
+     {
+      "label": "29/03",
+      "value": 0
+     },
+     {
+      "label": "30/03",
+      "value": 0
+     },
+     {
+      "label": "31/03",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu quý 2 năm 2025",
+   "want": {
+    "intent": "revenue",
+    "answer": "Quý 2/2025 chưa có đơn nào đã thanh toán.",
+    "period": "quarter",
+    "period_label": "Quý 2/2025",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 0,
+      "unit": "vnd",
+      "change_pct": null
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 0,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Quý 1/2025",
+      "value": 0,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "T4",
+      "value": 0
+     },
+     {
+      "label": "T5",
+      "value": 0
+     },
+     {
+      "label": "T6",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu năm 2025",
+   "want": {
+    "intent": "revenue",
+    "answer": "Doanh thu năm 2025 đạt **1.000.000₫** từ 1 đơn đã thanh toán (giá trị trung bình 1.000.000₫/đơn), chưa có doanh thu năm 2024 để so sánh.",
+    "period": "year",
+    "period_label": "Năm 2025",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 1000000,
+      "unit": "vnd",
+      "change_pct": null
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 1,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1000000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Năm 2024",
+      "value": 0,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "T1",
+      "value": 0
+     },
+     {
+      "label": "T2",
+      "value": 0
+     },
+     {
+      "label": "T3",
+      "value": 0
+     },
+     {
+      "label": "T4",
+      "value": 0
+     },
+     {
+      "label": "T5",
+      "value": 0
+     },
+     {
+      "label": "T6",
+      "value": 0
+     },
+     {
+      "label": "T7",
+      "value": 0
+     },
+     {
+      "label": "T8",
+      "value": 0
+     },
+     {
+      "label": "T9",
+      "value": 0
+     },
+     {
+      "label": "T10",
+      "value": 1000000
+     },
+     {
+      "label": "T11",
+      "value": 0
+     },
+     {
+      "label": "T12",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu tuần 3",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu hôm qua",
+   "want": {
+    "intent": "revenue",
+    "answer": "Ngày 17/11/2026 chưa có đơn nào đã thanh toán.",
+    "period": "day",
+    "period_label": "Ngày 17/11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 0,
+      "unit": "vnd",
+      "change_pct": -100.0
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 0,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Ngày 16/11/2026",
+      "value": 890000,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "top 10 tháng trước",
+   "want": {
+    "intent": "top_selling",
+    "answer": "Top 1 sản phẩm bán chạy tháng 10/2026: dẫn đầu là **Cáp** (CBL-001) với 1 sản phẩm, giá trị bán trước chiết khấu 220.000₫.",
+    "period": "month",
+    "period_label": "Tháng 10/2026",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "CBL-001",
+       "Cáp",
+       1,
+       "220.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "CBL-001",
+      "value": 1
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "top 30 bán chạy",
+   "want": {
+    "intent": "top_selling",
+    "answer": "Top 3 sản phẩm bán chạy tháng 11/2026: dẫn đầu là **Cáp** (CBL-001) với 3 sản phẩm, giá trị bán trước chiết khấu 660.000₫.",
+    "period": "month",
+    "period_label": "Tháng 11/2026",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "CBL-001",
+       "Cáp",
+       3,
+       "660.000₫"
+      ],
+      [
+       2,
+       "KB-001",
+       "Phím",
+       2,
+       "3.180.000₫"
+      ],
+      [
+       3,
+       "MS-002",
+       "Chuột",
+       2,
+       "1.780.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "CBL-001",
+      "value": 3
+     },
+     {
+      "label": "KB-001",
+      "value": 2
+     },
+     {
+      "label": "MS-002",
+      "value": 2
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu tháng này và top sản phẩm",
+   "want": {
+    "intent": "overview",
+    "answer": "Doanh thu tháng 11/2026 đạt **4.680.000₫** từ 3 đơn đã thanh toán (giá trị trung bình 1.560.000₫/đơn), tăng 836,0% so với tháng trước.\n\nTop 3 sản phẩm bán chạy tháng 11/2026: dẫn đầu là **Cáp** (CBL-001) với 3 sản phẩm, giá trị bán trước chiết khấu 660.000₫.",
+    "period": "month",
+    "period_label": "Tháng 11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 4680000,
+      "unit": "vnd",
+      "change_pct": 836.0
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 3,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1560000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Tháng 10/2026",
+      "value": 500000,
+      "unit": "vnd"
+     }
+    ],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "CBL-001",
+       "Cáp",
+       3,
+       "660.000₫"
+      ],
+      [
+       2,
+       "KB-001",
+       "Phím",
+       2,
+       "3.180.000₫"
+      ],
+      [
+       3,
+       "MS-002",
+       "Chuột",
+       2,
+       "1.780.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "01/11",
+      "value": 0
+     },
+     {
+      "label": "02/11",
+      "value": 0
+     },
+     {
+      "label": "03/11",
+      "value": 0
+     },
+     {
+      "label": "04/11",
+      "value": 0
+     },
+     {
+      "label": "05/11",
+      "value": 0
+     },
+     {
+      "label": "06/11",
+      "value": 0
+     },
+     {
+      "label": "07/11",
+      "value": 0
+     },
+     {
+      "label": "08/11",
+      "value": 0
+     },
+     {
+      "label": "09/11",
+      "value": 2200000
+     },
+     {
+      "label": "10/11",
+      "value": 0
+     },
+     {
+      "label": "11/11",
+      "value": 0
+     },
+     {
+      "label": "12/11",
+      "value": 0
+     },
+     {
+      "label": "13/11",
+      "value": 0
+     },
+     {
+      "label": "14/11",
+      "value": 0
+     },
+     {
+      "label": "15/11",
+      "value": 0
+     },
+     {
+      "label": "16/11",
+      "value": 890000
+     },
+     {
+      "label": "17/11",
+      "value": 0
+     },
+     {
+      "label": "18/11",
+      "value": 1590000
+     },
+     {
+      "label": "19/11",
+      "value": 0
+     },
+     {
+      "label": "20/11",
+      "value": 0
+     },
+     {
+      "label": "21/11",
+      "value": 0
+     },
+     {
+      "label": "22/11",
+      "value": 0
+     },
+     {
+      "label": "23/11",
+      "value": 0
+     },
+     {
+      "label": "24/11",
+      "value": 0
+     },
+     {
+      "label": "25/11",
+      "value": 0
+     },
+     {
+      "label": "26/11",
+      "value": 0
+     },
+     {
+      "label": "27/11",
+      "value": 0
+     },
+     {
+      "label": "28/11",
+      "value": 0
+     },
+     {
+      "label": "29/11",
+      "value": 0
+     },
+     {
+      "label": "30/11",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu tháng này và top 3 tuần trước",
+   "want": {
+    "intent": "overview",
+    "answer": "Doanh thu tháng 11/2026 đạt **4.680.000₫** từ 3 đơn đã thanh toán (giá trị trung bình 1.560.000₫/đơn), tăng 836,0% so với tháng trước.\n\nTop 2 sản phẩm bán chạy tuần 09/11 – 15/11/2026: dẫn đầu là **Cáp** (CBL-001) với 3 sản phẩm, giá trị bán trước chiết khấu 660.000₫.",
+    "period": "month",
+    "period_label": "Tháng 11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 4680000,
+      "unit": "vnd",
+      "change_pct": 836.0
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 3,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1560000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Tháng 10/2026",
+      "value": 500000,
+      "unit": "vnd"
+     }
+    ],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "CBL-001",
+       "Cáp",
+       3,
+       "660.000₫"
+      ],
+      [
+       2,
+       "KB-001",
+       "Phím",
+       1,
+       "1.590.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "01/11",
+      "value": 0
+     },
+     {
+      "label": "02/11",
+      "value": 0
+     },
+     {
+      "label": "03/11",
+      "value": 0
+     },
+     {
+      "label": "04/11",
+      "value": 0
+     },
+     {
+      "label": "05/11",
+      "value": 0
+     },
+     {
+      "label": "06/11",
+      "value": 0
+     },
+     {
+      "label": "07/11",
+      "value": 0
+     },
+     {
+      "label": "08/11",
+      "value": 0
+     },
+     {
+      "label": "09/11",
+      "value": 2200000
+     },
+     {
+      "label": "10/11",
+      "value": 0
+     },
+     {
+      "label": "11/11",
+      "value": 0
+     },
+     {
+      "label": "12/11",
+      "value": 0
+     },
+     {
+      "label": "13/11",
+      "value": 0
+     },
+     {
+      "label": "14/11",
+      "value": 0
+     },
+     {
+      "label": "15/11",
+      "value": 0
+     },
+     {
+      "label": "16/11",
+      "value": 890000
+     },
+     {
+      "label": "17/11",
+      "value": 0
+     },
+     {
+      "label": "18/11",
+      "value": 1590000
+     },
+     {
+      "label": "19/11",
+      "value": 0
+     },
+     {
+      "label": "20/11",
+      "value": 0
+     },
+     {
+      "label": "21/11",
+      "value": 0
+     },
+     {
+      "label": "22/11",
+      "value": 0
+     },
+     {
+      "label": "23/11",
+      "value": 0
+     },
+     {
+      "label": "24/11",
+      "value": 0
+     },
+     {
+      "label": "25/11",
+      "value": 0
+     },
+     {
+      "label": "26/11",
+      "value": 0
+     },
+     {
+      "label": "27/11",
+      "value": 0
+     },
+     {
+      "label": "28/11",
+      "value": 0
+     },
+     {
+      "label": "29/11",
+      "value": 0
+     },
+     {
+      "label": "30/11",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "tồn kho KB-001",
+   "want": {
+    "intent": "overstock",
+    "answer": "**Phím** (KB-001) hiện còn 3 sản phẩm, bán 2 trong 30 ngày qua.",
+    "period": null,
+    "period_label": "Tồn kho · KB-001",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "SKU",
+      "Sản phẩm",
+      "Tồn kho",
+      "Bán 30 ngày",
+      "Giá trị tồn"
+     ],
+     "rows": [
+      [
+       "KB-001",
+       "Phím",
+       3,
+       2,
+       "4.770.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "KB-001",
+      "value": 3
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "tồn kho kb-001 và ms-002",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu kb-001",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "xin chào",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu tháng 13",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu tháng này so với tháng này",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "báo cáo quý trước",
+   "want": {
+    "intent": "overview",
+    "answer": "Doanh thu quý 3/2026 đạt **3.000.000₫** từ 1 đơn đã thanh toán (giá trị trung bình 3.000.000₫/đơn), chưa có doanh thu quý 2/2026 để so sánh.\n\nTop 1 sản phẩm bán chạy quý 3/2026: dẫn đầu là **Arm** (ARM-001) với 2 sản phẩm, giá trị bán trước chiết khấu 2.300.000₫.\n\nCó 3 mã còn từ 5 sản phẩm trở xuống, trong đó 1 mã đã hết hàng. Nên ưu tiên nhập các mã bán được nhiều trong 30 ngày qua.",
+    "period": "quarter",
+    "period_label": "Quý 3/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 3000000,
+      "unit": "vnd",
+      "change_pct": null
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 1,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 3000000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Quý 2/2026",
+      "value": 0,
+      "unit": "vnd"
+     }
+    ],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "ARM-001",
+       "Arm",
+       2,
+       "2.300.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "T7",
+      "value": 0
+     },
+     {
+      "label": "T8",
+      "value": 3000000
+     },
+     {
+      "label": "T9",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu việt nam",
+   "want": {
+    "intent": "revenue",
+    "answer": "Doanh thu tháng 11/2026 đạt **4.680.000₫** từ 3 đơn đã thanh toán (giá trị trung bình 1.560.000₫/đơn), tăng 836,0% so với tháng trước.",
+    "period": "month",
+    "period_label": "Tháng 11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 4680000,
+      "unit": "vnd",
+      "change_pct": 836.0
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 3,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1560000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Tháng 10/2026",
+      "value": 500000,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "01/11",
+      "value": 0
+     },
+     {
+      "label": "02/11",
+      "value": 0
+     },
+     {
+      "label": "03/11",
+      "value": 0
+     },
+     {
+      "label": "04/11",
+      "value": 0
+     },
+     {
+      "label": "05/11",
+      "value": 0
+     },
+     {
+      "label": "06/11",
+      "value": 0
+     },
+     {
+      "label": "07/11",
+      "value": 0
+     },
+     {
+      "label": "08/11",
+      "value": 0
+     },
+     {
+      "label": "09/11",
+      "value": 2200000
+     },
+     {
+      "label": "10/11",
+      "value": 0
+     },
+     {
+      "label": "11/11",
+      "value": 0
+     },
+     {
+      "label": "12/11",
+      "value": 0
+     },
+     {
+      "label": "13/11",
+      "value": 0
+     },
+     {
+      "label": "14/11",
+      "value": 0
+     },
+     {
+      "label": "15/11",
+      "value": 0
+     },
+     {
+      "label": "16/11",
+      "value": 890000
+     },
+     {
+      "label": "17/11",
+      "value": 0
+     },
+     {
+      "label": "18/11",
+      "value": 1590000
+     },
+     {
+      "label": "19/11",
+      "value": 0
+     },
+     {
+      "label": "20/11",
+      "value": 0
+     },
+     {
+      "label": "21/11",
+      "value": 0
+     },
+     {
+      "label": "22/11",
+      "value": 0
+     },
+     {
+      "label": "23/11",
+      "value": 0
+     },
+     {
+      "label": "24/11",
+      "value": 0
+     },
+     {
+      "label": "25/11",
+      "value": 0
+     },
+     {
+      "label": "26/11",
+      "value": 0
+     },
+     {
+      "label": "27/11",
+      "value": 0
+     },
+     {
+      "label": "28/11",
+      "value": 0
+     },
+     {
+      "label": "29/11",
+      "value": 0
+     },
+     {
+      "label": "30/11",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "hàng ế",
+   "want": {
+    "intent": "overstock",
+    "answer": "Tồn kho nhiều nhất là **Cáp** (CBL-001) với 50 sản phẩm, bán 3 trong 30 ngày qua. Tổng giá trị hàng tồn theo giá bán là 32.520.000₫.",
+    "period": null,
+    "period_label": "Tồn kho hiện tại · bán 30 ngày qua",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "SKU",
+      "Sản phẩm",
+      "Tồn kho",
+      "Bán 30 ngày",
+      "Giá trị tồn"
+     ],
+     "rows": [
+      [
+       "CBL-001",
+       "Cáp",
+       50,
+       3,
+       "11.000.000₫"
+      ],
+      [
+       "ARM-001",
+       "Arm",
+       12,
+       0,
+       "13.800.000₫"
+      ],
+      [
+       "HUB-001",
+       "Hub",
+       5,
+       0,
+       "2.950.000₫"
+      ],
+      [
+       "KB-001",
+       "Phím",
+       3,
+       2,
+       "4.770.000₫"
+      ],
+      [
+       "MS-002",
+       "Chuột",
+       0,
+       2,
+       "0₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "CBL-001",
+      "value": 50
+     },
+     {
+      "label": "ARM-001",
+      "value": 12
+     },
+     {
+      "label": "HUB-001",
+      "value": 5
+     },
+     {
+      "label": "KB-001",
+      "value": 3
+     },
+     {
+      "label": "MS-002",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh số theo sản phẩm năm nay",
+   "want": {
+    "intent": "top_selling",
+    "answer": "Top 4 sản phẩm bán chạy năm 2026: dẫn đầu là **Cáp** (CBL-001) với 4 sản phẩm, giá trị bán trước chiết khấu 880.000₫.",
+    "period": "year",
+    "period_label": "Năm 2026",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "CBL-001",
+       "Cáp",
+       4,
+       "880.000₫"
+      ],
+      [
+       2,
+       "KB-001",
+       "Phím",
+       2,
+       "3.180.000₫"
+      ],
+      [
+       3,
+       "ARM-001",
+       "Arm",
+       2,
+       "2.300.000₫"
+      ],
+      [
+       4,
+       "MS-002",
+       "Chuột",
+       2,
+       "1.780.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "CBL-001",
+      "value": 4
+     },
+     {
+      "label": "KB-001",
+      "value": 2
+     },
+     {
+      "label": "ARM-001",
+      "value": 2
+     },
+     {
+      "label": "MS-002",
+      "value": 2
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu trong ngày",
+   "want": {
+    "intent": "revenue",
+    "answer": "Doanh thu ngày 18/11/2026 đạt **1.590.000₫** từ 1 đơn đã thanh toán (giá trị trung bình 1.590.000₫/đơn), chưa có doanh thu hôm trước để so sánh.",
+    "period": "day",
+    "period_label": "Ngày 18/11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 1590000,
+      "unit": "vnd",
+      "change_pct": null
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 1,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1590000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Ngày 17/11/2026",
+      "value": 0,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "thu được bao nhiêu tiền quý vừa rồi",
+   "want": {
+    "intent": "revenue",
+    "answer": "Doanh thu quý 3/2026 đạt **3.000.000₫** từ 1 đơn đã thanh toán (giá trị trung bình 3.000.000₫/đơn), chưa có doanh thu quý 2/2026 để so sánh.",
+    "period": "quarter",
+    "period_label": "Quý 3/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 3000000,
+      "unit": "vnd",
+      "change_pct": null
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 1,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 3000000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 0,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ trước · Quý 2/2026",
+      "value": 0,
+      "unit": "vnd"
+     }
+    ],
+    "table": null,
+    "series": [
+     {
+      "label": "T7",
+      "value": 0
+     },
+     {
+      "label": "T8",
+      "value": 3000000
+     },
+     {
+      "label": "T9",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu 12/11",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "doanh thu từ ngày 1",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "tổng quan tháng này so với tháng trước",
+   "want": {
+    "intent": "overview",
+    "answer": "Doanh thu tháng 11/2026 đạt **4.680.000₫** từ 3 đơn đã thanh toán (giá trị trung bình 1.560.000₫/đơn), tăng 836,0% so với tháng 10/2026.\n\nTop 3 sản phẩm bán chạy tháng 11/2026: dẫn đầu là **Cáp** (CBL-001) với 3 sản phẩm, giá trị bán trước chiết khấu 660.000₫.\n\nCó 3 mã còn từ 5 sản phẩm trở xuống, trong đó 1 mã đã hết hàng. Nên ưu tiên nhập các mã bán được nhiều trong 30 ngày qua.",
+    "period": "month",
+    "period_label": "Tháng 11/2026",
+    "metrics": [
+     {
+      "label": "Doanh thu",
+      "value": 4680000,
+      "unit": "vnd",
+      "change_pct": 836.0
+     },
+     {
+      "label": "Đơn đã thanh toán",
+      "value": 3,
+      "unit": "count"
+     },
+     {
+      "label": "Giá trị TB/đơn",
+      "value": 1560000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Đã chiết khấu",
+      "value": 890000,
+      "unit": "vnd"
+     },
+     {
+      "label": "Kỳ đối chiếu · Tháng 10/2026",
+      "value": 500000,
+      "unit": "vnd"
+     }
+    ],
+    "table": {
+     "columns": [
+      "#",
+      "SKU",
+      "Sản phẩm",
+      "Đã bán",
+      "Giá trị trước chiết khấu"
+     ],
+     "rows": [
+      [
+       1,
+       "CBL-001",
+       "Cáp",
+       3,
+       "660.000₫"
+      ],
+      [
+       2,
+       "KB-001",
+       "Phím",
+       2,
+       "3.180.000₫"
+      ],
+      [
+       3,
+       "MS-002",
+       "Chuột",
+       2,
+       "1.780.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "01/11",
+      "value": 0
+     },
+     {
+      "label": "02/11",
+      "value": 0
+     },
+     {
+      "label": "03/11",
+      "value": 0
+     },
+     {
+      "label": "04/11",
+      "value": 0
+     },
+     {
+      "label": "05/11",
+      "value": 0
+     },
+     {
+      "label": "06/11",
+      "value": 0
+     },
+     {
+      "label": "07/11",
+      "value": 0
+     },
+     {
+      "label": "08/11",
+      "value": 0
+     },
+     {
+      "label": "09/11",
+      "value": 2200000
+     },
+     {
+      "label": "10/11",
+      "value": 0
+     },
+     {
+      "label": "11/11",
+      "value": 0
+     },
+     {
+      "label": "12/11",
+      "value": 0
+     },
+     {
+      "label": "13/11",
+      "value": 0
+     },
+     {
+      "label": "14/11",
+      "value": 0
+     },
+     {
+      "label": "15/11",
+      "value": 0
+     },
+     {
+      "label": "16/11",
+      "value": 890000
+     },
+     {
+      "label": "17/11",
+      "value": 0
+     },
+     {
+      "label": "18/11",
+      "value": 1590000
+     },
+     {
+      "label": "19/11",
+      "value": 0
+     },
+     {
+      "label": "20/11",
+      "value": 0
+     },
+     {
+      "label": "21/11",
+      "value": 0
+     },
+     {
+      "label": "22/11",
+      "value": 0
+     },
+     {
+      "label": "23/11",
+      "value": 0
+     },
+     {
+      "label": "24/11",
+      "value": 0
+     },
+     {
+      "label": "25/11",
+      "value": 0
+     },
+     {
+      "label": "26/11",
+      "value": 0
+     },
+     {
+      "label": "27/11",
+      "value": 0
+     },
+     {
+      "label": "28/11",
+      "value": 0
+     },
+     {
+      "label": "29/11",
+      "value": 0
+     },
+     {
+      "label": "30/11",
+      "value": 0
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "top 5 bán chạy so với tháng trước",
+   "want": {
+    "intent": "help",
+    "answer": "Em là trợ lý số liệu của shop. Anh/chị có thể hỏi doanh thu theo ngày, tuần, tháng, quý, năm (kèm so sánh kỳ trước), sản phẩm bán chạy, hàng tồn kho nhiều hoặc mã sắp hết hàng. Hãy ghi rõ kỳ cần xem hoặc mã SKU. Ví dụ: \"Doanh thu quý này\" hay \"Top 5 bán chạy tháng trước\".",
+    "period": null,
+    "period_label": null,
+    "metrics": [],
+    "table": null,
+    "series": [],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  },
+  {
+   "q": "nhập thêm hàng gì",
+   "want": {
+    "intent": "low_stock",
+    "answer": "Có 3 mã còn từ 5 sản phẩm trở xuống, trong đó 1 mã đã hết hàng. Nên ưu tiên nhập các mã bán được nhiều trong 30 ngày qua.",
+    "period": null,
+    "period_label": "Còn ≤ 5 sản phẩm",
+    "metrics": [],
+    "table": {
+     "columns": [
+      "SKU",
+      "Sản phẩm",
+      "Tồn kho",
+      "Bán 30 ngày",
+      "Giá trị tồn"
+     ],
+     "rows": [
+      [
+       "MS-002",
+       "Chuột",
+       0,
+       2,
+       "0₫"
+      ],
+      [
+       "KB-001",
+       "Phím",
+       3,
+       2,
+       "4.770.000₫"
+      ],
+      [
+       "HUB-001",
+       "Hub",
+       5,
+       0,
+       "2.950.000₫"
+      ]
+     ]
+    },
+    "series": [
+     {
+      "label": "MS-002",
+      "value": 0
+     },
+     {
+      "label": "KB-001",
+      "value": 3
+     },
+     {
+      "label": "HUB-001",
+      "value": 5
+     }
+    ],
+    "suggestions": [
+     "Doanh thu tuần này",
+     "Doanh thu tháng này so với tháng trước",
+     "Doanh thu quý này",
+     "Doanh thu năm nay",
+     "Top 5 sản phẩm bán chạy tháng này",
+     "Sản phẩm nào tồn kho nhiều?",
+     "Sản phẩm nào sắp hết hàng?",
+     "Tổng quan tuần này"
+    ]
+   }
+  }
+ ],
+ "orders": [
+  {
+   "created_at": "2026-11-18T02:30:00+00:00",
+   "payment_status": "paid",
+   "order_status": "confirmed",
+   "total": 1590000,
+   "discount": 0,
+   "items": [
+    {
+     "sku": "KB-001",
+     "name": "Phím",
+     "qty": 1,
+     "line_total": 1590000
+    }
+   ]
+  },
+  {
+   "created_at": "2026-11-16T02:30:00+00:00",
+   "payment_status": "paid",
+   "order_status": "confirmed",
+   "total": 890000,
+   "discount": 890000,
+   "items": [
+    {
+     "sku": "MS-002",
+     "name": "Chuột",
+     "qty": 2,
+     "line_total": 1780000
+    }
+   ]
+  },
+  {
+   "created_at": "2026-11-09T02:30:00+00:00",
+   "payment_status": "paid",
+   "order_status": "confirmed",
+   "total": 2200000,
+   "discount": 0,
+   "items": [
+    {
+     "sku": "KB-001",
+     "name": "Phím",
+     "qty": 1,
+     "line_total": 1590000
+    },
+    {
+     "sku": "CBL-001",
+     "name": "Cáp",
+     "qty": 3,
+     "line_total": 660000
+    }
+   ]
+  },
+  {
+   "created_at": "2026-10-09T02:30:00+00:00",
+   "payment_status": "paid",
+   "order_status": "confirmed",
+   "total": 500000,
+   "discount": 0,
+   "items": [
+    {
+     "sku": "CBL-001",
+     "name": "Cáp",
+     "qty": 1,
+     "line_total": 220000
+    }
+   ]
+  },
+  {
+   "created_at": "2026-08-10T02:30:00+00:00",
+   "payment_status": "paid",
+   "order_status": "confirmed",
+   "total": 3000000,
+   "discount": 0,
+   "items": [
+    {
+     "sku": "ARM-001",
+     "name": "Arm",
+     "qty": 2,
+     "line_total": 2300000
+    }
+   ]
+  },
+  {
+   "created_at": "2026-11-15T02:30:00+00:00",
+   "payment_status": "pending",
+   "order_status": "confirmed",
+   "total": 999000,
+   "discount": 0,
+   "items": []
+  },
+  {
+   "created_at": "2026-11-14T02:30:00+00:00",
+   "payment_status": "paid",
+   "order_status": "cancelled",
+   "total": 777000,
+   "discount": 0,
+   "items": []
+  },
+  {
+   "created_at": "2025-10-14T02:30:00+00:00",
+   "payment_status": "paid",
+   "order_status": "confirmed",
+   "total": 1000000,
+   "discount": 0,
+   "items": [
+    {
+     "sku": "KB-001",
+     "qty": 5,
+     "line_total": 7950000
+    }
+   ]
+  }
+ ],
+ "products": [
+  {
+   "sku": "KB-001",
+   "name": "Phím",
+   "stock": 3,
+   "price": 1590000
+  },
+  {
+   "sku": "MS-002",
+   "name": "Chuột",
+   "stock": 0,
+   "price": 890000
+  },
+  {
+   "sku": "CBL-001",
+   "name": "Cáp",
+   "stock": 50,
+   "price": 220000
+  },
+  {
+   "sku": "ARM-001",
+   "name": "Arm",
+   "stock": 12,
+   "price": 1150000
+  },
+  {
+   "sku": "HUB-001",
+   "name": "Hub",
+   "stock": 5,
+   "price": 590000
+  }
+ ]
+}

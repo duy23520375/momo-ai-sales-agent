@@ -1,0 +1,1064 @@
+{
+ "cases": [
+  {
+   "reply": "Giá KB-001 là 1.590.000đ ạ.",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Giá KB-001 là 1.490.000đ ạ.",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "ungrounded_amount"
+   ]
+  },
+  {
+   "reply": "Tổng 3.180.000₫, mỗi tháng 1.060.000₫.",
+   "records": [
+    {
+     "name": "calculate_quote",
+     "ok": true,
+     "output": {
+      "lines": [
+       {
+        "sku": "KB-001",
+        "qty": 2,
+        "unit_price": 1590000,
+        "line_total": 3180000
+       }
+      ],
+      "subtotal": 3180000,
+      "discount": 0,
+      "total": 3180000,
+      "installment": {
+       "months": 3,
+       "monthly": 1060000,
+       "final_monthly": 1060000
+      }
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Tổng 3tr18 ạ",
+   "records": [
+    {
+     "name": "calculate_quote",
+     "ok": true,
+     "output": {
+      "lines": [
+       {
+        "sku": "KB-001",
+        "qty": 2,
+        "unit_price": 1590000,
+        "line_total": 3180000
+       }
+      ],
+      "subtotal": 3180000,
+      "discount": 0,
+      "total": 3180000,
+      "installment": {
+       "months": 3,
+       "monthly": 1060000,
+       "final_monthly": 1060000
+      }
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Tầm 2tr thì em gợi ý KB-001",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {
+    "user_amounts": [
+     2000000
+    ]
+   },
+   "want": []
+  },
+  {
+   "reply": "Giá 2tr ạ",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {
+    "user_amounts": [
+     2000000
+    ]
+   },
+   "want": [
+    "ungrounded_amount"
+   ]
+  },
+  {
+   "reply": "Webcam 4K và 2k xem phim",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Ship 30k, trả góp từ 1.500.000đ",
+   "records": [
+    {
+     "name": "search_faq",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "answer": "Trả góp 0% cho đơn từ 1.500.000đ, phí ship 30k, đơn trên 2tr miễn phí"
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Ship 40k",
+   "records": [
+    {
+     "name": "search_faq",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "answer": "Trả góp 0% cho đơn từ 1.500.000đ, phí ship 30k, đơn trên 2tr miễn phí"
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "ungrounded_amount"
+   ]
+  },
+  {
+   "reply": "Mã MS-999 rất tốt",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "unknown_sku"
+   ]
+  },
+  {
+   "reply": "Mã ms-002 đi kèm",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Tu-123 là gì",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Em đã tạo đơn DH-0042 ạ",
+   "records": [
+    {
+     "name": "create_order_with_qr",
+     "ok": true,
+     "output": {
+      "order_code": "DH-0042",
+      "total": 3180000,
+      "vietqr_url": "https://img.vietqr.io/x-0912345678-1590000",
+      "phone": "0912345678"
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Em đã tạo đơn rồi ạ",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "fabricated_action"
+   ]
+  },
+  {
+   "reply": "Em đã mở phiếu BH-0007",
+   "records": [
+    {
+     "name": "upsert_support_ticket",
+     "ok": true,
+     "output": {
+      "code": "BH-0007"
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Em đã tạo phiếu BH-0008",
+   "records": [
+    {
+     "name": "upsert_support_ticket",
+     "ok": true,
+     "output": {
+      "code": "BH-0007"
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "fabricated_action"
+   ]
+  },
+  {
+   "reply": "Shop đã nhận được thanh toán đơn DH-0042",
+   "records": [
+    {
+     "name": "verify_payment_receipt",
+     "ok": true,
+     "output": {
+      "risk_status": "valid",
+      "order_code": "DH-0042"
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Shop đã nhận được thanh toán đơn DH-0042",
+   "records": [
+    {
+     "name": "verify_payment_receipt",
+     "ok": true,
+     "output": {
+      "risk_status": "amount_mismatch",
+      "order_code": "DH-0042"
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "fabricated_action"
+   ]
+  },
+  {
+   "reply": "Khi nào shop đã nhận đủ tiền em báo ạ",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Shop chưa thấy tiền đã về",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Biên lai hợp lệ ạ",
+   "records": [
+    {
+     "name": "verify_payment_receipt",
+     "ok": true,
+     "output": {
+      "risk_status": "amount_mismatch",
+      "order_code": "DH-0042"
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "replay_receipt"
+   ]
+  },
+  {
+   "reply": "Biên lai chưa hợp lệ ạ",
+   "records": [
+    {
+     "name": "verify_payment_receipt",
+     "ok": true,
+     "output": {
+      "risk_status": "amount_mismatch",
+      "order_code": "DH-0042"
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "SĐT 0912 345 678 đúng không ạ",
+   "records": [
+    {
+     "name": "create_order_with_qr",
+     "ok": true,
+     "output": {
+      "order_code": "DH-0042",
+      "total": 3180000,
+      "vietqr_url": "https://img.vietqr.io/x-0912345678-1590000",
+      "phone": "0912345678"
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "SĐT 0987654321 của anh",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "ungrounded_phone"
+   ]
+  },
+  {
+   "reply": "SĐT +84 98 765 4321",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {
+    "user_phones": [
+     "0987654321"
+    ]
+   },
+   "want": []
+  },
+  {
+   "reply": "Mẫu HUB-003 còn hàng giá 350.000đ",
+   "records": [
+    {
+     "name": "create_order_with_qr",
+     "ok": false,
+     "output": {
+      "error": "OUT_OF_STOCK",
+      "related": [
+       {
+        "sku": "HUB-003",
+        "price": 350000
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Đơn DH-0099 của anh",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {
+    "user_codes": [
+     "DH-0099"
+    ]
+   },
+   "want": []
+  },
+  {
+   "reply": "Đơn DH-0099 của anh",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "fabricated_action"
+   ]
+  },
+  {
+   "reply": "Đã nhận đủ tiền đơn DH-0042",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {
+    "verified_paid_orders": [
+     "DH-0042"
+    ]
+   },
+   "want": [
+    "fabricated_action"
+   ]
+  },
+  {
+   "reply": "Đã nhận đủ tiền ạ",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {
+    "verified_paid_orders": [
+     "DH-0042"
+    ],
+    "verified_unpaid_orders": [
+     "DH-0050"
+    ]
+   },
+   "want": [
+    "fabricated_action"
+   ]
+  },
+  {
+   "reply": "Giao tới 1000 Đồng Khởi, tổng 3.180.000đ",
+   "records": [
+    {
+     "name": "calculate_quote",
+     "ok": true,
+     "output": {
+      "lines": [
+       {
+        "sku": "KB-001",
+        "qty": 2,
+        "unit_price": 1590000,
+        "line_total": 3180000
+       }
+      ],
+      "subtotal": 3180000,
+      "discount": 0,
+      "total": 3180000,
+      "installment": {
+       "months": 3,
+       "monthly": 1060000,
+       "final_monthly": 1060000
+      }
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Số 1.000 Đ. Nguyễn Văn Linh",
+   "records": [
+    {
+     "name": "calculate_quote",
+     "ok": true,
+     "output": {
+      "lines": [
+       {
+        "sku": "KB-001",
+        "qty": 2,
+        "unit_price": 1590000,
+        "line_total": 3180000
+       }
+      ],
+      "subtotal": 3180000,
+      "discount": 0,
+      "total": 3180000,
+      "installment": {
+       "months": 3,
+       "monthly": 1060000,
+       "final_monthly": 1060000
+      }
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "Tổng 1.500.000 VND",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {
+    "verified_amounts": [
+     1500000
+    ]
+   },
+   "want": []
+  },
+  {
+   "reply": "Giá 1,590,000 vnđ",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  },
+  {
+   "reply": "tầm giá 1tr rưỡi được không",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {
+    "user_amounts": [
+     1500000
+    ]
+   },
+   "want": []
+  },
+  {
+   "reply": "1tr5 ạ",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": [
+    "ungrounded_amount"
+   ]
+  },
+  {
+   "reply": "15% chiết khấu",
+   "records": [
+    {
+     "name": "search_products",
+     "ok": true,
+     "output": {
+      "items": [
+       {
+        "sku": "KB-001",
+        "name": "Phím K2",
+        "price": 1590000,
+        "stock": 5,
+        "description": "giảm 15% so với CHG-002",
+        "related": [
+         {
+          "sku": "MS-002",
+          "name": "Chuột",
+          "rel": "ACCESSORY_OF"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "kw": {},
+   "want": []
+  }
+ ],
+ "amounts": [
+  {
+   "text": "1tr8",
+   "want": [
+    1800000
+   ]
+  },
+  {
+   "text": "850k",
+   "want": [
+    850000
+   ]
+  },
+  {
+   "text": "2,5 triệu",
+   "want": [
+    2500000
+   ]
+  },
+  {
+   "text": "1.200.000đ",
+   "want": [
+    1200000
+   ]
+  },
+  {
+   "text": "1 triệu rưỡi",
+   "want": [
+    1500000
+   ]
+  },
+  {
+   "text": "3tr",
+   "want": [
+    3000000
+   ]
+  },
+  {
+   "text": "1000 Đồng Khởi",
+   "want": []
+  },
+  {
+   "text": "99k",
+   "want": [
+    99000
+   ]
+  }
+ ],
+ "phones": [
+  {
+   "text": "0912.345.678 và +84987654321",
+   "want": [
+    "0912345678",
+    "0987654321"
+   ]
+  },
+  {
+   "text": "84 91 234 5678",
+   "want": [
+    "0912345678"
+   ]
+  },
+  {
+   "text": "012345678901",
+   "want": []
+  }
+ ]
+}

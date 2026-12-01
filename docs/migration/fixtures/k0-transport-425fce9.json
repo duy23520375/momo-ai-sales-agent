@@ -1,0 +1,695 @@
+{
+  "baseline_sha": "425fce9113d2a98d67aa51b3684a0b6890dfb2ef",
+  "llm_mode": "mock",
+  "db": "techdesk_k0 (seed synthetic)",
+  "cases": {
+    "health": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "status": "ok",
+        "db": "ok",
+        "embedder": "ok",
+        "llm_mode": "mock"
+      },
+      "note": ""
+    },
+    "products_q_hub": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "items": [
+          {
+            "sku": "ARM-003",
+            "name": "Kệ nâng màn hình gỗ óc chó + nhôm DeskShelf Pro (110cm)",
+            "category": "Giá đỡ & Arm màn hình",
+            "brand": "DeskCraft",
+            "price": 1590000,
+            "stock": 8,
+            "warranty_months": 12,
+            "description": "Kệ đặt màn hình gỗ óc chó dài 110cm tạo tầng cất gọn bàn phím, chuột và hub USB-C bên dưới khi không sử dụng.",
+            "specs": {
+              "color": "Nâu gỗ / Đen",
+              "material": "Gỗ óc chó + Chân hợp kim nhôm",
+              "use_cases": [
+                "Setup tối giản",
+                "Đặt 2 màn hoặc 1 màn + laptop"
+              ],
+              "in_the_box": [
+                "Mặt kệ gỗ",
+                "2 chân nhôm",
+                "Bộ ốc lắp"
+              ],
+              "max_load_kg": 25,
+              "dimensions_mm": "1100 x 230 x 110"
+            },
+            "image_url": "/products/ARM-003.webp",
+            "wholesale_min_qty": 10,
+            "wholesale_discount_pct": 5
+          },
+          {
+            "sku": "CHG-002",
+            "name": "Củ sạc nhanh GaN 100W VoltMini Ultra 4 cổng",
+            "category": "Sạc & Nguồn",
+            "brand": "VoltMini",
+            "price": 1190000,
+            "stock": 0,
+            "warranty_months": 18,
+            "description": "Củ sạc công suất lớn 100W phù hợp MacBook Pro 14/16 inch hoặc cấp nguồn ổn định cho hub USB-C PD 100W.",
+            "specs": {
+              "tech": "GaN",
+              "color": "Đen nhám",
+              "ports": [
+                "3x USB-C PD",
+                "1x USB-A"
+              ],
+              "power_w": 100,
+              "weight_g": 195,
+              "use_cases": [
+                "MacBook Pro",
+                "Cấp nguồn qua Hub PD 100W"
+              ],
+              "in_the_box": [
+                "Củ sạc 100W",
+                "Cáp C-to-C 100W 1.5m"
+              ]
+            },
+            "image_url": "/products/CHG-002.webp",
+            "wholesale_min_qty": 10,
+            "wholesale_discount_pct": 5
+          }
+        ],
+        "total": 2
+      },
+      "note": ""
+    },
+    "products_compat_unknown_device": {
+      "status": 422,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Chưa hỗ trợ loại máy này."
+      },
+      "note": ""
+    },
+    "approvals_no_token": {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Vui lòng đăng nhập tài khoản Chủ shop để truy cập bàn điều hành."
+      },
+      "note": ""
+    },
+    "admin_overview_no_token": {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Vui lòng đăng nhập tài khoản Chủ shop để truy cập bàn điều hành."
+      },
+      "note": ""
+    },
+    "admin_auth_config": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "demo_login_enabled": false,
+        "owner_name": "Chủ shop TechDesk",
+        "owner_username_hint": null
+      },
+      "note": ""
+    },
+    "chat_message_too_long": {
+      "status": 422,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "message"
+            ],
+            "msg": "String should have at most 4000 characters",
+            "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ctx": {
+              "max_length": 4000
+            }
+          },
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "message"
+            ],
+            "msg": "String should have at most 4000 characters",
+            "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ctx": {
+              "max_length": 4000
+            }
+          }
+        ]
+      },
+      "note": "giới hạn 4.000 ký tự"
+    },
+    "chat_body_too_large": {
+      "status": 413,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Yêu cầu vượt quá dung lượng cho phép."
+      },
+      "note": "giới hạn 64 KiB"
+    },
+    "chat_missing_image": {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Ảnh đính kèm không tồn tại hoặc đã hết hạn."
+      },
+      "note": ""
+    },
+    "chat_empty_message_no_image": {
+      "status": 422,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body"
+            ],
+            "msg": "Value error, Cần nhập nội dung tin nhắn hoặc đính kèm ảnh.",
+            "input": {
+              "session_id": "k0-empty",
+              "message": ""
+            },
+            "ctx": {
+              "error": {}
+            }
+          },
+          {
+            "type": "value_error",
+            "loc": [
+              "body"
+            ],
+            "msg": "Value error, Cần nhập nội dung tin nhắn hoặc đính kèm ảnh.",
+            "input": {
+              "session_id": "k0-empty",
+              "message": ""
+            },
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      },
+      "note": ""
+    },
+    "history_unknown_session": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "session_id": "k0-never-existed",
+        "exists": false,
+        "stage": "consult",
+        "slots": {},
+        "messages": []
+      },
+      "note": ""
+    },
+    "upload_wrong_type": {
+      "status": 415,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Định dạng ảnh không hợp lệ. Chỉ chấp nhận ảnh PNG, JPEG hoặc WebP."
+      },
+      "note": ""
+    },
+    "cors_preflight_chat": {
+      "status": 200,
+      "headers": {
+        "vary": "Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network",
+        "access-control-allow-methods": "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY",
+        "access-control-max-age": "600",
+        "access-control-allow-credentials": "true",
+        "access-control-allow-origin": "http://localhost:3000",
+        "access-control-allow-headers": "content-type,x-demo-access-code",
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": "OK",
+      "note": "CORS_ORIGINS=http://localhost:3000"
+    },
+    "payment_status_unknown_order": {
+      "status": 422,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "session_id"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      },
+      "note": ""
+    },
+    "sse_chat_mock": {
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "connection": "keep-alive",
+        "x-accel-buffering": "no",
+        "content-type": "text/event-stream; charset=utf-8"
+      },
+      "first_frame_ms": 8,
+      "event_order": [
+        "session",
+        "tool_start",
+        "tool_end",
+        "guardrail",
+        "message",
+        "done"
+      ],
+      "frames": [
+        {
+          "event": "session",
+          "t_ms": 8,
+          "data": {
+            "session_id": "k0-sse-1",
+            "turn_id": "<turn_id>"
+          }
+        },
+        {
+          "event": "tool_start",
+          "t_ms": 9,
+          "data": {
+            "name": "search_products",
+            "args": {
+              "query": "tư vấn hub usb-c cho macbook"
+            }
+          }
+        },
+        {
+          "event": "tool_end",
+          "t_ms": 100,
+          "data": {
+            "name": "search_products",
+            "ok": true,
+            "summary": "Tìm thấy 5 kết quả"
+          }
+        },
+        {
+          "event": "guardrail",
+          "t_ms": 105,
+          "data": {
+            "passed": true,
+            "violations": [],
+            "retried": false
+          }
+        },
+        {
+          "event": "message",
+          "t_ms": 105,
+          "data": {
+            "text": "[MOCK] Em tìm thấy: Hub USB-C 7-in-1 PortLink Pro (HDMI 4K60 & PD 100W) (HUB-001), Hub USB-C 4-in-1 PortLink Mini Travel (HUB-003), Bộ kẹp giữ cáp từ tính & dây dán DeskCraft TidyPack (ORG-002), Cáp sạc nhanh bọc dù VoltMini USB-C to USB-C 100W (2m) (CBL-001), Docking Station USB-C 11-in-1 PortLink Dual-4K (HUB-002)",
+            "artifacts": [
+              {
+                "type": "products",
+                "items": [
+                  {
+                    "sku": "HUB-001",
+                    "name": "Hub USB-C 7-in-1 PortLink Pro (HDMI 4K60 & PD 100W)",
+                    "price": 890000,
+                    "stock": 30,
+                    "image_url": "/products/HUB-001.webp",
+                    "related": [
+                      {
+                        "sku": "CHG-001",
+                        "name": "Củ sạc nhanh GaN 65W VoltMini 3 cổng",
+                        "rel": "COMPATIBLE_WITH"
+                      },
+                      {
+                        "sku": "CHG-003",
+                        "name": "Củ sạc nhanh GaN 100W VoltMini Pro Gen2 (4 cổng)",
+                        "rel": "COMPATIBLE_WITH"
+                      },
+                      {
+                        "sku": "ST-001",
+                        "name": "Giá đỡ laptop hợp kim nhôm nâng tầm mắt DeskLift S1",
+                        "rel": "RELATED"
+                      }
+                    ]
+                  },
+                  {
+                    "sku": "HUB-003",
+                    "name": "Hub USB-C 4-in-1 PortLink Mini Travel",
+                    "price": 420000,
+                    "stock": 28,
+                    "image_url": "/products/HUB-003.webp",
+                    "related": [
+                      {
+                        "sku": "CHG-001",
+                        "name": "Củ sạc nhanh GaN 65W VoltMini 3 cổng",
+                        "rel": "COMPATIBLE_WITH"
+                      },
+                      {
+                        "sku": "MS-003",
+                        "name": "Chuột không dây siêu êm ErgoGlide Pebble S2",
+                        "rel": "RELATED"
+                      }
+                    ]
+                  },
+                  {
+                    "sku": "ORG-002",
+                    "name": "Bộ kẹp giữ cáp từ tính & dây dán DeskCraft TidyPack",
+                    "price": 190000,
+                    "stock": 50,
+                    "image_url": "/products/ORG-002.webp",
+                    "related": [
+                      {
+                        "sku": "CBL-001",
+                        "name": "Cáp sạc nhanh bọc dù VoltMini USB-C to USB-C 100W (2m)",
+                        "rel": "COMPATIBLE_WITH"
+                      }
+                    ]
+                  },
+                  {
+                    "sku": "CBL-001",
+                    "name": "Cáp sạc nhanh bọc dù VoltMini USB-C to USB-C 100W (2m)",
+                    "price": 220000,
+                    "stock": 45,
+                    "image_url": "/products/CBL-001.webp",
+                    "related": [
+                      {
+                        "sku": "CHG-001",
+                        "name": "Củ sạc nhanh GaN 65W VoltMini 3 cổng",
+                        "rel": "COMPATIBLE_WITH"
+                      }
+                    ]
+                  },
+                  {
+                    "sku": "HUB-002",
+                    "name": "Docking Station USB-C 11-in-1 PortLink Dual-4K",
+                    "price": 1990000,
+                    "stock": 11,
+                    "image_url": "/products/HUB-002.webp",
+                    "related": [
+                      {
+                        "sku": "CHG-003",
+                        "name": "Củ sạc nhanh GaN 100W VoltMini Pro Gen2 (4 cổng)",
+                        "rel": "COMPATIBLE_WITH"
+                      },
+                      {
+                        "sku": "ARM-001",
+                        "name": "Arm nâng 1 màn hình trợ lực khí nén DeskArm G1",
+                        "rel": "RELATED"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "event": "done",
+          "t_ms": 114,
+          "data": {}
+        }
+      ]
+    },
+    "history_after_sse": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "session_id": "k0-sse-1",
+        "exists": true,
+        "stage": "consult",
+        "slots": {},
+        "messages": [
+          {
+            "id": "msg-3",
+            "role": "user",
+            "text": "tư vấn hub usb-c cho macbook",
+            "image_ref": null,
+            "image_url": null,
+            "tools": [],
+            "guardrail": null,
+            "artifacts": [],
+            "latency_ms": null,
+            "created_at": "2026-11-30T17:36:40.959979+00:00",
+            "proactive": false
+          },
+          {
+            "id": "msg-4",
+            "role": "assistant",
+            "text": "[MOCK] Em tìm thấy: Hub USB-C 7-in-1 PortLink Pro (HDMI 4K60 & PD 100W) (HUB-001), Hub USB-C 4-in-1 PortLink Mini Travel (HUB-003), Bộ kẹp giữ cáp từ tính & dây dán DeskCraft TidyPack (ORG-002), Cáp sạc nhanh bọc dù VoltMini USB-C to USB-C 100W (2m) (CBL-001), Docking Station USB-C 11-in-1 PortLink Dual-4K (HUB-002)",
+            "image_ref": null,
+            "image_url": null,
+            "tools": [
+              {
+                "name": "search_products",
+                "status": "done",
+                "summary": "Tìm thấy 5 kết quả"
+              }
+            ],
+            "guardrail": {
+              "passed": true,
+              "violations": [],
+              "retried": false
+            },
+            "artifacts": [
+              {
+                "type": "products",
+                "items": [
+                  {
+                    "sku": "HUB-001",
+                    "name": "Hub USB-C 7-in-1 PortLink Pro (HDMI 4K60 & PD 100W)",
+                    "price": 890000,
+                    "stock": 30,
+                    "related": [
+                      {
+                        "rel": "COMPATIBLE_WITH",
+                        "sku": "CHG-001",
+                        "name": "Củ sạc nhanh GaN 65W VoltMini 3 cổng"
+                      },
+                      {
+                        "rel": "COMPATIBLE_WITH",
+                        "sku": "CHG-003",
+                        "name": "Củ sạc nhanh GaN 100W VoltMini Pro Gen2 (4 cổng)"
+                      },
+                      {
+                        "rel": "RELATED",
+                        "sku": "ST-001",
+                        "name": "Giá đỡ laptop hợp kim nhôm nâng tầm mắt DeskLift S1"
+                      }
+                    ],
+                    "image_url": "/products/HUB-001.webp"
+                  },
+                  {
+                    "sku": "HUB-003",
+                    "name": "Hub USB-C 4-in-1 PortLink Mini Travel",
+                    "price": 420000,
+                    "stock": 28,
+                    "related": [
+                      {
+                        "rel": "COMPATIBLE_WITH",
+                        "sku": "CHG-001",
+                        "name": "Củ sạc nhanh GaN 65W VoltMini 3 cổng"
+                      },
+                      {
+                        "rel": "RELATED",
+                        "sku": "MS-003",
+                        "name": "Chuột không dây siêu êm ErgoGlide Pebble S2"
+                      }
+                    ],
+                    "image_url": "/products/HUB-003.webp"
+                  },
+                  {
+                    "sku": "ORG-002",
+                    "name": "Bộ kẹp giữ cáp từ tính & dây dán DeskCraft TidyPack",
+                    "price": 190000,
+                    "stock": 50,
+                    "related": [
+                      {
+                        "rel": "COMPATIBLE_WITH",
+                        "sku": "CBL-001",
+                        "name": "Cáp sạc nhanh bọc dù VoltMini USB-C to USB-C 100W (2m)"
+                      }
+                    ],
+                    "image_url": "/products/ORG-002.webp"
+                  },
+                  {
+                    "sku": "CBL-001",
+                    "name": "Cáp sạc nhanh bọc dù VoltMini USB-C to USB-C 100W (2m)",
+                    "price": 220000,
+                    "stock": 45,
+                    "related": [
+                      {
+                        "rel": "COMPATIBLE_WITH",
+                        "sku": "CHG-001",
+                        "name": "Củ sạc nhanh GaN 65W VoltMini 3 cổng"
+                      }
+                    ],
+                    "image_url": "/products/CBL-001.webp"
+                  },
+                  {
+                    "sku": "HUB-002",
+                    "name": "Docking Station USB-C 11-in-1 PortLink Dual-4K",
+                    "price": 1990000,
+                    "stock": 11,
+                    "related": [
+                      {
+                        "rel": "COMPATIBLE_WITH",
+                        "sku": "CHG-003",
+                        "name": "Củ sạc nhanh GaN 100W VoltMini Pro Gen2 (4 cổng)"
+                      },
+                      {
+                        "rel": "RELATED",
+                        "sku": "ARM-001",
+                        "name": "Arm nâng 1 màn hình trợ lực khí nén DeskArm G1"
+                      }
+                    ],
+                    "image_url": "/products/HUB-002.webp"
+                  }
+                ]
+              }
+            ],
+            "latency_ms": 99,
+            "created_at": "2026-11-30T17:36:40.959979+00:00",
+            "proactive": false
+          }
+        ]
+      },
+      "note": ""
+    },
+    "cors_preflight_disallowed_origin": {
+      "status": 400,
+      "headers": {
+        "vary": "Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network",
+        "access-control-allow-methods": "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY",
+        "access-control-max-age": "600",
+        "access-control-allow-credentials": "true",
+        "access-control-allow-headers": "content-type,x-demo-access-code",
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": "Disallowed CORS origin",
+      "note": "CORS_ORIGINS=http://localhost:3000"
+    },
+    "admin_overview_customer_token_403": {
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Tài khoản khách hàng không có quyền truy cập bàn điều hành Chủ shop."
+      },
+      "note": "Token khách hàng gọi /api/admin/* -> 403 chống leo thang đặc quyền"
+    },
+    "chat_session_id_too_long": {
+      "status": 422,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "session_id"
+            ],
+            "msg": "String should have at most 128 characters",
+            "input": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "ctx": {
+              "max_length": 128
+            }
+          },
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "session_id"
+            ],
+            "msg": "String should have at most 128 characters",
+            "input": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "ctx": {
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "note": "session_id tối đa 128 ký tự"
+    },
+    "chat_utf8_vietnamese_4000_runes": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/event-stream; charset=utf-8"
+      },
+      "utf8_byte_len": 12000,
+      "rune_len": 4000,
+      "note": "4.000 ký tự tiếng Việt = 12.000 byte UTF-8 -> 200 SSE hợp lệ (Go phải đếm rune bằng utf8.RuneCountInString, không đếm byte len(s))"
+    },
+    "chat_utf8_vietnamese_4001_runes": {
+      "status": 422,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "utf8_byte_len": 12003,
+      "rune_len": 4001,
+      "detail_type": "string_too_long",
+      "note": "4.001 ký tự tiếng Việt -> 422 string_too_long"
+    },
+    "chat_demo_code_invalid_401": {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "detail": "Vui lòng nhập mã truy cập demo hợp lệ."
+      },
+      "note": "Thiếu hoặc sai X-Demo-Access-Code khi bật DEMO_ACCESS_CODE -> 401"
+    },
+    "chat_rate_limit_429": {
+      "status": 429,
+      "headers": {
+        "content-type": "application/json",
+        "retry-after": "60"
+      },
+      "body": {
+        "detail": "Bạn gửi yêu cầu quá nhanh. Vui lòng thử lại sau 60 giây."
+      },
+      "note": "Vượt quota phiên/IP -> 429 kèm header Retry-After nguyên giây"
+    }
+  }
+}
