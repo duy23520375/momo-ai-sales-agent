@@ -1,8 +1,17 @@
 "use client";
 
 import type { ClipboardEvent, DragEvent, FormEvent, KeyboardEvent } from "react";
-import { useRef, useState } from "react";
-import { ImagePlus, Loader2, Paperclip, SendHorizontal, Square, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  Loader2,
+  Paperclip,
+  SendHorizontal,
+  Square,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -95,7 +104,28 @@ export function Composer({
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const chipScrollRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
+
+  function updateChipScrollEdges(el: HTMLDivElement | null) {
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setScrollEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }
+
+  useEffect(() => {
+    const el = chipScrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => updateChipScrollEdges(el));
+    ro.observe(el);
+    const raf = window.requestAnimationFrame(() => updateChipScrollEdges(el));
+    return () => {
+      ro.disconnect();
+      window.cancelAnimationFrame(raf);
+    };
+  }, [showQuickChips]);
 
   const canSend =
     !disabled &&
@@ -184,36 +214,78 @@ export function Composer({
       }`}
     >
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto pr-8 pb-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {showQuickChips
-            ? QUICK_CHIPS.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => (onQuickSend ? onQuickSend(chip.prompt) : onChange(chip.prompt))}
-                  className="shrink-0 rounded-full border border-[var(--line-strong)] bg-[var(--surface-warm)] px-3 py-1 text-xs font-medium text-[var(--ink-dim)] transition-colors hover:border-[var(--plum)]/45 hover:bg-[var(--plum-soft)] hover:text-[var(--plum)] disabled:opacity-50"
-                >
-                  {chip.label}
-                </button>
-              ))
-            : null}
-
-          <span className="inline-flex shrink-0 items-center gap-1 pl-0.5 text-[11px] font-medium text-[var(--ink-dim)]">
-            <Paperclip className="size-3 text-[var(--plum)]" />
-            <span>Thử ảnh mẫu:</span>
-          </span>
-          {VISION_SAMPLE_CHIPS.map((sample) => (
+        <div className="flex w-full min-w-0 items-center gap-1.5">
+          {scrollEdges.left ? (
             <button
-              key={sample.sampleRef}
               type="button"
-              disabled={disabled}
-              onClick={() => onSelectSample(sample.sampleRef, sample.label, sample.prompt)}
-              className="shrink-0 rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)]/80 px-2.5 py-1 text-xs font-medium text-[var(--plum)] transition-colors hover:border-[var(--plum)] hover:bg-[var(--plum-soft)] disabled:opacity-50"
+              aria-label="Cuộn sang trái"
+              onClick={() => chipScrollRef.current?.scrollBy({ left: -220, behavior: "smooth" })}
+              className="press flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] shadow-xs hover:border-[var(--plum)] hover:text-[var(--plum)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
             >
-              {sample.label}
+              <ChevronLeft className="size-3.5" aria-hidden="true" />
             </button>
-          ))}
+          ) : null}
+
+          <div
+            ref={chipScrollRef}
+            onScroll={(e) => updateChipScrollEdges(e.currentTarget)}
+            onWheel={(e) => {
+              const el = e.currentTarget;
+              if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                el.scrollBy({ left: e.deltaY, behavior: "auto" });
+              }
+            }}
+            className={`flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+              scrollEdges.left && scrollEdges.right
+                ? "[mask-image:linear-gradient(to_right,transparent,black_20px,black_calc(100%-24px),transparent)]"
+                : scrollEdges.left
+                  ? "[mask-image:linear-gradient(to_right,transparent,black_20px)]"
+                  : scrollEdges.right
+                    ? "[mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)]"
+                    : ""
+            }`}
+          >
+            {showQuickChips
+              ? QUICK_CHIPS.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => (onQuickSend ? onQuickSend(chip.prompt) : onChange(chip.prompt))}
+                    className="shrink-0 rounded-full border border-[var(--line-strong)] bg-[var(--surface-warm)] px-3 py-1 text-xs font-medium text-[var(--ink-dim)] transition-colors hover:border-[var(--plum)]/45 hover:bg-[var(--plum-soft)] hover:text-[var(--plum)] disabled:opacity-50"
+                  >
+                    {chip.label}
+                  </button>
+                ))
+              : null}
+
+            <span className="inline-flex shrink-0 items-center gap-1 pl-0.5 text-[11px] font-medium text-[var(--ink-dim)]">
+              <Paperclip className="size-3 text-[var(--plum)]" />
+              <span>Thử ảnh mẫu:</span>
+            </span>
+            {VISION_SAMPLE_CHIPS.map((sample) => (
+              <button
+                key={sample.sampleRef}
+                type="button"
+                disabled={disabled}
+                onClick={() => onSelectSample(sample.sampleRef, sample.label, sample.prompt)}
+                className="shrink-0 rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)]/80 px-2.5 py-1 text-xs font-medium text-[var(--plum)] transition-colors hover:border-[var(--plum)] hover:bg-[var(--plum-soft)] disabled:opacity-50"
+              >
+                {sample.label}
+              </button>
+            ))}
+          </div>
+
+          {scrollEdges.right ? (
+            <button
+              type="button"
+              aria-label="Xem thêm gợi ý"
+              onClick={() => chipScrollRef.current?.scrollBy({ left: 220, behavior: "smooth" })}
+              className="press flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] shadow-xs hover:border-[var(--plum)] hover:text-[var(--plum)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+            >
+              <ChevronRight className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
 
         <form

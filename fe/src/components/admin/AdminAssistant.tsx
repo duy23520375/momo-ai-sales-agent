@@ -236,16 +236,47 @@ function AnswerTable({ table }: { table: NonNullable<AdminAssistantResponse["tab
 }
 
 export function AdminAssistant({ active }: { active: boolean }) {
-  const [turns, setTurns] = useState<AssistantTurn[]>([]);
+  const [turns, setTurns] = useState<AssistantTurn[]>(() => [
+    { id: "boot-month", question: "Doanh thu tháng này", answer: null, error: null },
+  ]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const bootFetchedRef = useRef(false);
+  const bootSettledRef = useRef(false);
+
+  const isBootPending = turns.some((t) => t.id === "boot-month" && !t.answer && !t.error);
+  const isBusy = busy || isBootPending;
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
-    if (active && turns.length > 0) {
+    if (!active || bootFetchedRef.current) return;
+    bootFetchedRef.current = true;
+    const controller = new AbortController();
+    ownerAdmin
+      .askAssistant("Doanh thu tháng này", controller.signal)
+      .then((answer) => {
+        bootSettledRef.current = true;
+        setTurns((prev) => prev.map((t) => (t.id === "boot-month" ? { ...t, answer } : t)));
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        bootSettledRef.current = true;
+        const message = err instanceof Error ? err.message : "Không lấy được số liệu.";
+        setTurns((prev) => prev.map((t) => (t.id === "boot-month" ? { ...t, error: message } : t)));
+      });
+    return () => {
+      if (!bootSettledRef.current) {
+        bootFetchedRef.current = false;
+      }
+      controller.abort();
+    };
+  }, [active]);
+
+  useEffect(() => {
+    if (active && turns.length > 1) {
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       endRef.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
     }
@@ -253,7 +284,7 @@ export function AdminAssistant({ active }: { active: boolean }) {
 
   async function ask(raw: string) {
     const question = raw.trim();
-    if (!question || busy) return;
+    if (!question || isBusy) return;
     const id = crypto.randomUUID();
     setTurns((prev) => [...prev, { id, question, answer: null, error: null }]);
     setInput("");
@@ -287,8 +318,8 @@ export function AdminAssistant({ active }: { active: boolean }) {
         <div className="min-w-0">
           <h2 className="font-display text-base font-bold text-[var(--ink)]">Trợ lý số liệu</h2>
           <p className="text-xs text-[var(--ink-dim)]">
-            Hỏi doanh thu theo tuần, tháng, quý, năm, sản phẩm bán chạy hay hàng tồn. Mọi con số
-            được tính trực tiếp từ đơn hàng và kho, không ước lượng.
+            Truy vấn BI tất định trực tiếp từ sổ đơn &amp; kho (0% ảo giác số liệu) — xem doanh thu
+            theo kỳ, top sản phẩm bán chạy và cảnh báo tồn kho.
           </p>
         </div>
       </header>
@@ -335,7 +366,7 @@ export function AdminAssistant({ active }: { active: boolean }) {
           <button
             key={q}
             type="button"
-            disabled={busy}
+            disabled={isBusy}
             onClick={() => void ask(q)}
             className="press min-h-9 rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-3 text-xs font-semibold text-[var(--plum-bright)] hover:bg-[var(--plum)] hover:text-white disabled:opacity-60"
           >
@@ -364,11 +395,11 @@ export function AdminAssistant({ active }: { active: boolean }) {
         />
         <button
           type="submit"
-          disabled={busy || !input.trim()}
+          disabled={isBusy || !input.trim()}
           aria-label="Gửi câu hỏi"
           className="press flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--plum)] text-white hover:bg-[var(--plum-hover)] disabled:opacity-50"
         >
-          {busy ? (
+          {isBusy ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
             <ArrowUp className="size-4" aria-hidden="true" />

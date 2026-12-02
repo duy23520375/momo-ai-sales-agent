@@ -8,6 +8,16 @@ import { resolveApiAssetUrl } from "@/lib/sse";
 import type { AdminTraceSession } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+const STAGE_LABELS: Record<string, string> = {
+  consult: "Tư vấn",
+  lead: "Tư vấn",
+  sale: "Chốt đơn",
+  quote: "Báo giá",
+  checkout: "Thanh toán",
+  care: "Hậu mãi",
+  warranty: "Bảo hành",
+};
+
 const FIVE_SHIELDS = [
   { code: "ungrounded_amount", label: "1. Chặn bịa số tiền & trả góp" },
   { code: "unknown_sku", label: "2. Chặn bịa mã SKU ngoài kho" },
@@ -22,6 +32,7 @@ interface TracesXRayProps {
   onOnlyFlaggedChange: (next: boolean) => void;
   compactLayout?: boolean;
   onEnableSplit?: () => void;
+  focusKeyword?: string | null;
 }
 
 export function TracesXRay({
@@ -30,9 +41,26 @@ export function TracesXRay({
   onOnlyFlaggedChange,
   compactLayout = false,
   onEnableSplit,
+  focusKeyword,
 }: TracesXRayProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = sessions.find((s) => s.session_id === selectedId) ?? sessions[0] ?? null;
+  const [expandedTurns, setExpandedTurns] = useState<Record<string, boolean>>({});
+  const matchedFocus = focusKeyword
+    ? sessions.find(
+        (s) =>
+          s.session_id === focusKeyword ||
+          s.turns.some(
+            (t) =>
+              t.assistant_text.includes(focusKeyword) ||
+              t.user_text.includes(focusKeyword) ||
+              t.tools.some((tc) => tc.summary?.includes(focusKeyword))
+          )
+      )
+    : null;
+  const selected =
+    (selectedId ? sessions.find((s) => s.session_id === selectedId) : matchedFocus) ??
+    sessions[0] ??
+    null;
 
   return (
     <div className="space-y-4">
@@ -110,8 +138,8 @@ export function TracesXRay({
                       <span className="truncate text-sm font-semibold text-[var(--ink)]">
                         {sess.customer_name || "Khách vãng lai"}
                       </span>
-                      <Badge variant="outline" className="font-mono text-[11px]">
-                        {sess.stage}
+                      <Badge variant="outline" className="text-[11px]">
+                        {STAGE_LABELS[sess.stage] ?? sess.stage}
                       </Badge>
                     </div>
                     <p className="mt-1 truncate font-mono text-[11px] text-[var(--ink-faint)]">
@@ -141,6 +169,10 @@ export function TracesXRay({
             <div className="space-y-3">
               {selected.turns.map((turn, idx) => {
                 const violations = new Set(turn.guardrail?.violations ?? []);
+                const turnKey = turn.turn_id ?? `${selected.session_id}-${idx}`;
+                const isLongReply =
+                  turn.assistant_text.length > 260 || turn.assistant_text.split("\n").length > 5;
+                const isExpanded = Boolean(expandedTurns[turnKey]);
                 return (
                   <article
                     key={turn.turn_id ?? idx}
@@ -208,9 +240,28 @@ export function TracesXRay({
 
                       <div className="rounded-2xl border border-[var(--line)] bg-[var(--paper)]/70 p-3 text-xs">
                         <p className="font-semibold text-[var(--ink-dim)]">Trợ lý phản hồi</p>
-                        <p className="mt-1 line-clamp-5 whitespace-pre-wrap text-[13px] text-[var(--ink)]">
+                        <p
+                          className={cn(
+                            "mt-1 whitespace-pre-wrap text-[13px] text-[var(--ink)]",
+                            !isExpanded && "line-clamp-5"
+                          )}
+                        >
                           {turn.assistant_text}
                         </p>
+                        {isLongReply ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedTurns((prev) => ({
+                                ...prev,
+                                [turnKey]: !prev[turnKey],
+                              }))
+                            }
+                            className="mt-1.5 text-xs font-semibold text-[var(--plum-bright)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+                          >
+                            {isExpanded ? "Thu gọn" : "Xem đầy đủ"}
+                          </button>
+                        ) : null}
                       </div>
                     </div>
 
@@ -241,7 +292,7 @@ export function TracesXRay({
                     {turn.guardrail ? (
                       <div className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--paper)]/50 p-3">
                         <p className="mb-2 text-xs font-semibold text-[var(--ink)]">
-                          Kiểm tra 5 Khiên Guardrails thuần Python
+                          Kiểm tra 5 Khiên Guardrails · Backend Go
                         </p>
                         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                           {FIVE_SHIELDS.map((shield) => {

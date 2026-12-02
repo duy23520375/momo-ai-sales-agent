@@ -66,6 +66,8 @@ export function CommandCenter() {
   const [warrantyTickets, setWarrantyTickets] = useState<AdminWarrantyTicket[]>([]);
   const [traces, setTraces] = useState<AdminTraceSession[]>([]);
   const [onlyFlaggedTraces, setOnlyFlaggedTraces] = useState(false);
+  const [focusTraceKeyword, setFocusTraceKeyword] = useState<string | null>(null);
+  const [focusApprovalOrderCode, setFocusApprovalOrderCode] = useState<string | null>(null);
 
   const [refreshTick, setRefreshTick] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -126,7 +128,10 @@ export function CommandCenter() {
       if (activeTab === "traces") {
         const [ov, tr] = await Promise.all([
           ovPromise,
-          ownerAdmin.fetchTraces({ onlyFlagged: onlyFlaggedTraces, limit: 20 }, signal),
+          ownerAdmin.fetchTraces(
+            { onlyFlagged: onlyFlaggedTraces, limit: focusTraceKeyword ? 50 : 20 },
+            signal
+          ),
         ]);
         if (!signal?.aborted) {
           setOverview(ov);
@@ -151,6 +156,7 @@ export function CommandCenter() {
       stockFilter,
       stockQuery,
       onlyFlaggedTraces,
+      focusTraceKeyword,
     ]
   );
 
@@ -264,7 +270,7 @@ export function CommandCenter() {
                 {session.owner.name}
                 <span className="hidden md:inline">
                   {" "}
-                  ({session.owner.auth_mode === "demo" ? "Phiên Giám khảo" : session.owner.username})
+                  ({session.owner.auth_mode === "demo" ? "Phiên dùng thử" : session.owner.username})
                 </span>
               </p>
             </div>
@@ -386,6 +392,9 @@ export function CommandCenter() {
               <p className="mt-1 line-clamp-1 text-xs text-[var(--ink-dim)] tabular-nums">
                 {overview?.pending_b2b_count ?? 0} sỉ · {overview?.pending_receipt_count ?? 0} bill ·{" "}
                 {overview?.pending_refund_count ?? 0} hoàn tiền
+                {overview && overview.unmatched_transfers_count > 0
+                  ? ` · ${overview.unmatched_transfers_count} SePay chờ gán`
+                  : ""}
               </p>
             </button>
 
@@ -402,8 +411,13 @@ export function CommandCenter() {
                 {formatVnd(overview?.paid_revenue_vnd ?? 0)}
               </p>
               <p className="mt-1 line-clamp-1 text-xs text-[var(--ink-dim)] tabular-nums">
-                {overview?.paid_orders_count ?? 0}/{overview?.orders_total_count ?? 0} đơn ·{" "}
-                {overview?.review_required_orders_count ?? 0} rà soát
+                {overview?.paid_orders_count ?? 0}/{overview?.orders_total_count ?? 0} đơn
+                {overview && overview.pending_revenue_vnd > 0
+                  ? ` · +${formatVnd(overview.pending_revenue_vnd)} chờ TT`
+                  : ""}
+                {overview && overview.review_required_orders_count > 0
+                  ? ` · ${overview.review_required_orders_count} rà soát`
+                  : ""}
               </p>
             </button>
 
@@ -430,7 +444,8 @@ export function CommandCenter() {
               className="press edge-glow rounded-2xl bg-[var(--surface)] p-3.5 text-left transition-colors hover:border-[var(--plum)] sm:p-4"
             >
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--ink-dim)]">
-                <span className="truncate">5 Khiên Guardrails</span>
+                <span className="truncate sm:hidden">5 Guardrails</span>
+                <span className="hidden truncate sm:inline">5 Khiên Guardrails</span>
                 <Activity className="size-4 shrink-0 text-[var(--plum-bright)]" aria-hidden="true" />
               </div>
               <p className="font-display mt-1.5 truncate text-[17px] leading-tight font-extrabold tracking-tight text-[var(--ink)] tabular-nums sm:mt-2 sm:text-2xl">
@@ -484,15 +499,28 @@ export function CommandCenter() {
                 onStatusFilterChange={setApprovalStatusFilter}
                 onRefresh={syncActiveView}
                 compactLayout={splitMode}
+                focusOrderCode={focusApprovalOrderCode}
+                onInspectTrace={(kw) => {
+                  setOnlyFlaggedTraces(false);
+                  setFocusTraceKeyword(kw);
+                  setActiveTab("traces");
+                }}
+                onInspectOrder={(code) => {
+                  setOrderPaymentFilter("");
+                  setOrderQuery(code);
+                  setActiveTab("orders");
+                }}
               />
             </Tabs.Panel>
 
             <Tabs.Panel value="traces" className="mt-4 focus-visible:outline-none">
               <TracesXRay
+                key={focusTraceKeyword ?? "all"}
                 sessions={traces}
                 onlyFlagged={onlyFlaggedTraces}
                 onOnlyFlaggedChange={setOnlyFlaggedTraces}
                 compactLayout={splitMode}
+                focusKeyword={focusTraceKeyword}
                 onEnableSplit={!splitMode ? () => setSplitMode(true) : undefined}
               />
             </Tabs.Panel>
@@ -504,6 +532,11 @@ export function CommandCenter() {
                 onPaymentFilterChange={setOrderPaymentFilter}
                 query={orderQuery}
                 onQueryChange={setOrderQuery}
+                onJumpToApprovals={(code) => {
+                  setApprovalStatusFilter("pending");
+                  setFocusApprovalOrderCode(code);
+                  setActiveTab("approvals");
+                }}
               />
             </Tabs.Panel>
 
@@ -519,6 +552,11 @@ export function CommandCenter() {
                 tickets={warrantyTickets}
                 onRefresh={syncActiveView}
                 compactLayout={splitMode}
+                onInspectOrder={(code) => {
+                  setOrderPaymentFilter("");
+                  setOrderQuery(code);
+                  setActiveTab("orders");
+                }}
               />
             </Tabs.Panel>
 

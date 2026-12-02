@@ -83,7 +83,7 @@ export function OwnerGate() {
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-4 pb-8 sm:px-8">
         <div className="grid w-full grid-cols-1 gap-5 lg:grid-cols-[1.1fr_1fr] lg:items-stretch">
-          {/* Cột trái: Giá trị & Nút vào nhanh cho Ban Giám Khảo */}
+          {/* Cột trái: Giá trị & Nút vào nhanh chế độ dùng thử */}
           <section className="theme-dark edge-glow relative flex flex-col justify-between overflow-hidden rounded-3xl bg-[var(--panel)] p-5 text-[var(--ink)] sm:p-7">
             <AuroraBackdrop />
             <div className="relative">
@@ -120,11 +120,9 @@ export function OwnerGate() {
 
             {config?.demo_login_enabled === true ? (
               <div className="relative mt-8 rounded-2xl border border-white/15 bg-white/[0.06] p-4 backdrop-blur-md">
-                <p className="text-xs font-semibold text-[#ff9fd0]">
-                  Dành cho Ban Giám Khảo MoMo Tech Contest
-                </p>
+                <p className="text-xs font-semibold text-[#ff9fd0]">Chế độ trải nghiệm nhanh</p>
                 <p className="mt-1 text-[13px] leading-snug text-white/85">
-                  Vào ngay bàn điều hành bằng phiên Chủ shop Demo (không cần nhập mật khẩu).
+                  Vào ngay bàn điều hành bằng phiên Chủ shop dùng thử (không cần nhập mật khẩu).
                 </p>
                 <button
                   type="button"

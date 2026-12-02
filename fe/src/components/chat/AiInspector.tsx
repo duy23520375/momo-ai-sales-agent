@@ -19,16 +19,16 @@ import { PAYMENT_STATUS_META } from "./OrderCard";
 import { TOOL_LABELS } from "./ToolChips";
 
 /**
- * Ngăn "soi" Agent cho Ban giám khảo: chỉ ĐỌC dữ liệu sẵn có của phiên (tool trace, guardrail,
+ * Ngăn "soi" Agent trong chế độ Xem Đôi: chỉ ĐỌC dữ liệu sẵn có của phiên (tool trace, guardrail,
  * artifacts). Không có nút duyệt — duyệt AP-xxxx thuộc quyền chủ shop.
  */
 
 type Stage = "lead" | "sale" | "care";
 
-const STAGES: { key: Stage; label: string; share: string; hint: string }[] = [
-  { key: "lead", label: "Lead", share: "20%", hint: "Hiểu nhu cầu & hồ sơ" },
-  { key: "sale", label: "Sale", share: "60%", hint: "Tư vấn, báo giá, chốt đơn" },
-  { key: "care", label: "Care", share: "20%", hint: "Thanh toán, bảo hành" },
+const STAGES: { key: Stage; label: string; hint: string }[] = [
+  { key: "lead", label: "Tư vấn", hint: "Hiểu nhu cầu & hồ sơ" },
+  { key: "sale", label: "Chốt đơn", hint: "Báo giá & tạo đơn" },
+  { key: "care", label: "Hậu mãi", hint: "Đối soát & bảo hành" },
 ];
 
 const TOOL_STAGE: Record<string, Stage> = {
@@ -198,7 +198,7 @@ export function AiInspector({
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
-        <Section title="Hành trình 20 · 60 · 20" icon={Waypoints}>
+        <Section title="Giai đoạn hội thoại" icon={Waypoints}>
           <ol className="grid grid-cols-3 gap-1.5">
             {STAGES.map((stage) => {
               const isCurrent = data.current === stage.key;
@@ -216,10 +216,7 @@ export function AiInspector({
                         : "border-dashed border-[var(--line-strong)]"
                   )}
                 >
-                  <p className="flex items-center justify-between text-xs font-semibold text-[var(--ink)]">
-                    {stage.label}
-                    <span className="font-mono text-[var(--ink-faint)]">{stage.share}</span>
-                  </p>
+                  <p className="text-xs font-semibold text-[var(--ink)]">{stage.label}</p>
                   <p className="mt-0.5 text-xs leading-snug text-[var(--ink-dim)]">{stage.hint}</p>
                 </li>
               );

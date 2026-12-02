@@ -164,6 +164,7 @@ export default function ChatPage() {
             messages={chat.messages}
             isStreaming={chat.isStreaming}
             onSelectPrompt={chat.sendPrompt}
+            onPrefillInput={chat.setInput}
             onRetryLast={chat.retryLast}
             onSimulatePayment={chat.simulateOrderPayment}
           />
