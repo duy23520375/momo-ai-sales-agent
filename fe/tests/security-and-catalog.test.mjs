@@ -102,3 +102,22 @@ test("QuoteTable, TicketCard, and ApprovalCard preserve codes and checkout CTA",
   assert.doesNotMatch(ticketSrc, /truncate[^>]*>\s*Phiếu bảo hành/);
   assert.doesNotMatch(approvalSrc, /truncate[^>]*>\s*Phê duyệt/);
 });
+
+test("Customer chat hides Guardrail/CRM/error chips and technical status jargon outside arena mode", () => {
+  const toolChipsSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/ToolChips.tsx"),
+    "utf8"
+  );
+  const messageListSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/MessageList.tsx"),
+    "utf8"
+  );
+  const chatPageSrc = readFileSync(
+    resolve(__dirname, "../src/app/chat/page.tsx"),
+    "utf8"
+  );
+  assert.match(toolChipsSrc, /showGuardrail\s*=\s*Boolean\(technical\s*&&\s*guardrail\)/);
+  assert.match(toolChipsSrc, /save_customer_profile/);
+  assert.doesNotMatch(messageListSrc, /kiểm chứng phản hồi/);
+  assert.match(chatPageSrc, /showTechnicalTrace=\{chat\.isArenaMode\}/);
+});

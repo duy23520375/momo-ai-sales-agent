@@ -47,5 +47,6 @@ def embed(req: EmbedRequest) -> EmbedResponse:
             inputs,
             normalize_embeddings=True,
             convert_to_numpy=True,
+            show_progress_bar=False,
         )
     return EmbedResponse(vectors=[vec.tolist() for vec in vectors], dim=int(_dim))
