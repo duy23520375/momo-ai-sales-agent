@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import type { ChatArtifact } from "@/lib/types";
+import { extractCoShopSkus, normalizeSkus } from "@/lib/store-autopilot-core";
 
 /**
  * Cầu nối AI Co-Shopping giữa Trợ lý AI (`ChatWidget` / `/chat`) và mặt bằng cửa hàng (`/san-pham`).
@@ -41,19 +41,6 @@ function emit(next: CoShoppingState) {
   listeners.forEach((l) => l());
 }
 
-function normalizeSkus(raw: Iterable<string>): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of raw) {
-    const clean = item.trim().toUpperCase();
-    if (clean && !seen.has(clean)) {
-      seen.add(clean);
-      out.push(clean);
-    }
-  }
-  return out;
-}
-
 export const coShopping = {
   publish(params: {
     skus: Iterable<string>;
@@ -83,44 +70,7 @@ export const coShopping = {
   },
 
   /** Trích xuất danh sách SKU từ danh sách artifact của một lượt trả lời AI. */
-  extractFromArtifacts(artifacts: ChatArtifact[] | undefined): {
-    skus: string[];
-    relatedSkus: string[];
-  } | null {
-    if (!artifacts?.length) {
-      return null;
-    }
-    const primary: string[] = [];
-    const related: string[] = [];
-    for (const art of artifacts) {
-      if (art.type === "products" && Array.isArray(art.items)) {
-        for (const item of art.items) {
-          if (item?.sku) {
-            primary.push(item.sku);
-          }
-          for (const rel of item?.related ?? []) {
-            if (rel?.sku) {
-              related.push(rel.sku);
-            }
-          }
-        }
-      } else if (art.type === "quote" && Array.isArray(art.lines)) {
-        for (const line of art.lines) {
-          if (line?.sku) {
-            primary.push(line.sku);
-          }
-        }
-      }
-    }
-    const cleanPrimary = normalizeSkus(primary);
-    if (cleanPrimary.length === 0) {
-      return null;
-    }
-    return {
-      skus: cleanPrimary,
-      relatedSkus: normalizeSkus(related),
-    };
-  },
+  extractFromArtifacts: extractCoShopSkus,
 
   setFilterActive(active: boolean) {
     if (state.skus.length === 0) {

@@ -10,26 +10,62 @@ const source = readFileSync(
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { hasExplicitChatDeviceHint, planAutopilotTurn } = await import(
+const {
+  extractCoShopSkus,
+  hasExplicitChatDeviceHint,
+  normalizeSkus,
+  planAutopilotTurn,
+  resolveChatDeviceKey,
+} = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
 test("detects explicit device, OS, and port hints without false-matching shop or bare laptop", () => {
-  assert.equal(hasExplicitChatDeviceHint("Tìm bàn phím cơ cho MacBook Air M2"), true);
-  assert.equal(hasExplicitChatDeviceHint("Mình dùng iPad Pro cần hub nào?"), true);
-  assert.equal(hasExplicitChatDeviceHint("Máy ThinkPad không có cổng C thì cắm sao?"), true);
-  assert.equal(hasExplicitChatDeviceHint("Laptop HP của mình cần chuột êm"), true);
-  assert.equal(hasExplicitChatDeviceHint("Máy chỉ có USB-A"), true);
+  assert.equal(resolveChatDeviceKey("Tìm bàn phím cơ cho MacBook Air M2"), "macbook");
+  assert.equal(resolveChatDeviceKey("Mình dùng iPad Pro cần hub nào?"), "ipad");
+  assert.equal(resolveChatDeviceKey("Máy ThinkPad không có cổng C thì cắm sao?"), "windows-usba");
+  assert.equal(resolveChatDeviceKey("Laptop HP của mình cần chuột êm"), "windows-usbc");
+  assert.equal(resolveChatDeviceKey("Máy HP, màn Dell cần hub nào?"), "windows-usbc");
+  assert.equal(resolveChatDeviceKey("Laptop Asus Zenbook 14"), "windows-usbc");
+  assert.equal(resolveChatDeviceKey("Máy chỉ có USB-A"), "windows-usba");
+  assert.equal(resolveChatDeviceKey("Máy chỉ có cổng USB-C"), "windows-usbc");
+
+  // Câu dài > 255 ký tự vẫn trích được device key chuẩn mà không cần gửi rawText dài lên BE.
+  const longMacPrompt = `${"Mình cần setup góc làm việc tối giản gồm bàn phím cơ, chuột công thái học, đèn treo màn hình và hub chuyển đổi gọn gàng cho ".repeat(3)}MacBook Pro M3 dùng hằng ngày`;
+  assert.ok(longMacPrompt.length > 255);
+  assert.equal(resolveChatDeviceKey(longMacPrompt), "macbook");
 
   assert.equal(hasExplicitChatDeviceHint("Nhờ shop kiểm tra đơn DH-0001"), false);
   assert.equal(hasExplicitChatDeviceHint("Góc bàn laptop đặt thấp mỏi cổ"), false);
   assert.equal(hasExplicitChatDeviceHint("Mặc áo ấm ngồi làm việc"), false);
-  // Tên sản phẩm có "USB-C" không phải là mô tả máy của khách (tránh gọi /compatibility rồi nhận 422).
+  // Mã SKU tai nghe HP-001..005 và tên sản phẩm có (Mac/Win) hay USB-C/Thunderbolt không phải máy của khách.
+  assert.equal(resolveChatDeviceKey("Báo giá tai nghe HP-001"), null);
+  assert.equal(resolveChatDeviceKey("Tư vấn mã HP-004 còn hàng không?"), null);
+  assert.equal(
+    resolveChatDeviceKey("Báo giá 1 Bàn phím cơ không dây KeyFlow K2 Pro (Mac/Win)"),
+    null
+  );
+  assert.equal(
+    resolveChatDeviceKey("Dock Thunderbolt 4 PortLink Studio 14-in-1 (HUB-004)"),
+    null
+  );
+  assert.equal(resolveChatDeviceKey("Cáp USB4 dài 1m có sạc nhanh không?"), null);
   assert.equal(
     hasExplicitChatDeviceHint("Báo giá giúp mình 2 Hub USB-C PortLink Pro (HUB-001)"),
     false
   );
   assert.equal(hasExplicitChatDeviceHint("Cáp Type-C dài 2m còn hàng không?"), false);
+
+  assert.deepEqual(normalizeSkus([" kb-001 ", "KB-001", "ms-001"]), ["KB-001", "MS-001"]);
+  assert.deepEqual(
+    extractCoShopSkus([
+      {
+        type: "products",
+        items: [{ sku: "kb-001", name: "K2", price: 1000, stock: 1, related: [{ sku: "wr-001", name: "WR" }] }],
+      },
+    ]),
+    { skus: ["KB-001"], relatedSkus: ["WR-001"] }
+  );
 });
 
 test("routes product search from home page to /san-pham and merges DeviceLens notice", () => {

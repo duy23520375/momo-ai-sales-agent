@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import { onIdentityChange } from "@/lib/auth";
 import { fetchCompatibility, formatFriendlyNetworkError } from "@/lib/sse";
-import { hasExplicitChatDeviceHint, type MatchedChatDevice } from "@/lib/store-autopilot-core";
+import { resolveChatDeviceKey, type MatchedChatDevice } from "@/lib/store-autopilot-core";
 import type { CompatItem } from "@/lib/types";
 
 /**
@@ -183,17 +183,31 @@ export const deviceLens = {
   },
   /**
    * Tự động nhận diện thiết bị khách vừa nhắc tới trong câu chat (Đột phá 2).
-   * Gọi trực tiếp `/api/products/compatibility?device_text=...`; nếu Backend trả 422 thì giữ nguyên state cũ.
+   * Chuẩn hóa sẵn về khóa `device` chuẩn và ưu tiên lấy từ cache để tránh 422 / dư thừa request.
    */
   async syncChatDevice(rawText: string): Promise<MatchedChatDevice | null> {
     deviceLens.restore();
-    const text = rawText.trim();
-    if (!hasExplicitChatDeviceHint(text)) {
+    const key = resolveChatDeviceKey(rawText);
+    if (!key) {
       return null;
     }
     const id = ++requestId;
+    const cached = cache.get(key);
+    if (cached) {
+      emit({
+        ...state,
+        deviceKey: key,
+        deviceLabel: cached.label,
+        fromProfile: false,
+        source: "chat",
+        status: "ready",
+        error: null,
+        verdicts: cached.verdicts,
+      });
+      return { key, label: cached.label };
+    }
     try {
-      const data = await fetchCompatibility({ deviceText: text });
+      const data = await fetchCompatibility({ device: key });
       const verdicts = Object.fromEntries(data.items.map((item) => [item.sku, item]));
       cache.set(data.device.key, { label: data.device.label, verdicts });
       if (id === requestId) {

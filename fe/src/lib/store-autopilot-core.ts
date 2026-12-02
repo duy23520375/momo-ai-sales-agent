@@ -37,27 +37,60 @@ export interface AutopilotDecision {
   navigation: AutopilotNavigation | null;
 }
 
-const EXPLICIT_DEVICE_BOUNDARY_RE =
-  /(?:^|[\s,.;:!?()'"/-])(?:ipad|macbook|imac|macos|mac|windows|thinkpad|ideapad|legion|dell|xps|hp|asus|zenbook|vivobook|rog|lenovo|acer|msi|surface|pc|thunderbolt|usb4)(?:$|[\s,.;:!?()'"/-])/i;
+export type CanonicalDeviceKey = "macbook" | "ipad" | "windows-usbc" | "windows-usba";
 
-// Chỉ bắt cụm mô tả cổng của MÁY khách ("không có cổng C", "chỉ có USB-A"); "Hub USB-C" hay
-// "Cáp Type-C" là tên sản phẩm, không phải thiết bị của khách.
-const PORT_PHRASE_RE =
-  /(?:không\s+có\s+(?:cổng\s+)?(?:usb[\s-]*c|type[\s-]*c|c)\b|chỉ\s+có\s+(?:cổng\s+)?(?:usb[\s-]*a|usb[\s-]*c|type[\s-]*c))/i;
+const MULTI_OS_SUFFIX_RE =
+  /\(\s*(?:mac(?:os)?|win(?:dows)?|ipad(?:os)?)\s*(?:\/|,|&|\+)\s*(?:mac(?:os)?|win(?:dows)?|ipad(?:os)?)\s*\)/gi;
+const SKU_OR_CODE_RE = /\b[a-z]{2,4}-\d{3,4}\b/gi;
+
+const IPAD_HINT_RE =
+  /(?:^|[\s,.;:!?()'"/])(?:ipad|ipados)(?:$|[\s,.;:!?()'"/])/i;
+const MAC_HINT_RE =
+  /(?:^|[\s,.;:!?()'"/])(?:macbook|imac|macos|mac)(?:$|[\s,.;:!?()'"/])/i;
+const WINDOWS_USBA_HINT_RE =
+  /(?:không\s+có\s+(?:cổng\s+)?(?:usb[\s-]*c|type[\s-]*c|thunderbolt|c(?=$|[\s,.;:!?()'"/]))|chỉ\s+có\s+(?:cổng\s+)?usb[\s-]*a(?:$|[\s,.;:!?()'"/]))/i;
+const WINDOWS_BRAND_HINT_RE =
+  /(?:^|[\s,.;:!?()'"/])(?:windows|thinkpad|ideapad|legion|dell|xps|hp|asus|zenbook|vivobook|rog|lenovo|acer|msi|surface|pc)(?:$|[\s,.;:!?()'"/])/i;
+const WINDOWS_USBC_PORT_HINT_RE =
+  /(?:chỉ\s+có\s+(?:cổng\s+)?(?:usb[\s-]*c|type[\s-]*c)|(?:máy|laptop)\s+(?:có\s+|dùng\s+|hỗ\s+trợ\s+)?(?:cổng\s+)?(?:thunderbolt|usb4))(?:$|[\s,.;:!?()'"/])/i;
+
+/**
+ * Chuẩn hóa thiết bị khách nhắc tới trong câu chat thành 1 trong 4 khóa chuẩn của Backend.
+ * Loại bỏ mã SKU/đơn (`HP-001`, `HUB-004`...) và nhãn đa hệ điều hành `(Mac/Win)` trước khi soi,
+ * nhờ đó vừa tránh gọi `/compatibility?device_text=...` bị `422` khi > 255 ký tự, vừa tận dụng cache theo `device`.
+ */
+export function resolveChatDeviceKey(raw: string): CanonicalDeviceKey | null {
+  const sanitized = raw
+    .trim()
+    .replace(MULTI_OS_SUFFIX_RE, " ")
+    .replace(SKU_OR_CODE_RE, " ");
+  if (!sanitized) {
+    return null;
+  }
+  if (IPAD_HINT_RE.test(sanitized)) {
+    return "ipad";
+  }
+  if (MAC_HINT_RE.test(sanitized)) {
+    return "macbook";
+  }
+  if (WINDOWS_USBA_HINT_RE.test(sanitized)) {
+    return "windows-usba";
+  }
+  if (WINDOWS_BRAND_HINT_RE.test(sanitized) || WINDOWS_USBC_PORT_HINT_RE.test(sanitized)) {
+    return "windows-usbc";
+  }
+  return null;
+}
 
 /**
  * Phát hiện nhanh câu chat có nhắc cụ thể tới thiết bị / hệ điều hành / chuẩn cổng hay không.
  * Cố ý KHÔNG bắt từ "laptop" đứng trơ trọi (vd "laptop đặt thấp mỏi cổ") để tránh gán nhầm sang Windows.
  */
 export function hasExplicitChatDeviceHint(raw: string): boolean {
-  const text = raw.trim();
-  if (!text) {
-    return false;
-  }
-  return EXPLICIT_DEVICE_BOUNDARY_RE.test(text) || PORT_PHRASE_RE.test(text);
+  return resolveChatDeviceKey(raw) !== null;
 }
 
-function normalizeSkus(raw: Iterable<string>): string[] {
+export function normalizeSkus(raw: Iterable<string>): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of raw) {
@@ -70,7 +103,7 @@ function normalizeSkus(raw: Iterable<string>): string[] {
   return out;
 }
 
-function extractCoShopSkus(
+export function extractCoShopSkus(
   artifacts: ChatArtifact[] | undefined
 ): { skus: string[]; relatedSkus: string[] } | null {
   if (!artifacts?.length) {

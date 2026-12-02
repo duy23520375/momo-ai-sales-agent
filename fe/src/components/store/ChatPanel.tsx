@@ -24,7 +24,7 @@ import { Composer } from "@/components/chat/Composer";
 import { DemoCodeForm } from "@/components/chat/DemoCodeForm";
 import { MessageList } from "@/components/chat/MessageList";
 import { useChatSession } from "@/components/chat/use-chat-session";
-import { useAuth } from "@/lib/auth";
+import { onIdentityChange, useAuth } from "@/lib/auth";
 import {
   planAutopilotTurn,
   type AutopilotStage,
@@ -92,31 +92,52 @@ export function ChatPanel({ open }: { open: boolean }) {
   const autopilot = useStoreAutopilot();
   const wideDesktop = useWideDesktopViewport();
   const panelRef = useRef<HTMLDivElement>(null);
-  const pendingDeviceByTurnRef = useRef(new Map<string, Promise<MatchedChatDevice | null>>());
+  const pendingDeviceByTurnRef = useRef(
+    new Map<string, { epoch: number; promise: Promise<MatchedChatDevice | null> }>()
+  );
+  const autopilotEpochRef = useRef(0);
   const session = useAuth();
   const isAuthed = session.status === "authed";
+  const isAuthedRef = useRef(isAuthed);
+  useEffect(() => {
+    isAuthedRef.current = isAuthed;
+  }, [isAuthed]);
 
   useEffect(() => {
     storeAutopilot.restore();
+    return onIdentityChange((previousId, nextId) => {
+      if (previousId !== null && previousId !== nextId) {
+        autopilotEpochRef.current += 1;
+        pendingDeviceByTurnRef.current.clear();
+      }
+    });
   }, []);
 
   const chat = useChatSession({
     getInitialPrompt: () => chatWidget.takePending() ?? "",
     onUserTurnStart: ({ turnKey, text }) => {
+      if (!storeAutopilot.isEnabled()) {
+        return;
+      }
+      const epoch = autopilotEpochRef.current;
       const promise = deviceLens.syncChatDevice(text);
-      pendingDeviceByTurnRef.current.set(turnKey, promise);
+      pendingDeviceByTurnRef.current.set(turnKey, { epoch, promise });
     },
     onAssistantMessage: ({ turnKey, userText, artifacts }) => {
-      const devicePromise =
-        pendingDeviceByTurnRef.current.get(turnKey) ?? Promise.resolve(null);
+      const pendingEntry = pendingDeviceByTurnRef.current.get(turnKey);
       pendingDeviceByTurnRef.current.delete(turnKey);
+      const turnEpoch = pendingEntry?.epoch ?? autopilotEpochRef.current;
+      const devicePromise = pendingEntry?.promise ?? Promise.resolve(null);
 
       void devicePromise.then((matchedChatDevice) => {
+        if (turnEpoch !== autopilotEpochRef.current) {
+          return;
+        }
         const livePath =
           typeof window !== "undefined" ? window.location.pathname : pathname;
         const decision = planAutopilotTurn({
           enabled: storeAutopilot.isEnabled(),
-          isAuthed,
+          isAuthed: isAuthedRef.current,
           pathname: livePath,
           userText,
           artifacts,
@@ -159,10 +180,14 @@ export function ChatPanel({ open }: { open: boolean }) {
         }
       });
     },
+    onTurnSettled: (turnKey) => {
+      pendingDeviceByTurnRef.current.delete(turnKey);
+    },
     onOrderActivity: (orderCode) => {
       storeAutopilot.notifyOrderActivity(orderCode);
     },
     onResetSession: () => {
+      autopilotEpochRef.current += 1;
       pendingDeviceByTurnRef.current.clear();
       deviceLens.clearChatDevice();
       storeAutopilot.clearSession();
@@ -378,7 +403,11 @@ export function ChatPanel({ open }: { open: boolean }) {
           <div className="flex shrink-0 items-center gap-1.5">
             {notice.guestOrderCode !== null && notice.guestOrderCode !== undefined ? (
               <Link
-                href="/dang-nhap?next=%2Ftai-khoan"
+                href={`/dang-nhap?next=${encodeURIComponent(
+                  notice.guestOrderCode
+                    ? `/tai-khoan?tab=orders&order=${encodeURIComponent(notice.guestOrderCode)}`
+                    : "/tai-khoan"
+                )}`}
                 onClick={() => chatWidget.close()}
                 className="inline-flex items-center gap-1 rounded-full bg-[var(--plum)] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[var(--plum-hover)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
               >

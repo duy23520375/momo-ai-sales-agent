@@ -7,7 +7,13 @@ const source = readFileSync(new URL("../src/lib/chat-approval-updates.ts", impor
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { appendProactiveMessages, getApprovedCheckoutUpdates, mergeApprovalUpdates } = await import(
+const {
+  appendProactiveMessages,
+  applyOrderStatusToMessages,
+  detectApprovalOrderActivity,
+  getApprovedCheckoutUpdates,
+  mergeApprovalUpdates,
+} = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
@@ -146,4 +152,75 @@ test("syncs QrArtifact status when receipt_review or refund_exception updates or
   assert.equal(synced[0].artifacts[0].payment_status, "paid");
   assert.equal(synced[0].artifacts[1].payment_status, "paid");
   assert.equal(synced[0].artifacts[1].order_status, "processing");
+});
+
+test("applyOrderStatusToMessages reports changed=true only when payment/order/total changes", () => {
+  const orderPending = {
+    type: "order",
+    order_code: "DH-0005",
+    order_status: "created",
+    payment_status: "pending",
+    payment_method: "vietqr",
+    subtotal: 2280000,
+    discount: 0,
+    total: 2280000,
+  };
+  const qrPending = {
+    type: "qr",
+    order_code: "DH-0005",
+    amount: 2280000,
+    order_status: "created",
+    payment_status: "pending",
+    url: "https://img.vietqr.io/image/970422-0000000000-compact2.png?amount=2280000",
+  };
+  const initial = [message("checkout", [orderPending, qrPending])];
+
+  const unchanged = applyOrderStatusToMessages(initial, {
+    order_code: "DH-0005",
+    payment_status: "pending",
+    order_status: "created",
+  });
+  assert.equal(unchanged.changed, false);
+  assert.equal(unchanged.messages, initial);
+
+  const paid = applyOrderStatusToMessages(initial, {
+    order_code: "DH-0005",
+    payment_status: "paid",
+    order_status: "confirmed",
+  });
+  assert.equal(paid.changed, true);
+  assert.equal(paid.messages[0].artifacts[0].payment_status, "paid");
+  assert.equal(paid.messages[0].artifacts[1].payment_status, "paid");
+
+  const repeatedPaid = applyOrderStatusToMessages(paid.messages, {
+    order_code: "DH-0005",
+    payment_status: "paid",
+    order_status: "confirmed",
+  });
+  assert.equal(repeatedPaid.changed, false);
+});
+
+test("detectApprovalOrderActivity detects proactive decisions and ignores idle polls", () => {
+  const local = [message("ask-turn", [pending])];
+  assert.deepEqual(detectApprovalOrderActivity(local, local, []), {
+    changed: false,
+    orderCode: null,
+  });
+
+  const proactiveDecision = {
+    id: "msg-decision-1",
+    role: "assistant",
+    text: "Chủ shop đã duyệt chiết khấu cho DH-0042.",
+    tools: [],
+    guardrail: null,
+    artifacts: [approved, qr],
+    proactive: true,
+  };
+  const next = mergeApprovalUpdates(appendProactiveMessages(local, [proactiveDecision]), [
+    proactiveDecision,
+  ]);
+  assert.deepEqual(detectApprovalOrderActivity(local, next, [proactiveDecision]), {
+    changed: true,
+    orderCode: "DH-0042",
+  });
 });
