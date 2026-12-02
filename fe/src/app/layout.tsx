@@ -28,7 +28,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "TechDesk · Thiết bị & phụ kiện góc làm việc chuẩn công thái học",
   description:
-    "Cửa hàng thiết bị góc làm việc & Trợ lý bán hàng AI kiểm chứng giá thời gian thực — MoMo Tech Contest 2026",
+    "Cửa hàng thiết bị góc làm việc & Trợ lý bán hàng AI kiểm chứng giá, tồn kho thời gian thực.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

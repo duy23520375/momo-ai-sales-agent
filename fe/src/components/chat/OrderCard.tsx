@@ -63,6 +63,57 @@ export const PAYMENT_STATUS_META: Record<string, { label: string; className: str
   },
 };
 
+export function resolveOrderDisplayBadges(
+  orderStatus: string,
+  paymentStatus: string,
+  fallback?: (label: string) => { label: string; className: string }
+): {
+  orderBadge: { label: string; className: string };
+  paymentBadge: { label: string; className: string } | null;
+  isTerminated: boolean;
+} {
+  const unpaidTerminated =
+    orderStatus === "cancelled" ||
+    (orderStatus === "refund_approved" && paymentStatus !== "paid" && paymentStatus !== "refunded");
+  if (unpaidTerminated) {
+    return {
+      orderBadge: {
+        label: "Đã hủy đơn",
+        className: "border-slate-300 bg-slate-100 text-slate-700",
+      },
+      paymentBadge: null,
+      isTerminated: true,
+    };
+  }
+  if (orderStatus === "refund_approved") {
+    return {
+      orderBadge: {
+        label: "Đã duyệt đổi/hoàn",
+        className: "border-purple-200 bg-purple-50 text-purple-800",
+      },
+      paymentBadge:
+        paymentStatus === "refunded"
+          ? PAYMENT_STATUS_META.refunded
+          : {
+              label: "Đang hoàn tiền",
+              className: "border-purple-200 bg-purple-50/70 text-purple-700",
+            },
+      isTerminated: true,
+    };
+  }
+  const makeFallback =
+    fallback ??
+    ((label: string) => ({
+      label,
+      className: "border-slate-200 bg-slate-100 text-slate-700",
+    }));
+  return {
+    orderBadge: ORDER_STATUS_META[orderStatus] ?? makeFallback(orderStatus),
+    paymentBadge: PAYMENT_STATUS_META[paymentStatus] ?? makeFallback(paymentStatus),
+    isTerminated: false,
+  };
+}
+
 export function formatPaymentMethod(method: string, installmentMonths?: number | null): string {
   if (method === "installment") {
     return installmentMonths ? `Trả góp 0% (${installmentMonths} tháng)` : "Trả góp 0%";
@@ -102,14 +153,16 @@ export function OrderCard({ artifact }: OrderCardProps) {
     }
   }
 
-  const orderStatus = ORDER_STATUS_META[artifact.order_status] ?? {
-    label: artifact.order_status,
+  const fallbackBadge = (label: string) => ({
+    label,
     className: "border-[var(--line-strong)] bg-[var(--surface-warm)] text-[var(--ink-dim)]",
-  };
-  const paymentStatus = PAYMENT_STATUS_META[artifact.payment_status] ?? {
-    label: artifact.payment_status,
-    className: "border-[var(--line-strong)] bg-[var(--surface-warm)] text-[var(--ink-dim)]",
-  };
+  });
+
+  const { orderBadge, paymentBadge, isTerminated } = resolveOrderDisplayBadges(
+    artifact.order_status,
+    artifact.payment_status,
+    fallbackBadge
+  );
 
   return (
     <Card className="w-full max-w-md gap-3 border border-[var(--line-strong)] bg-[var(--surface)] py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
@@ -132,12 +185,14 @@ export function OrderCard({ artifact }: OrderCardProps) {
 
       <CardContent className="flex flex-col gap-3 px-4 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className={cn("font-medium", orderStatus.className)}>
-            {orderStatus.label}
+          <Badge variant="outline" className={cn("font-medium", orderBadge.className)}>
+            {orderBadge.label}
           </Badge>
-          <Badge variant="outline" className={cn("font-medium", paymentStatus.className)}>
-            {paymentStatus.label}
-          </Badge>
+          {paymentBadge ? (
+            <Badge variant="outline" className={cn("font-medium", paymentBadge.className)}>
+              {paymentBadge.label}
+            </Badge>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-1 rounded-xl border border-[var(--line-strong)] bg-[var(--surface-warm)] p-3">
@@ -165,7 +220,12 @@ export function OrderCard({ artifact }: OrderCardProps) {
               </span>
             </div>
           ) : null}
-          <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-[var(--line-strong)] pt-1.5 text-sm font-bold text-[var(--plum)]">
+          <div
+            className={cn(
+              "mt-0.5 flex items-center justify-between gap-2 border-t border-[var(--line-strong)] pt-1.5 text-sm font-bold",
+              isTerminated ? "text-[var(--ink-dim)] line-through opacity-75" : "text-[var(--plum)]"
+            )}
+          >
             <span>Tổng đơn hàng</span>
             <span className="tabular-nums">
               {(typeof artifact.total === "number" ? artifact.total : 0).toLocaleString("vi-VN")}₫

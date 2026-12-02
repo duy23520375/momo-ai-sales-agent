@@ -21,9 +21,8 @@ import {
 } from "lucide-react";
 
 import {
-  ORDER_STATUS_META,
-  PAYMENT_STATUS_META,
   formatPaymentMethod,
+  resolveOrderDisplayBadges,
 } from "@/components/chat/OrderCard";
 import { auth, initialsOf, useAuth } from "@/lib/auth";
 import { chatHref, formatVnd } from "@/lib/catalog";
@@ -192,6 +191,10 @@ function OrderRow({
   highlighted?: boolean;
 }) {
   const itemCount = order.items.reduce((n, it) => n + (Number(it.qty) || 0), 0);
+  const { orderBadge, paymentBadge, isTerminated } = resolveOrderDisplayBadges(
+    order.order_status,
+    order.payment_status
+  );
   return (
     <li
       id={`order-${order.order_code.toUpperCase()}`}
@@ -199,7 +202,9 @@ function OrderRow({
         "scroll-mt-32 rounded-2xl border p-4 transition-colors sm:p-5",
         highlighted
           ? "border-[var(--plum)] bg-[var(--plum-soft)]/25 ring-2 ring-[var(--plum)]/20"
-          : "border-[var(--line)] bg-[var(--paper)]/60"
+          : isTerminated
+            ? "border-[var(--line)] bg-[var(--paper)]/40 opacity-80"
+            : "border-[var(--line)] bg-[var(--paper)]/60"
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -211,7 +216,7 @@ function OrderRow({
             {highlighted ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--plum)]">
                 <Bot className="size-3" aria-hidden="true" />
-                Đơn vừa thao tác trong chat
+                {isTerminated ? "Đơn vừa hủy / hoàn trong chat" : "Đơn vừa thao tác trong chat"}
               </span>
             ) : null}
           </div>
@@ -220,13 +225,18 @@ function OrderRow({
             {formatPaymentMethod(order.payment_method, order.installment_months)}
           </p>
         </div>
-        <p className="font-display text-lg font-bold tabular-nums text-[var(--ink)]">
+        <p
+          className={cn(
+            "font-display text-lg font-bold tabular-nums",
+            isTerminated ? "text-[var(--ink-faint)] line-through" : "text-[var(--ink)]"
+          )}
+        >
           {formatVnd(order.total)}
         </p>
       </div>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        <StatusBadge meta={ORDER_STATUS_META[order.order_status]} />
-        <StatusBadge meta={PAYMENT_STATUS_META[order.payment_status]} />
+        <StatusBadge meta={orderBadge} />
+        {paymentBadge ? <StatusBadge meta={paymentBadge} /> : null}
       </div>
       <ul className="mt-3 space-y-1 border-t border-[var(--line)] pt-3 text-[13.5px] text-[var(--ink-dim)]">
         {order.items.map((item) => (
@@ -261,6 +271,7 @@ function OrdersPanel({
   orderEventNonce: number;
 }) {
   const orders = useMyOrders(customerId, orderEventNonce);
+  const [filterChoice, setFilterChoice] = useState<"active" | "closed" | "all" | null>(null);
   const reduce = useReducedMotionSafe();
   const lastScrolledKeyRef = useRef("");
 
@@ -345,19 +356,80 @@ function OrdersPanel({
       </div>
     );
   }
+  const activeOrders = orders.items.filter((o) => !CLOSED_ORDER_STATUSES.has(o.order_status));
+  const closedOrders = orders.items.filter((o) => CLOSED_ORDER_STATUSES.has(o.order_status));
+  const focusedIsClosed = Boolean(
+    focusedOrderCode &&
+      closedOrders.some((o) => o.order_code.toUpperCase() === focusedOrderCode.toUpperCase())
+  );
+  const effectiveFilter: "active" | "closed" | "all" =
+    filterChoice ?? (focusedIsClosed ? "closed" : activeOrders.length > 0 ? "active" : "all");
+  const displayedOrders =
+    effectiveFilter === "active"
+      ? activeOrders
+      : effectiveFilter === "closed"
+        ? closedOrders
+        : orders.items;
+
   return (
-    <ul className="space-y-3">
-      {orders.items.map((order) => (
-        <OrderRow
-          key={order.order_code}
-          order={order}
-          highlighted={
-            Boolean(focusedOrderCode) &&
-            order.order_code.toUpperCase() === focusedOrderCode?.toUpperCase()
-          }
-        />
-      ))}
-    </ul>
+    <div className="space-y-4">
+      {closedOrders.length > 0 ? (
+        <div
+          className="flex flex-wrap gap-1.5"
+          role="group"
+          aria-label="Lọc danh sách đơn hàng"
+        >
+          {(
+            [
+              { key: "active", label: `Đang hoạt động (${activeOrders.length})` },
+              { key: "closed", label: `Đã hủy / Hoàn trả (${closedOrders.length})` },
+              { key: "all", label: `Tất cả (${orders.items.length})` },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              aria-pressed={effectiveFilter === opt.key}
+              onClick={() => setFilterChoice(opt.key)}
+              className={cn(
+                "press min-h-9 rounded-full border px-3.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[var(--plum)]",
+                effectiveFilter === opt.key
+                  ? "border-[var(--carbon)] bg-[var(--carbon)] text-white"
+                  : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink-dim)] hover:text-[var(--ink)]"
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {displayedOrders.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[var(--line-strong)] p-8 text-center text-sm text-[var(--ink-dim)]">
+          <p>Hiện không có đơn hàng nào đang hoạt động.</p>
+          <button
+            type="button"
+            onClick={() => setFilterChoice("closed")}
+            className="press mt-3 inline-flex min-h-9 items-center rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-4 text-xs font-semibold text-[var(--plum)] hover:bg-[var(--plum)] hover:text-white"
+          >
+            Xem {closedOrders.length} đơn đã hủy / hoàn trả
+          </button>
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {displayedOrders.map((order) => (
+            <OrderRow
+              key={order.order_code}
+              order={order}
+              highlighted={
+                Boolean(focusedOrderCode) &&
+                order.order_code.toUpperCase() === focusedOrderCode?.toUpperCase()
+              }
+            />
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

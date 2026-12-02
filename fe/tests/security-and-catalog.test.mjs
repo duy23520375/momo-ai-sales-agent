@@ -131,3 +131,54 @@ test("Composer preserves right-edge chip scroll fade across viewports and keeps 
   assert.match(composerSrc, /\[mask-image:linear-gradient\(to_right,black_calc\(100%-32px\),transparent\)\]/);
   assert.match(composerSrc, /Nhắn nhu cầu hoặc gửi ảnh\.\.\./);
 });
+
+test("UI omits MoMo, Tech Contest, Giám khảo, 20-60-20 ratios, and Python guardrails labels while wiring Split Arena receipt sample", () => {
+  const uiFiles = [
+    "../src/app/layout.tsx",
+    "../src/components/store/SiteChrome.tsx",
+    "../src/components/admin/OwnerGate.tsx",
+    "../src/components/admin/CommandCenter.tsx",
+    "../src/components/chat/AiInspector.tsx",
+    "../src/components/admin/TracesXRay.tsx",
+  ];
+  for (const rel of uiFiles) {
+    const src = readFileSync(resolve(__dirname, rel), "utf8");
+    assert.doesNotMatch(src, /MoMo|Tech Contest|Phiên Giám khảo|Ban Giám Khảo|20 · 60 · 20|thuần Python/i, rel);
+  }
+  const inspectorSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/AiInspector.tsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(inspectorSrc, /\bshare:\s*"(?:20|60)%"/);
+  const splitSrc = readFileSync(
+    resolve(__dirname, "../src/components/admin/SplitArenaPane.tsx"),
+    "utf8"
+  );
+  assert.match(splitSrc, /sample:bill_duplicate_txref\.png/);
+});
+
+test("MessageList confirmation CTA, Composer scroll arrows/wheel, and cancelled order badge helper behave cleanly", () => {
+  const messageListSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/MessageList.tsx"),
+    "utf8"
+  );
+  const composerSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/Composer.tsx"),
+    "utf8"
+  );
+  const orderCardSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/OrderCard.tsx"),
+    "utf8"
+  );
+  const tracesSrc = readFileSync(
+    resolve(__dirname, "../src/components/admin/TracesXRay.tsx"),
+    "utf8"
+  );
+  assert.match(messageListSrc, /Đồng ý chốt đơn/);
+  assert.match(messageListSrc, /Đổi thông tin nhận hàng/);
+  assert.match(composerSrc, /ChevronRight/);
+  assert.match(composerSrc, /onWheel=/);
+  assert.match(orderCardSrc, /resolveOrderDisplayBadges/);
+  assert.match(orderCardSrc, /Đã hủy đơn/);
+  assert.match(tracesSrc, /consult:\s*"Tư vấn"/);
+});

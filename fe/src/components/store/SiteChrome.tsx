@@ -88,7 +88,7 @@ export function SiteFooter() {
       </div>
 
       <div className="border-t border-[var(--line)] px-5 py-5 text-center text-xs text-balance text-[var(--ink-faint)]">
-        © 2026 <span translate="no">TechDesk</span> · Thiết kế cho MoMo Tech Contest 2026 (Dữ liệu cửa hàng giả lập phục vụ trình diễn)
+        © 2026 <span translate="no">TechDesk</span> · Không gian mua sắm &amp; Trợ lý bán hàng AI (Dữ liệu cửa hàng giả lập phục vụ trình diễn)
       </div>
     </footer>
   );

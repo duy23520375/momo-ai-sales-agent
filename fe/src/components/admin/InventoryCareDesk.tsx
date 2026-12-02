@@ -27,6 +27,7 @@ interface InventoryCareDeskProps {
   tickets: AdminWarrantyTicket[];
   onRefresh: () => Promise<void> | void;
   compactLayout?: boolean;
+  onInspectOrder?: (orderCode: string) => void;
 }
 
 export function InventoryCareDesk({
@@ -40,6 +41,7 @@ export function InventoryCareDesk({
   tickets,
   onRefresh,
   compactLayout = false,
+  onInspectOrder,
 }: InventoryCareDeskProps) {
   const [editingCode, setEditingCode] = useState<string | null>(null);
   const [nextStatus, setNextStatus] = useState<"open" | "in_progress" | "resolved" | "closed">(
@@ -235,9 +237,20 @@ export function InventoryCareDesk({
                         {t.code}
                       </span>
                       {t.order_code ? (
-                        <span translate="no" className="font-mono text-[var(--ink-dim)]">
-                          · {t.order_code}
-                        </span>
+                        onInspectOrder ? (
+                          <button
+                            type="button"
+                            translate="no"
+                            onClick={() => onInspectOrder(t.order_code!)}
+                            className="font-mono text-[var(--ink-dim)] hover:text-[var(--plum-bright)] hover:underline"
+                          >
+                            · {t.order_code}
+                          </button>
+                        ) : (
+                          <span translate="no" className="font-mono text-[var(--ink-dim)]">
+                            · {t.order_code}
+                          </span>
+                        )
                       ) : null}
                     </div>
                     <Badge variant="outline" className={badge.className}>

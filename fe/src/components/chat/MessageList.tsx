@@ -7,6 +7,7 @@ import {
   Bot,
   Building2,
   Calculator,
+  Check,
   Keyboard,
   RotateCcw,
   ShieldCheck,
@@ -69,6 +70,26 @@ function getStreamingStatusText(
     return SYNTHESIS_STATUS_MESSAGES[lastDone.name] ?? "Đang soạn phản hồi cho bạn...";
   }
   return "Đang soạn phản hồi cho bạn...";
+}
+
+function isOrderConfirmationPrompt(msg: ChatMessageItem): boolean {
+  if (msg.role !== "assistant" || !msg.text || msg.error || msg.proactive) {
+    return false;
+  }
+  const hasTerminatedOrCreatedArt = (msg.artifacts ?? []).some(
+    (a) => a.type === "order" || a.type === "qr" || a.type === "vietqr" || a.type === "approval"
+  );
+  if (hasTerminatedOrCreatedArt) {
+    return false;
+  }
+  const hasPhoneOrAmount =
+    /(?:\+?84|0)[\d\s.\-]{8,13}/.test(msg.text) ||
+    /\d[\d.,]*\s*(?:₫|đ|vnđ|vnd)/i.test(msg.text);
+  const asksConfirm =
+    /(?:xác nhận|nhắn|gõ|trả lời|phản hồi)[^\n.!?]{0,90}(?:tạo đơn|lên đơn|đặt đơn|chốt đơn|đặt hàng|thông tin nhận hàng|thông tin giao hàng|"đồng ý"|'đồng ý'|đồng ý)|(?:đồng ý|xác nhận)\s+để\s+(?:em|shop|mình)\s+(?:tạo|lên|đặt|chốt)\s+đơn/i.test(
+      msg.text
+    );
+  return hasPhoneOrAmount && asksConfirm;
 }
 
 const WELCOME_SCENARIOS = [
@@ -241,11 +262,12 @@ function ArtifactRenderer({
 interface MessageListProps {
   /** Dạng thu gọn cho khung chat nổi trên cửa hàng (không phải landmark <main>). */
   compact?: boolean;
-  /** Bật chi tiết kỹ thuật (Guardrail, lỗi tool) cho chế độ Arena / Giám khảo. */
+  /** Bật chi tiết kỹ thuật (Guardrail, lỗi tool) cho chế độ Arena (Xem Đôi). */
   showTechnicalTrace?: boolean;
   messages: ChatMessageItem[];
   isStreaming: boolean;
   onSelectPrompt: (prompt: string) => void;
+  onPrefillInput?: (text: string) => void;
   onRetryLast: () => void;
   onSimulatePayment?: (orderCode: string) => Promise<void>;
 }
@@ -256,6 +278,7 @@ export function MessageList({
   messages,
   isStreaming,
   onSelectPrompt,
+  onPrefillInput,
   onRetryLast,
   onSimulatePayment,
 }: MessageListProps) {
@@ -408,7 +431,30 @@ export function MessageList({
 
                 <div className="min-w-0 break-words rounded-2xl rounded-tl-sm border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] @lg:px-5 @lg:py-4">
                   {msg.text ? (
-                    <MarkdownMessage content={msg.text} />
+                    <>
+                      <MarkdownMessage content={msg.text} />
+                      {isLastMessage && !isStreaming && isOrderConfirmationPrompt(msg) ? (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
+                          <button
+                            type="button"
+                            onClick={() => onSelectPrompt("Đồng ý chốt đơn")}
+                            className="press inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[var(--plum)] px-4 text-xs font-semibold text-white hover:bg-[var(--plum-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)]"
+                          >
+                            <Check className="size-3.5 shrink-0" aria-hidden="true" />
+                            Đồng ý chốt đơn
+                          </button>
+                          {onPrefillInput ? (
+                            <button
+                              type="button"
+                              onClick={() => onPrefillInput("Mình muốn đổi thông tin nhận hàng: ")}
+                              className="press inline-flex min-h-9 items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-warm)] px-3.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--plum)] hover:text-[var(--plum)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)]"
+                            >
+                              Đổi thông tin nhận hàng
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </>
                   ) : isStreaming && isLastMessage ? (
                     <div className="flex flex-col gap-2 py-0.5" role="status" aria-live="polite">
                       <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--ink-dim)]">

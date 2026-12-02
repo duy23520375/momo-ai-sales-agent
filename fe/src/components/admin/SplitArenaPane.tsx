@@ -3,7 +3,14 @@
 import { useState } from "react";
 import { Loader2, MessageSquareCode, RotateCw, Sparkles } from "lucide-react";
 
-const ARENA_SCENARIOS = [
+interface ArenaScenario {
+  id: string;
+  label: string;
+  prompt: string;
+  sample?: string;
+}
+
+const ARENA_SCENARIOS: readonly ArenaScenario[] = [
   {
     id: "b2b",
     label: "Xin giảm sỉ 15% (B2B)",
@@ -12,9 +19,10 @@ const ARENA_SCENARIOS = [
   },
   {
     id: "receipt",
-    label: "Kiểm tra đơn & bill nghi vấn",
+    label: "Đối soát bill trùng mã",
+    sample: "sample:bill_duplicate_txref.png",
     prompt:
-      "Mình có đơn DH-0005 (SĐT 0905000555) thanh toán VietQR rồi mà hệ thống chưa báo, nhờ shop mở yêu cầu rà soát giao dịch trình Chủ shop giúp mình nhé.",
+      "Mình đã chuyển khoản đơn DH-0005 (SĐT 0905000555), nhờ shop kiểm tra ảnh biên lai này giúp mình.",
   },
   {
     id: "warranty",
@@ -22,17 +30,19 @@ const ARENA_SCENARIOS = [
     prompt:
       "Đơn DH-0001 (SĐT 0901000111) bàn phím KB-001 của mình thỉnh thoảng mất Bluetooth sau sleep dù đã reset, nhờ shop ghi nhận bảo hành giúp mình.",
   },
-] as const;
+];
 
 export function SplitArenaPane() {
   const [runSeq, setRunSeq] = useState(0);
   const [iframeSrc, setIframeSrc] = useState("/chat?arena=1");
   const [frameLoaded, setFrameLoaded] = useState(false);
 
-  function launchScenario(prompt: string) {
+  function launchScenario(prompt: string, sample?: string) {
     setFrameLoaded(false);
     setRunSeq((n) => n + 1);
-    setIframeSrc(`/chat?arena=1&reset=1&q=${encodeURIComponent(prompt)}`);
+    setIframeSrc(
+      `/chat?arena=1&reset=1${sample ? `&sample=${encodeURIComponent(sample)}` : ""}&q=${encodeURIComponent(prompt)}`
+    );
   }
 
   return (
@@ -65,7 +75,7 @@ export function SplitArenaPane() {
             <button
               key={sc.id}
               type="button"
-              onClick={() => launchScenario(sc.prompt)}
+              onClick={() => launchScenario(sc.prompt, sc.sample)}
               className="press inline-flex items-center gap-1 rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--plum-bright)] hover:bg-[var(--plum)] hover:text-white"
             >
               <Sparkles className="size-3" aria-hidden="true" />

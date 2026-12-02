@@ -132,6 +132,7 @@ export function useChatSession({
   // Câu hỏi gửi sẵn được giữ lại tới khi gửi thật: StrictMode (dev) chạy effect mount 2 lần,
   // lần 1 bị hủy ngay — nếu đọc thẳng từ hàng đợi thì lần 2 không còn gì để gửi.
   const initialPromptRef = useRef<string | null>(null);
+  const initialSampleRef = useRef<string | null>(null);
   const sessionIdRef = useRef<string>("");
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const messagesRef = useRef<ChatMessageItem[]>(messages);
@@ -179,10 +180,13 @@ export function useChatSession({
     const search = new URLSearchParams(window.location.search);
     const arena = search.get("arena") === "1";
     const forceReset = search.get("reset") === "1";
+    const rawSample = search.get("sample")?.trim() ?? "";
+    const validSample = /^sample:[a-z0-9_.-]+\.(png|jpe?g|webp)$/i.test(rawSample) ? rawSample : "";
     isolatedArenaRef.current = arena;
-    if (forceReset) {
+    if (forceReset || rawSample) {
       const cleaned = new URL(window.location.href);
       cleaned.searchParams.delete("reset");
+      cleaned.searchParams.delete("sample");
       window.history.replaceState(null, "", `${cleaned.pathname}${cleaned.search}${cleaned.hash}`);
     }
 
@@ -193,11 +197,15 @@ export function useChatSession({
     storage.setItem(storageKey, id);
     sessionIdRef.current = id;
 
-    // Câu hỏi gửi sẵn (từ URL ?q= hoặc từ nút "Hỏi AI" trên cửa hàng), chỉ đọc 1 lần khi mount.
+    // Câu hỏi & ảnh mẫu gửi sẵn (từ URL ?q=&sample= hoặc từ nút "Hỏi AI" trên cửa hàng), chỉ đọc 1 lần khi mount.
     if (initialPromptRef.current === null) {
       initialPromptRef.current = getInitialPromptRef.current?.().trim().slice(0, 1000) ?? "";
     }
+    if (initialSampleRef.current === null) {
+      initialSampleRef.current = validSample;
+    }
     const initialPrompt = initialPromptRef.current;
+    const initialSample = initialSampleRef.current;
 
     const controller = new AbortController();
     async function hydrate() {
@@ -260,9 +268,14 @@ export function useChatSession({
         return;
       }
       setHydrated(true);
-      if (initialPrompt) {
+      if (initialPrompt || initialSample) {
         initialPromptRef.current = "";
-        void runTurnRef.current?.({ text: initialPrompt });
+        initialSampleRef.current = "";
+        void runTurnRef.current?.({
+          text: initialPrompt || DEFAULT_IMAGE_PROMPT,
+          imageRef: initialSample || null,
+          imageUrl: initialSample ? resolveApiAssetUrl(`/api/uploads/${initialSample}`) : null,
+        });
       }
     });
 

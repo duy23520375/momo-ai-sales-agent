@@ -405,6 +405,7 @@ export function ChatPanel({ open }: { open: boolean }) {
           messages={chat.messages}
           isStreaming={isStreaming}
           onSelectPrompt={sendPrompt}
+          onPrefillInput={setInput}
           onRetryLast={chat.retryLast}
           onSimulatePayment={chat.simulateOrderPayment}
         />

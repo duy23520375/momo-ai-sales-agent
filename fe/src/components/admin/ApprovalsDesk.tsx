@@ -84,6 +84,9 @@ interface ApprovalsDeskProps {
   statusFilter: string;
   onStatusFilterChange: (next: string) => void;
   compactLayout?: boolean;
+  focusOrderCode?: string | null;
+  onInspectOrder?: (orderCode: string) => void;
+  onInspectTrace?: (keyword: string) => void;
 }
 
 interface ApprovalDraft {
@@ -100,10 +103,17 @@ export function ApprovalsDesk({
   statusFilter,
   onStatusFilterChange,
   compactLayout = false,
+  focusOrderCode,
+  onInspectOrder,
+  onInspectTrace,
 }: ApprovalsDeskProps) {
   const [draft, setDraft] = useState<ApprovalDraft | null>(null);
-  const [activeCode, setActiveCode] = useState<string | null>(() => items[0]?.code ?? null);
+  const [activeCode, setActiveCode] = useState<string | null>(() => {
+    const focused = focusOrderCode ? items.find((it) => it.order_code === focusOrderCode) : null;
+    return focused?.code ?? items[0]?.code ?? null;
+  });
   const [prevFilter, setPrevFilter] = useState(statusFilter);
+  const [prevFocusOrder, setPrevFocusOrder] = useState(focusOrderCode ?? null);
   const decisionLockRef = useRef(false);
   const [preview, setPreview] = useState<DiscountPreviewResponse | null>(null);
   const [busyDecision, setBusyDecision] = useState<"approved" | "rejected" | null>(null);
@@ -119,8 +129,20 @@ export function ApprovalsDesk({
     setDraft(null);
     setFeedback(null);
   }
+  if ((focusOrderCode ?? null) !== prevFocusOrder) {
+    setPrevFocusOrder(focusOrderCode ?? null);
+    if (focusOrderCode) {
+      const target = items.find((it) => it.order_code === focusOrderCode);
+      if (target) {
+        setActiveCode(target.code);
+        setDraft(null);
+        setFeedback(null);
+      }
+    }
+  }
   if (activeCode === null && items.length > 0 && !draft) {
-    setActiveCode(items[0].code);
+    const focused = focusOrderCode ? items.find((it) => it.order_code === focusOrderCode) : null;
+    setActiveCode(focused?.code ?? items[0].code);
   }
 
   const effectiveCode = draft?.code ?? activeCode;
@@ -414,6 +436,28 @@ export function ApprovalsDesk({
                     ) : null}
                   </div>
                   <p className="text-sm leading-relaxed text-[var(--ink)]">{selected.summary}</p>
+                  {(onInspectTrace || (selected.order_code && onInspectOrder)) ? (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {onInspectTrace ? (
+                        <button
+                          type="button"
+                          onClick={() => onInspectTrace(selected.code)}
+                          className="press inline-flex min-h-8 items-center rounded-full border border-[var(--line-strong)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--plum)] hover:text-[var(--plum-bright)]"
+                        >
+                          Soi X-Ray ca này →
+                        </button>
+                      ) : null}
+                      {selected.order_code && onInspectOrder ? (
+                        <button
+                          type="button"
+                          onClick={() => onInspectOrder(selected.order_code!)}
+                          className="press inline-flex min-h-8 items-center rounded-full border border-[var(--line-strong)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--plum)] hover:text-[var(--plum-bright)]"
+                        >
+                          Mở sổ đơn {selected.order_code} →
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
 
