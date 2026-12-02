@@ -121,3 +121,13 @@ test("Customer chat hides Guardrail/CRM/error chips and technical status jargon 
   assert.doesNotMatch(messageListSrc, /kiểm chứng phản hồi/);
   assert.match(chatPageSrc, /showTechnicalTrace=\{chat\.isArenaMode\}/);
 });
+
+test("Composer preserves right-edge chip scroll fade across viewports and keeps mobile placeholder single-line", () => {
+  const composerSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/Composer.tsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(composerSrc, /sm:\[mask-image:none\]/);
+  assert.match(composerSrc, /\[mask-image:linear-gradient\(to_right,black_calc\(100%-32px\),transparent\)\]/);
+  assert.match(composerSrc, /Nhắn nhu cầu hoặc gửi ảnh\.\.\./);
+});
