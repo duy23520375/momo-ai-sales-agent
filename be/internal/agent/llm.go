@@ -30,6 +30,7 @@ type OpenAICompat struct {
 	APIKey      string
 	Model       string
 	Temperature float64
+	MaxTokens   int
 	Timeout     time.Duration
 	MaxRetries  int
 	ExtraBody   map[string]any
@@ -131,6 +132,9 @@ func (e *RetryableError) Unwrap() error { return e.Err }
 // Generate gọi model một lần (kèm retry như max_retries của LangChain cho 408/409/429/5xx/mạng).
 func (m *OpenAICompat) Generate(ctx context.Context, in []*schema.Message, _ ...model.Option) (*schema.Message, error) {
 	body := map[string]any{"model": m.Model, "messages": toOpenAI(in), "temperature": m.Temperature}
+	if m.MaxTokens > 0 {
+		body["max_tokens"] = m.MaxTokens
+	}
 	if len(m.tools) > 0 {
 		var tools []map[string]any
 		for _, t := range m.tools {
@@ -257,12 +261,73 @@ func ExtractText(content any) string {
 
 // ---- Chuỗi dự phòng (with_fallbacks) ----
 
-// Fallback thử lần lượt từng model, chuyển model kế khi lỗi (như Runnable.with_fallbacks).
-type Fallback struct{ Models []model.ToolCallingChatModel }
+const defaultFallbackCooldown = 45 * time.Second
 
-// WithTools gắn tool cho mọi model trong chuỗi.
+var fallbackInitMu sync.Mutex
+
+type fallbackState struct {
+	mu            sync.Mutex
+	cooldownUntil []time.Time
+}
+
+// Fallback thử lần lượt từng model, chuyển model kế khi lỗi (như Runnable.with_fallbacks)
+// và tạm ngắt model vừa lỗi trong một khoảng Cooldown để các lượt/bước kế bỏ qua độ trễ retry.
+type Fallback struct {
+	Models   []model.ToolCallingChatModel
+	Cooldown time.Duration
+	state    *fallbackState
+}
+
+func (f *Fallback) ensureState() *fallbackState {
+	fallbackInitMu.Lock()
+	defer fallbackInitMu.Unlock()
+	if f.state == nil {
+		f.state = &fallbackState{}
+	}
+	return f.state
+}
+
+func (f *Fallback) cooldownDuration() time.Duration {
+	if f.Cooldown > 0 {
+		return f.Cooldown
+	}
+	return defaultFallbackCooldown
+}
+
+func (f *Fallback) isCooledDown(idx int, now time.Time) bool {
+	st := f.ensureState()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return idx >= 0 && idx < len(st.cooldownUntil) && now.Before(st.cooldownUntil[idx])
+}
+
+func (f *Fallback) markCooldown(idx int, until time.Time) {
+	st := f.ensureState()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if idx < 0 {
+		return
+	}
+	if len(st.cooldownUntil) <= idx {
+		grown := make([]time.Time, idx+1)
+		copy(grown, st.cooldownUntil)
+		st.cooldownUntil = grown
+	}
+	st.cooldownUntil[idx] = until
+}
+
+func (f *Fallback) clearCooldown(idx int) {
+	st := f.ensureState()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if idx >= 0 && idx < len(st.cooldownUntil) {
+		st.cooldownUntil[idx] = time.Time{}
+	}
+}
+
+// WithTools gắn tool cho mọi model trong chuỗi, giữ nguyên trạng thái circuit breaker.
 func (f *Fallback) WithTools(tools []*schema.ToolInfo) (model.ToolCallingChatModel, error) {
-	out := &Fallback{}
+	out := &Fallback{Cooldown: f.Cooldown, state: f.ensureState()}
 	for _, m := range f.Models {
 		mm, err := m.WithTools(tools)
 		if err != nil {
@@ -273,12 +338,33 @@ func (f *Fallback) WithTools(tools []*schema.ToolInfo) (model.ToolCallingChatMod
 	return out, nil
 }
 
-// Generate thử từng model.
+// Generate thử từng model; model đang trong cooldown được bỏ qua ở lượt đầu và chỉ thử lại
+// nếu toàn bộ model dự phòng đều thất bại.
 func (f *Fallback) Generate(ctx context.Context, in []*schema.Message, opts ...model.Option) (*schema.Message, error) {
 	var lastErr error
-	for _, m := range f.Models {
+	var skipped []int
+	now := time.Now()
+	cd := f.cooldownDuration()
+	for i, m := range f.Models {
+		if f.isCooledDown(i, now) {
+			skipped = append(skipped, i)
+			continue
+		}
 		msg, err := m.Generate(ctx, in, opts...)
 		if err == nil {
+			f.clearCooldown(i)
+			return msg, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		f.markCooldown(i, time.Now().Add(cd))
+		lastErr = err
+	}
+	for _, i := range skipped {
+		msg, err := f.Models[i].Generate(ctx, in, opts...)
+		if err == nil {
+			f.clearCooldown(i)
 			return msg, nil
 		}
 		if ctx.Err() != nil {
@@ -683,6 +769,41 @@ func thinking(enabled bool) map[string]any {
 	return map[string]any{"thinking": map[string]any{"type": t}}
 }
 
+func geminiExtraBody(modelName string, enableThinking bool) map[string]any {
+	if enableThinking {
+		return nil
+	}
+	lower := strings.ToLower(strings.TrimSpace(modelName))
+	if strings.HasPrefix(lower, "gemini-2.5-flash") {
+		return map[string]any{"reasoning_effort": "none"}
+	}
+	if strings.HasPrefix(lower, "gemini-2.5-pro") || strings.HasPrefix(lower, "gemini-3") {
+		return map[string]any{"reasoning_effort": "low"}
+	}
+	return nil
+}
+
+func maxTokensFor(enableThinking bool, extra map[string]any, limit int) int {
+	if enableThinking || limit <= 0 {
+		return 0
+	}
+	if extra != nil && extra["reasoning_effort"] == "low" {
+		return 0
+	}
+	return limit
+}
+
+func applyFastFailoverRetries(cands []model.ToolCallingChatModel) {
+	if len(cands) <= 1 {
+		return
+	}
+	for i := 0; i < len(cands)-1; i++ {
+		if oa, ok := cands[i].(*OpenAICompat); ok {
+			oa.MaxRetries = 0
+		}
+	}
+}
+
 func (c LLMConfig) geminiURL() string {
 	if c.GeminiURL != "" {
 		return c.GeminiURL
@@ -698,12 +819,15 @@ func (c LLMConfig) TextModel() model.ToolCallingChatModel {
 	var cands []model.ToolCallingChatModel
 	if c.GLMAPIKey != "" {
 		cands = append(cands, &OpenAICompat{BaseURL: c.GLMBaseURL, APIKey: c.GLMAPIKey, Model: c.GLMModel, Temperature: 0.2,
-			Timeout: c.Timeout, MaxRetries: c.MaxRetries, ExtraBody: thinking(c.GLMThinking)})
+			MaxTokens: maxTokensFor(c.GLMThinking, nil, 1200), Timeout: c.Timeout, MaxRetries: c.MaxRetries, ExtraBody: thinking(c.GLMThinking)})
 	}
 	if c.GoogleAPIKey != "" {
+		gemExtra := geminiExtraBody(c.GeminiModel, c.GLMThinking)
 		cands = append(cands, &OpenAICompat{BaseURL: c.geminiURL(), APIKey: c.GoogleAPIKey, Model: c.GeminiModel,
-			Temperature: 0.2, Timeout: c.Timeout, MaxRetries: c.MaxRetries})
+			Temperature: 0.2, MaxTokens: maxTokensFor(c.GLMThinking, gemExtra, 1200), Timeout: c.Timeout, MaxRetries: c.MaxRetries,
+			ExtraBody: gemExtra})
 	}
+	applyFastFailoverRetries(cands)
 	return pick(cands)
 }
 
@@ -714,7 +838,7 @@ func pick(cands []model.ToolCallingChatModel) model.ToolCallingChatModel {
 	case 1:
 		return cands[0]
 	}
-	return &Fallback{Models: cands}
+	return &Fallback{Models: cands, Cooldown: defaultFallbackCooldown, state: &fallbackState{}}
 }
 
 func (c LLMConfig) visionCandidates(temperature float64, disableThinking bool) []model.ToolCallingChatModel {
@@ -723,19 +847,27 @@ func (c LLMConfig) visionCandidates(temperature float64, disableThinking bool) [
 	if primary == "" {
 		primary = c.GLMModel
 	}
+	think := !disableThinking && c.GLMThinking
+	tokenCap := 1200
+	if disableThinking {
+		tokenCap = 512
+	}
 	if c.GLMAPIKey != "" {
 		cands = append(cands, &OpenAICompat{BaseURL: c.GLMBaseURL, APIKey: c.GLMAPIKey, Model: primary, Temperature: temperature,
-			Timeout: c.VisionTimeout, MaxRetries: c.MaxRetries, ExtraBody: thinking(!disableThinking && c.GLMThinking)})
+			MaxTokens: maxTokensFor(think, nil, tokenCap), Timeout: c.VisionTimeout, MaxRetries: c.MaxRetries, ExtraBody: thinking(think)})
 	}
 	if c.GoogleAPIKey != "" {
+		gemExtra := geminiExtraBody(c.GeminiModel, think)
 		cands = append(cands, &OpenAICompat{BaseURL: c.geminiURL(), APIKey: c.GoogleAPIKey, Model: c.GeminiModel,
-			Temperature: temperature, Timeout: c.VisionTimeout, MaxRetries: c.MaxRetries})
+			Temperature: temperature, MaxTokens: maxTokensFor(think, gemExtra, tokenCap), Timeout: c.VisionTimeout, MaxRetries: c.MaxRetries,
+			ExtraBody: gemExtra})
 	}
 	backup := strings.TrimSpace(c.GLMVisionBackupModel)
 	if c.GLMAPIKey != "" && backup != "" && backup != primary {
 		cands = append(cands, &OpenAICompat{BaseURL: c.GLMBaseURL, APIKey: c.GLMAPIKey, Model: backup, Temperature: temperature,
-			Timeout: c.VisionTimeout, MaxRetries: c.MaxRetries, ExtraBody: thinking(false)})
+			MaxTokens: tokenCap, Timeout: c.VisionTimeout, MaxRetries: c.MaxRetries, ExtraBody: thinking(false)})
 	}
+	applyFastFailoverRetries(cands)
 	return cands
 }
 

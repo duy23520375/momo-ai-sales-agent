@@ -11,8 +11,10 @@ import (
 func TestStaticCORSOnlyRealVercelDomain(t *testing.T) {
 	for origin, want := range map[string]bool{
 		"https://techdesk-kappa.vercel.app":          true,
+		"https://techdesk-ai.vercel.app":             true,
 		"https://evil.vercel.app":                    false,
 		"https://techdesk-kappa.vercel.app.evil.com": false,
+		"https://techdesk-ai.vercel.app.evil.com":    false,
 		"http://localhost:3000":                      true,
 		"https://evil.example":                       false,
 	} {

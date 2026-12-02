@@ -90,6 +90,17 @@ var MockSampleReceipts = map[string]Extraction{
 		TransferTime: sp("24/11/2026 14:40:00"), Memo: sp("DH-0005"), Status: sp("Giao dịch thành công (Mã GD trùng)")},
 }
 
+// IsFraudDemoSampleReceipt trả true cho các ảnh biên lai mẫu kiểm thử chống gian lận
+// (mã GD trùng hoặc sai số tiền) — luôn bị từ chối đối soát nên an toàn trên bản live.
+func IsFraudDemoSampleReceipt(imageRef string) bool {
+	switch business.PyStrip(imageRef) {
+	case "sample:bill_duplicate_txref.png", "sample:bill_wrong_amount_DH0005.png":
+		return true
+	default:
+		return false
+	}
+}
+
 // MockExtraction port nhánh mock của extract_receipt_from_image.
 func MockExtraction(imageRef, shopAccountNo, shopAccountName string) Extraction {
 	ref := business.PyStrip(imageRef)

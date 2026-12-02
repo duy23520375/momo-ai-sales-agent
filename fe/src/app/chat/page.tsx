@@ -54,7 +54,7 @@ export default function ChatPage() {
       <div className="flex h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[var(--paper)]">
       <header className="sticky top-0 z-20 w-full border-b border-[var(--line)] bg-[var(--paper)]/90 px-3 py-2.5 backdrop-blur-xl sm:px-6">
         <div className="mx-auto flex w-full max-w-6xl min-w-0 items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <Link
               href="/"
               aria-label="Về trang chủ TechDesk"
@@ -65,16 +65,16 @@ export default function ChatPage() {
             <Link
               href="/"
               aria-label="TechDesk"
-              className="hidden shrink-0 sm:inline-flex"
+              className="hidden shrink-0 lg:inline-flex"
             >
               <Logo compact />
             </Link>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="font-display truncate text-[15px] font-bold tracking-tight text-[var(--ink)]">
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="font-display shrink-0 whitespace-nowrap text-[15px] font-bold tracking-tight text-[var(--ink)]">
                   Trợ lý TechDesk
                 </h1>
-                <span className="hidden rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--plum)] uppercase sm:inline-flex">
+                <span className="hidden shrink-0 whitespace-nowrap rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--plum)] uppercase md:inline-flex">
                   {chat.isArenaMode ? "Phiên độc lập" : "Trực tuyến"}
                 </span>
               </div>
@@ -114,21 +114,23 @@ export default function ChatPage() {
               </Link>
             ) : null}
 
-            <button
-              type="button"
-              onClick={() => setInspecting((v) => !v)}
-              aria-pressed={inspecting}
-              aria-label="AI Inspector: xem luồng xử lý & Guardrails của Agent"
-              title="AI Inspector"
-              className={`press tap-target flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[var(--plum)] sm:px-3 ${
-                inspecting
-                  ? "border-[var(--plum)] bg-[var(--plum-soft)] text-[var(--plum)]"
-                  : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--line-strong)]"
-              }`}
-            >
-              <ScanSearch className="size-4 text-[var(--plum)]" aria-hidden="true" />
-              <span className="hidden md:inline">AI Inspector</span>
-            </button>
+            {chat.isArenaMode ? (
+              <button
+                type="button"
+                onClick={() => setInspecting((v) => !v)}
+                aria-pressed={inspecting}
+                aria-label="AI Inspector: xem luồng xử lý & Guardrails của Agent"
+                title="AI Inspector"
+                className={`press tap-target flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[var(--plum)] sm:px-3 ${
+                  inspecting
+                    ? "border-[var(--plum)] bg-[var(--plum-soft)] text-[var(--plum)]"
+                    : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--line-strong)]"
+                }`}
+              >
+                <ScanSearch className="size-4 text-[var(--plum)]" aria-hidden="true" />
+                <span className="hidden md:inline">AI Inspector</span>
+              </button>
+            ) : null}
 
             <button
               type="button"
@@ -158,6 +160,7 @@ export default function ChatPage() {
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <div className="flex min-w-0 flex-1 flex-col">
           <MessageList
+            showTechnicalTrace={chat.isArenaMode}
             messages={chat.messages}
             isStreaming={chat.isStreaming}
             onSelectPrompt={chat.sendPrompt}
@@ -188,7 +191,7 @@ export default function ChatPage() {
           />
         </div>
 
-        {inspecting ? (
+        {chat.isArenaMode && inspecting ? (
           <aside
             aria-label="Ngăn AI Inspector"
             className="absolute inset-0 z-10 lg:relative lg:inset-auto lg:w-[23rem] lg:shrink-0 lg:border-l lg:border-[var(--line)]"

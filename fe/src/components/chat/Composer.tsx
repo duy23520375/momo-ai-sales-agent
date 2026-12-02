@@ -47,8 +47,8 @@ const VISION_SAMPLE_CHIPS = [
     prompt: "Nhờ shop đọc danh sách thiết bị trong ảnh này và tính báo giá sỉ B2B giúp mình.",
   },
   {
-    label: "Ảnh bill DH-0005",
-    sampleRef: "sample:bill_valid_DH0005.png",
+    label: "Ảnh bill trùng mã",
+    sampleRef: "sample:bill_duplicate_txref.png",
     prompt:
       "Mình đã chuyển khoản đơn DH-0005 (SĐT 0905000555), nhờ shop kiểm tra ảnh biên lai này giúp mình.",
   },
@@ -184,7 +184,7 @@ export function Composer({
       }`}
     >
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center gap-1.5 overflow-x-auto pr-5 pb-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] [scrollbar-width:none] sm:pr-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden">
           {showQuickChips
             ? QUICK_CHIPS.map((chip) => (
                 <button

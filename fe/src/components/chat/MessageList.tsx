@@ -27,7 +27,49 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getApprovedCheckoutUpdates } from "@/lib/chat-approval-updates";
 import { resolveApiAssetUrl } from "@/lib/sse";
-import type { ChatArtifact, ChatMessageItem } from "@/lib/types";
+import type { ChatArtifact, ChatMessageItem, ToolChipState } from "@/lib/types";
+
+const RUNNING_STATUS_MESSAGES: Record<string, string> = {
+  search_products: "Đang tìm sản phẩm phù hợp trong kho...",
+  search_faq: "Đang xem chính sách bảo hành & đổi trả...",
+  calculate_quote: "Đang tính báo giá & ưu đãi trả góp 0%...",
+  create_order_with_qr: "Đang tạo đơn hàng & mã VietQR...",
+  verify_payment_receipt: "Đang đối chiếu biên lai chuyển khoản...",
+  verify_and_lookup_order: "Đang kiểm tra thông tin đơn hàng...",
+  upsert_support_ticket: "Đang ghi nhận phiếu hỗ trợ bảo hành...",
+  request_owner_approval: "Đang gửi yêu cầu ưu đãi tới chủ shop...",
+};
+
+const SYNTHESIS_STATUS_MESSAGES: Record<string, string> = {
+  calculate_quote: "Đã tính xong giá — đang trình bày báo giá cho bạn...",
+  search_products: "Đã chọn được thiết bị phù hợp — đang soạn tư vấn...",
+  search_faq: "Đã tra xong chính sách — đang tổng hợp câu trả lời...",
+  create_order_with_qr: "Đang hoàn tất thông tin đơn hàng...",
+  verify_payment_receipt: "Đã kiểm tra biên lai — đang gửi kết quả...",
+  verify_and_lookup_order: "Đã tra xong đơn hàng — đang phản hồi cho bạn...",
+  upsert_support_ticket: "Đã tạo phiếu bảo hành — đang gửi thông tin...",
+  request_owner_approval: "Đã gửi yêu cầu tới chủ shop — đang phản hồi...",
+};
+
+function getStreamingStatusText(
+  tools: ToolChipState[] | undefined,
+  hasUserImage: boolean
+): string {
+  if (!tools || tools.length === 0) {
+    return hasUserImage ? "Đang xem ảnh đính kèm của bạn..." : "Đang tìm phương án phù hợp...";
+  }
+  const running = [...tools].reverse().find((t) => t.status === "running");
+  if (running) {
+    return RUNNING_STATUS_MESSAGES[running.name] ?? "Đang chuẩn bị thông tin hỗ trợ...";
+  }
+  const lastDone = [...tools]
+    .reverse()
+    .find((t) => t.status === "done" && t.name !== "save_customer_profile");
+  if (lastDone) {
+    return SYNTHESIS_STATUS_MESSAGES[lastDone.name] ?? "Đang soạn phản hồi cho bạn...";
+  }
+  return "Đang soạn phản hồi cho bạn...";
+}
 
 const WELCOME_SCENARIOS = [
   {
@@ -150,6 +192,8 @@ function UserAttachmentImage({ url }: { url: string }) {
 }
 interface ArtifactRendererProps {
   artifact: ChatArtifact;
+  compact: boolean;
+  onSelectPrompt: (prompt: string) => void;
   onQuickQuote: (sku: string, name: string, outOfStock: boolean) => void;
   onBundleQuote: (prompt: string) => void;
   onSimulatePayment?: (orderCode: string) => Promise<void>;
@@ -158,6 +202,8 @@ interface ArtifactRendererProps {
 
 function ArtifactRenderer({
   artifact,
+  compact,
+  onSelectPrompt,
   onQuickQuote,
   onBundleQuote,
   onSimulatePayment,
@@ -167,6 +213,7 @@ function ArtifactRenderer({
     return (
       <ProductCards
         artifact={artifact}
+        compact={compact}
         onQuickQuote={onQuickQuote}
         onBundleQuote={onBundleQuote}
         disabled={disabled}
@@ -174,7 +221,7 @@ function ArtifactRenderer({
     );
   }
   if (artifact.type === "quote") {
-    return <QuoteTable artifact={artifact} />;
+    return <QuoteTable artifact={artifact} onActionPrompt={onSelectPrompt} disabled={disabled} />;
   }
   if (artifact.type === "qr" || artifact.type === "vietqr") {
     return <QrBlock artifact={artifact} onSimulatePayment={onSimulatePayment} />;
@@ -194,6 +241,8 @@ function ArtifactRenderer({
 interface MessageListProps {
   /** Dạng thu gọn cho khung chat nổi trên cửa hàng (không phải landmark <main>). */
   compact?: boolean;
+  /** Bật chi tiết kỹ thuật (Guardrail, lỗi tool) cho chế độ Arena / Giám khảo. */
+  showTechnicalTrace?: boolean;
   messages: ChatMessageItem[];
   isStreaming: boolean;
   onSelectPrompt: (prompt: string) => void;
@@ -203,6 +252,7 @@ interface MessageListProps {
 
 export function MessageList({
   compact = false,
+  showTechnicalTrace = false,
   messages,
   isStreaming,
   onSelectPrompt,
@@ -323,6 +373,9 @@ export function MessageList({
             );
           }
 
+          const prevMsg = msgIndex > 0 ? messages[msgIndex - 1] : undefined;
+          const prevHasImage = Boolean(prevMsg?.role === "user" && prevMsg.imageUrl);
+
           return (
             <div key={msg.id} className="flex items-start gap-2.5 @lg:gap-3">
               <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[var(--plum)] to-[var(--plum-hover)] text-white shadow-xs">
@@ -347,7 +400,11 @@ export function MessageList({
                     ) : null}
                   </div>
                 ) : null}
-                <ToolChips tools={msg.tools} guardrail={msg.guardrail} />
+                <ToolChips
+                  tools={msg.tools}
+                  guardrail={msg.guardrail}
+                  technical={showTechnicalTrace}
+                />
 
                 <div className="min-w-0 break-words rounded-2xl rounded-tl-sm border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] @lg:px-5 @lg:py-4">
                   {msg.text ? (
@@ -356,7 +413,7 @@ export function MessageList({
                     <div className="flex flex-col gap-2 py-0.5" role="status" aria-live="polite">
                       <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--ink-dim)]">
                         <span className="size-2 animate-pulse rounded-full bg-[var(--plum)]" />
-                        <span>Đang tra cứu dữ liệu &amp; kiểm chứng phản hồi...</span>
+                        <span>{getStreamingStatusText(msg.tools, prevHasImage)}</span>
                       </div>
                       <div className="h-3 w-3/4 animate-pulse rounded-full bg-[var(--surface-warm)]" />
                       <div className="h-3 w-1/2 animate-pulse rounded-full bg-[var(--surface-warm)]" />
@@ -393,6 +450,8 @@ export function MessageList({
                   <ArtifactRenderer
                     key={`${msg.id}-art-${idx}`}
                     artifact={artifact}
+                    compact={compact}
+                    onSelectPrompt={onSelectPrompt}
                     onQuickQuote={handleQuickQuote}
                     onBundleQuote={onSelectPrompt}
                     onSimulatePayment={onSimulatePayment}

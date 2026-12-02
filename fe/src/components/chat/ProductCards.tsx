@@ -15,6 +15,7 @@ import type { ProductsArtifact } from "@/lib/types";
 
 interface ProductCardsProps {
   artifact: ProductsArtifact;
+  compact?: boolean;
   onQuickQuote?: (sku: string, name: string, outOfStock: boolean) => void;
   onBundleQuote?: (prompt: string) => void;
   disabled?: boolean;
@@ -84,16 +85,23 @@ function ProductThumbnail({
 
 export function ProductCards({
   artifact,
+  compact = false,
   onQuickQuote,
   onBundleQuote,
   disabled,
 }: ProductCardsProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const [expanded, setExpanded] = useState(false);
 
   if (!Array.isArray(artifact.items) || !artifact.items.length) {
     return null;
   }
+
+  const useCompactRows = compact && artifact.items.length >= 2;
+  const visibleItems =
+    useCompactRows && !expanded ? artifact.items.slice(0, 3) : artifact.items;
+  const hiddenCount = artifact.items.length - visibleItems.length;
 
   const inStockItems = artifact.items.filter(
     (item) => item.stock > 0 && typeof item.price === "number"
@@ -173,16 +181,81 @@ export function ProductCards({
         </div>
       </div>
 
-      <div className={cn(
-        "grid grid-cols-1 gap-3",
-        artifact.items.length === 1 ? "max-w-md" : "@lg:grid-cols-2"
-      )}>
-      {artifact.items.map((item) => {
+      <div
+        className={cn(
+          useCompactRows
+            ? "flex flex-col gap-2"
+            : cn("grid grid-cols-1 gap-3", artifact.items.length === 1 ? "max-w-md" : "@lg:grid-cols-2")
+        )}
+      >
+      {visibleItems.map((item) => {
         const outOfStock = item.stock <= 0;
         const related = Array.isArray(item.related) ? item.related : [];
         const replacements = related.filter((rel) => rel.rel === "REPLACES");
         const accessories = related.filter((rel) => rel.rel !== "REPLACES");
         const safePrice = typeof item.price === "number" ? item.price : 0;
+        if (useCompactRows) {
+          const fallbackSrc = `/products/${item.sku}.webp`;
+          const thumbSrc = item.image_url || fallbackSrc;
+          return (
+            <div
+              key={item.sku}
+              className="flex items-center gap-2.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
+            >
+              <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--surface-warm)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={thumbSrc}
+                  alt={item.name}
+                  loading="eager"
+                  className={cn("size-full object-cover", outOfStock && "opacity-60 grayscale-[35%]")}
+                />
+                <span className="absolute bottom-1 left-1 rounded bg-black/80 px-1 py-px font-mono text-[9.5px] font-semibold text-white">
+                  {item.sku}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="line-clamp-2 text-[13px] leading-snug font-semibold text-[var(--ink)]">
+                  {item.name}
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm font-bold text-[var(--plum)] tabular-nums">
+                    {safePrice.toLocaleString("vi-VN")}₫
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-px text-[10.5px] font-medium",
+                      outOfStock
+                        ? "bg-rose-50 text-rose-700"
+                        : "bg-emerald-50 text-emerald-700"
+                    )}
+                  >
+                    {outOfStock ? "Hết hàng" : `Còn ${item.stock}`}
+                  </span>
+                </div>
+                {replacements.length > 0 || accessories.length > 0 ? (
+                  <p className="mt-0.5 truncate text-[11px] text-[var(--ink-dim)]">
+                    {replacements.length > 0
+                      ? `Thay thế: ${replacements.map((r) => r.sku).join(", ")}`
+                      : `Kèm: ${accessories.map((r) => `${r.name} (${r.sku})`).join(", ")}`}
+                  </p>
+                ) : null}
+              </div>
+              {onQuickQuote ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={disabled}
+                  onClick={() => onQuickQuote(item.sku, item.name, outOfStock)}
+                  className="h-7 shrink-0 rounded-full border-[var(--plum-border)] bg-[var(--plum-soft)]/70 px-2.5 text-[11px] font-semibold text-[var(--plum)] hover:bg-[var(--plum)] hover:text-white"
+                >
+                  {outOfStock ? "Thay thế" : "Báo giá"}
+                </Button>
+              ) : null}
+            </div>
+          );
+        }
         return (
           <Card
             key={item.sku}
@@ -254,6 +327,15 @@ export function ProductCards({
         );
       })}
       </div>
+      {hiddenCount > 0 ? (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="press self-start rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--ink-dim)] hover:border-[var(--plum)] hover:text-[var(--plum)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+        >
+          Xem thêm {hiddenCount} thiết bị khác
+        </button>
+      ) : null}
     </div>
   );
 }

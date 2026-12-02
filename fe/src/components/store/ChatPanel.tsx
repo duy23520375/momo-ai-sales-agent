@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   ArrowRight,
   Bot,
@@ -13,13 +13,11 @@ import {
   Minus,
   PackageCheck,
   RotateCcw,
-  ScanSearch,
   Sparkles,
   X,
 } from "lucide-react";
 import { motion } from "motion/react";
 
-import { AiInspector } from "@/components/chat/AiInspector";
 import { Composer } from "@/components/chat/Composer";
 import { DemoCodeForm } from "@/components/chat/DemoCodeForm";
 import { MessageList } from "@/components/chat/MessageList";
@@ -194,11 +192,6 @@ export function ChatPanel({ open }: { open: boolean }) {
     },
   });
 
-  const [inspecting, setInspecting] = useState(false);
-  const inspectingRef = useRef(false);
-  useEffect(() => {
-    inspectingRef.current = inspecting;
-  }, [inspecting]);
   const { isStreaming, hydrated, sendPrompt, sendSample, sendFile, attachFile, selectSample, setInput } =
     chat;
 
@@ -251,11 +244,6 @@ export function ChatPanel({ open }: { open: boolean }) {
     }, 120);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") {
-        return;
-      }
-      // Escape đóng lớp AI Inspector trước, lần sau mới thu nhỏ khung chat.
-      if (inspectingRef.current) {
-        setInspecting(false);
         return;
       }
       chatWidget.close();
@@ -343,21 +331,6 @@ export function ChatPanel({ open }: { open: boolean }) {
           </button>
           <button
             type="button"
-            onClick={() => setInspecting((v) => !v)}
-            aria-pressed={inspecting}
-            aria-label="AI Inspector: xem Agent đã làm gì"
-            title="AI Inspector"
-            className={cn(
-              "press tap-target flex size-9 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--plum)]",
-              inspecting
-                ? "bg-[var(--plum-soft)] text-[var(--plum)]"
-                : "text-[var(--ink-dim)] hover:bg-[var(--surface-warm)] hover:text-[var(--ink)]"
-            )}
-          >
-            <ScanSearch className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
             onClick={chat.resetSession}
             aria-label="Bắt đầu cuộc trò chuyện mới"
             title="Cuộc trò chuyện mới"
@@ -378,7 +351,6 @@ export function ChatPanel({ open }: { open: boolean }) {
           <button
             type="button"
             onClick={() => {
-              setInspecting(false);
               chatWidget.close();
             }}
             aria-label="Thu nhỏ khung chat"
@@ -436,9 +408,6 @@ export function ChatPanel({ open }: { open: boolean }) {
           onRetryLast={chat.retryLast}
           onSimulatePayment={chat.simulateOrderPayment}
         />
-        {inspecting ? (
-          <AiInspector messages={chat.messages} onClose={() => setInspecting(false)} />
-        ) : null}
       </div>
 
       {!wideDesktop && totalShortlistQty > 0 ? (

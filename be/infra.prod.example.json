@@ -7,10 +7,12 @@
 	},
 	"cors": {
 		"allow_origins_with_credentials": [
-			"https://techdesk-kappa.vercel.app"
+			"https://techdesk-kappa.vercel.app",
+			"https://techdesk-ai.vercel.app"
 		],
 		"allow_origins_without_credentials": [
-			"https://techdesk-kappa.vercel.app"
+			"https://techdesk-kappa.vercel.app",
+			"https://techdesk-ai.vercel.app"
 		]
 	}
 }

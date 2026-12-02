@@ -16,6 +16,28 @@ export const TOOL_LABELS: Record<string, string> = {
   request_owner_approval: "Trình chủ shop duyệt",
 };
 
+const CUSTOMER_RUNNING_LABELS: Record<string, string> = {
+  search_products: "Đang tìm sản phẩm phù hợp",
+  search_faq: "Đang xem chính sách & bảo hành",
+  calculate_quote: "Đang tính báo giá & ưu đãi",
+  create_order_with_qr: "Đang tạo đơn hàng",
+  verify_payment_receipt: "Đang kiểm tra biên lai",
+  verify_and_lookup_order: "Đang kiểm tra đơn hàng",
+  upsert_support_ticket: "Đang tạo phiếu bảo hành",
+  request_owner_approval: "Đang gửi yêu cầu ưu đãi",
+};
+
+const CUSTOMER_DONE_LABELS: Record<string, string> = {
+  search_products: "Đã tìm trong kho sản phẩm",
+  search_faq: "Đã tra chính sách cửa hàng",
+  calculate_quote: "Đã tính giá & trả góp",
+  create_order_with_qr: "Đã tạo đơn & mã thanh toán",
+  verify_payment_receipt: "Đã đối chiếu biên lai",
+  verify_and_lookup_order: "Đã tra cứu đơn hàng",
+  upsert_support_ticket: "Đã ghi nhận phiếu bảo hành",
+  request_owner_approval: "Đã gửi chủ shop xem xét",
+};
+
 const VIOLATION_LABELS: Record<string, string> = {
   ungrounded_amount: "Số tiền chưa khớp dữ liệu kho",
   unknown_sku: "Mã sản phẩm ngoài danh mục",
@@ -74,21 +96,34 @@ function formatViolations(violations: string[]): string {
 interface ToolChipsProps {
   tools?: ToolChipState[];
   guardrail?: GuardrailResult | null;
+  technical?: boolean;
 }
 
-export function ToolChips({ tools, guardrail }: ToolChipsProps) {
-  const hasTools = Boolean(tools && tools.length > 0);
-  if (!hasTools && !guardrail) {
+export function ToolChips({ tools, guardrail, technical = false }: ToolChipsProps) {
+  const visibleTools = technical
+    ? (tools ?? [])
+    : (tools ?? []).filter((tool) => tool.name !== "save_customer_profile" && tool.status !== "error");
+  const showGuardrail = Boolean(technical && guardrail);
+  if (visibleTools.length === 0 && !showGuardrail) {
     return null;
   }
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {tools?.map((tool, idx) => {
-        const label = TOOL_LABELS[tool.name] ?? "Tác vụ hỗ trợ";
+      {visibleTools.map((tool, idx) => {
         const isError = tool.status === "error";
         const isRunning = tool.status === "running";
+        const label = technical
+          ? (TOOL_LABELS[tool.name] ?? "Tác vụ hỗ trợ")
+          : isRunning
+            ? (CUSTOMER_RUNNING_LABELS[tool.name] ?? TOOL_LABELS[tool.name] ?? "Đang hỗ trợ")
+            : (CUSTOMER_DONE_LABELS[tool.name] ?? TOOL_LABELS[tool.name] ?? "Đã xử lý");
         const localizedSummary = formatToolSummary(tool.summary);
+        const showSummary = technical
+          ? Boolean(localizedSummary)
+          : Boolean(
+              tool.status === "done" && localizedSummary && localizedSummary !== "Hoàn tất"
+            );
         return (
           <Badge
             key={`${tool.name}-${idx}`}
@@ -103,14 +138,14 @@ export function ToolChips({ tools, guardrail }: ToolChipsProps) {
             {tool.status === "done" ? <Check className="size-3 text-emerald-600" /> : null}
             {isError ? <X className="size-3" /> : null}
             <span className={cn(!isError && "text-[var(--ink)]")}>{label}</span>
-            {localizedSummary ? (
+            {showSummary ? (
               <span className="font-normal text-[var(--ink-dim)]">· {localizedSummary}</span>
             ) : null}
           </Badge>
         );
       })}
 
-      {guardrail ? (
+      {showGuardrail && guardrail ? (
         <Badge
           variant={guardrail.passed ? "outline" : "destructive"}
           className={cn(

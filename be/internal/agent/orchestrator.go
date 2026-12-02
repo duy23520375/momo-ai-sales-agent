@@ -479,14 +479,75 @@ func (r *Runner) draftDiscounts(ctx context.Context, tc *turnCtx, id Identity, r
 	return tc.drafts
 }
 
-// preparePrompt port _prepare_prompt_messages: nạp ảnh base64 cho lượt hiện tại và bỏ message tool
-// mồ côi (phòng thủ nếu dữ liệu lịch sử cũ bị thiếu assistant tool_calls).
+func stripToolArtifact(out map[string]any) map[string]any {
+	if out == nil {
+		return nil
+	}
+	if _, has := out["artifact"]; !has {
+		return out
+	}
+	slim := make(map[string]any, len(out)-1)
+	for k, v := range out {
+		if k != "artifact" {
+			slim[k] = v
+		}
+	}
+	return slim
+}
+
+var compactHistoricalItemKeys = []string{"sku", "name", "price", "stock", "category", "id", "question"}
+
+func compactHistoricalToolContent(raw string) string {
+	if len(raw) <= 500 && !strings.Contains(raw, `"artifact"`) {
+		return raw
+	}
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil || m == nil {
+		return raw
+	}
+	delete(m, "artifact")
+	if items, ok := m["items"].([]any); ok {
+		compactItems := make([]any, 0, len(items))
+		for _, it := range items {
+			im, ok := it.(map[string]any)
+			if !ok {
+				compactItems = append(compactItems, it)
+				continue
+			}
+			slim := make(map[string]any, len(compactHistoricalItemKeys)+1)
+			for _, k := range compactHistoricalItemKeys {
+				if v, exists := im[k]; exists {
+					slim[k] = v
+				}
+			}
+			if ans, ok := im["answer"].(string); ok {
+				slim["answer"] = business.TruncateRunes(ans, 160)
+			}
+			compactItems = append(compactItems, slim)
+		}
+		m["items"] = compactItems
+	}
+	return pyJSON(m)
+}
+
+// preparePrompt port _prepare_prompt_messages: nạp ảnh base64 cho lượt hiện tại, thu gọn
+// ToolMessage cũ từ >= 3 lượt trước (không sửa st.Messages) và bỏ message tool mồ côi.
 func (r *Runner) preparePrompt(msgs []*schema.Message) ([]*schema.Message, bool) {
 	last := -1
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if isRealHuman(msgs[i]) {
 			last = i
 			break
+		}
+	}
+	humanTurnsAfter := make([]int, len(msgs))
+	humansSeen := 0
+	for i := len(msgs) - 1; i >= 0; i-- {
+		humanTurnsAfter[i] = humansSeen
+		if isRealHuman(msgs[i]) {
+			humansSeen++
 		}
 	}
 	out := make([]*schema.Message, 0, len(msgs))
@@ -501,6 +562,15 @@ func (r *Runner) preparePrompt(msgs []*schema.Message) ([]*schema.Message, bool)
 			}
 		}
 		if m.Role == schema.Tool && (m.ToolCallID == "" || !declaredCalls[m.ToolCallID]) {
+			continue
+		}
+		if m.Role == schema.Tool && humanTurnsAfter[i] >= 3 && (len(m.Content) > 500 || strings.Contains(m.Content, `"artifact"`)) {
+			out = append(out, &schema.Message{
+				Role:       schema.Tool,
+				Content:    compactHistoricalToolContent(m.Content),
+				ToolCallID: m.ToolCallID,
+				ToolName:   m.ToolName,
+			})
 			continue
 		}
 		if m.Role == schema.User && i != last {
@@ -794,7 +864,7 @@ func (r *Runner) toolsStep(ctx context.Context, st *State, id Identity, turnID s
 		norm := guardrails.Normalize(out)
 		ok, _ := norm["ok"].(bool)
 		results[i] = result{
-			msg: &schema.Message{Role: schema.Tool, Content: pyJSON(out), ToolCallID: call.ID, ToolName: call.Function.Name},
+			msg: &schema.Message{Role: schema.Tool, Content: pyJSON(stripToolArtifact(out)), ToolCallID: call.ID, ToolName: call.Function.Name},
 			rec: Record{TurnID: turnID, ToolCallID: call.ID, Name: call.Function.Name, OK: ok, Output: norm},
 		}
 	}

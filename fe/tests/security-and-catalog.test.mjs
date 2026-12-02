@@ -67,4 +67,57 @@ test("MessageList and Composer expose all 5 BGK quick-try scenarios (#11)", () =
   assert.match(messageListSrc, /CHG-002/);
   assert.match(composerSrc, /CHG-002/);
   assert.match(composerSrc, /0905000555/);
+  assert.match(composerSrc, /sample:bill_duplicate_txref\.png/);
+  assert.doesNotMatch(composerSrc, /sample:bill_valid_DH0005\.png/);
+});
+
+test("AI Inspector is removed from customer ChatPanel and gated to arena mode on /chat", () => {
+  const chatPanelSrc = readFileSync(
+    resolve(__dirname, "../src/components/store/ChatPanel.tsx"),
+    "utf8"
+  );
+  const chatPageSrc = readFileSync(
+    resolve(__dirname, "../src/app/chat/page.tsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(chatPanelSrc, /AiInspector/);
+  assert.match(chatPageSrc, /chat\.isArenaMode\s*\?\s*\(/);
+  assert.match(chatPageSrc, /chat\.isArenaMode\s*&&\s*inspecting/);
+});
+
+test("QuoteTable, TicketCard, and ApprovalCard preserve codes and checkout CTA", () => {
+  const quoteSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/QuoteTable.tsx"),
+    "utf8"
+  );
+  const ticketSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/TicketCard.tsx"),
+    "utf8"
+  );
+  const approvalSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/ApprovalCard.tsx"),
+    "utf8"
+  );
+  assert.match(quoteSrc, /Chốt đơn báo giá này/);
+  assert.doesNotMatch(ticketSrc, /truncate[^>]*>\s*Phiếu bảo hành/);
+  assert.doesNotMatch(approvalSrc, /truncate[^>]*>\s*Phê duyệt/);
+});
+
+test("Customer chat hides Guardrail/CRM/error chips and technical status jargon outside arena mode", () => {
+  const toolChipsSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/ToolChips.tsx"),
+    "utf8"
+  );
+  const messageListSrc = readFileSync(
+    resolve(__dirname, "../src/components/chat/MessageList.tsx"),
+    "utf8"
+  );
+  const chatPageSrc = readFileSync(
+    resolve(__dirname, "../src/app/chat/page.tsx"),
+    "utf8"
+  );
+  assert.match(toolChipsSrc, /showGuardrail\s*=\s*Boolean\(technical\s*&&\s*guardrail\)/);
+  assert.match(toolChipsSrc, /save_customer_profile/);
+  assert.doesNotMatch(messageListSrc, /kiểm chứng phản hồi/);
+  assert.match(chatPageSrc, /showTechnicalTrace=\{chat\.isArenaMode\}/);
 });
