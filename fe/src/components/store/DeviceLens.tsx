@@ -59,9 +59,11 @@ export function DeviceLensBar({ skus }: { skus: string[] }) {
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[var(--ink)]">Ống kính tương thích</p>
             <p className="mt-0.5 text-[13px] leading-snug text-[var(--ink-dim)]">
-              {active && lens.fromProfile
-                ? `Đang soi theo máy trong hồ sơ: ${lens.deviceLabel}.`
-                : "Chọn máy bạn đang dùng, mỗi thẻ sẽ báo cắm thẳng được hay cần thêm phụ kiện."}
+              {active && lens.source === "chat"
+                ? `Đang tự động soi theo máy vừa hỏi trong chat: ${lens.deviceLabel}.`
+                : active && lens.fromProfile
+                  ? `Đang soi theo máy trong hồ sơ: ${lens.deviceLabel}.`
+                  : "Chọn máy bạn đang dùng, mỗi thẻ sẽ báo cắm thẳng được hay cần thêm phụ kiện."}
             </p>
           </div>
         </div>

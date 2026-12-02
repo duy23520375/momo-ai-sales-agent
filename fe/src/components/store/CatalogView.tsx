@@ -226,6 +226,7 @@ export function CatalogView() {
   const lens = useDeviceLens();
   const shelfAnchorRef = useRef<HTMLDivElement>(null);
   const lastScrolledRevRef = useRef(0);
+  const lastChatLensKeyRef = useRef<string | null>(null);
 
   const category = params.get("danh-muc") ?? "";
   const sort = (SORTS.find((s) => s.key === params.get("sap-xep"))?.key ?? "noi-bat") as SortKey;
@@ -306,24 +307,63 @@ export function CatalogView() {
   const primarySkuSet = useMemo(() => new Set(coShop.skus), [coShop.skus]);
   const relatedSkuSet = useMemo(() => new Set(coShop.relatedSkus), [coShop.relatedSkus]);
 
-  // Khi AI trong ChatWidget vừa trả sản phẩm mới: tự cuộn kệ hàng tới vùng Spotlight để khách thấy ngay.
+  // Khi AI trong ChatWidget vừa trả sản phẩm mới: đợi danh mục sẵn sàng rồi cuộn thẳng xuống vùng ảnh sản phẩm.
   useEffect(() => {
     if (
+      catalog.status !== "ready" ||
       !coShop.filterActive ||
       coShop.skus.length === 0 ||
       coShop.revision === lastScrolledRevRef.current
     ) {
       return;
     }
-    lastScrolledRevRef.current = coShop.revision;
+    // Chỉ đánh dấu khi đã cuộn thật: nếu dependency đổi ngay sau mount, cleanup hủy timer
+    // và lượt effect kế tiếp vẫn phải cuộn lại (không bỏ lỡ lượt chiếu sản phẩm từ chat).
+    const revision = coShop.revision;
+    let rafId = 0;
     const timer = window.setTimeout(() => {
-      shelfAnchorRef.current?.scrollIntoView({
-        behavior: reduce ? "auto" : "smooth",
-        block: "start",
+      rafId = window.requestAnimationFrame(() => {
+        lastScrolledRevRef.current = revision;
+        shelfAnchorRef.current?.scrollIntoView({
+          behavior: reduce ? "auto" : "smooth",
+          block: "start",
+        });
       });
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [coShop.filterActive, coShop.skus.length, coShop.revision, reduce]);
+    }, 100);
+    return () => {
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [catalog.status, coShop.filterActive, coShop.skus.length, coShop.revision, reduce]);
+
+  // Khi khách chỉ hỏi tương thích theo máy trong chat (chưa lọc SKU riêng): cuộn tới thanh Ống kính + lưới ảnh sản phẩm.
+  useEffect(() => {
+    if (
+      catalog.status !== "ready" ||
+      lens.source !== "chat" ||
+      lens.status !== "ready" ||
+      !lens.deviceKey ||
+      coShop.filterActive ||
+      lastChatLensKeyRef.current === lens.deviceKey
+    ) {
+      return;
+    }
+    const deviceKey = lens.deviceKey;
+    let rafId = 0;
+    const timer = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(() => {
+        lastChatLensKeyRef.current = deviceKey;
+        shelfAnchorRef.current?.scrollIntoView({
+          behavior: reduce ? "auto" : "smooth",
+          block: "start",
+        });
+      });
+    }, 100);
+    return () => {
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [catalog.status, lens.source, lens.status, lens.deviceKey, coShop.filterActive, reduce]);
 
   const results = useMemo(() => {
     if (coShop.filterActive && coShop.skus.length > 0) {
@@ -612,9 +652,9 @@ export function CatalogView() {
         </div>
       </div>
 
-      <DeviceLensBar skus={shelfSkus} />
-
       <div ref={shelfAnchorRef} id="ke-hang-ai" className="scroll-mt-48" />
+
+      <DeviceLensBar skus={shelfSkus} />
 
       {coShop.skus.length > 0 ? (
         <div

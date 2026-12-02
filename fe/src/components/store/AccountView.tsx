@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import {
@@ -33,6 +33,8 @@ import { cn } from "@/lib/utils";
 import { chatWidget } from "./chat-widget";
 import { AuroraBackdrop } from "./effects";
 import { FormAlert, PasswordField, SubmitButton, TextField } from "./form-fields";
+import { useReducedMotionSafe } from "./Reveal";
+import { useStoreAutopilot } from "./store-autopilot";
 
 type OrdersState =
   | { status: "loading"; items: CustomerOrder[]; error: null }
@@ -69,7 +71,10 @@ const PANEL_CLASS = "edge-glow relative rounded-3xl bg-[var(--surface)]/85 p-5 b
 
 /* ───────────────────────────── Đơn hàng ───────────────────────────── */
 
-function useMyOrders(customerId: number): OrdersState & { retry: () => void } {
+function useMyOrders(
+  customerId: number,
+  refreshNonce: number
+): OrdersState & { retry: () => void } {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<OrdersState>({ status: "loading", items: [], error: null });
 
@@ -88,7 +93,7 @@ function useMyOrders(customerId: number): OrdersState & { retry: () => void } {
       }
     );
     return () => controller.abort();
-  }, [customerId, attempt]);
+  }, [customerId, attempt, refreshNonce]);
 
   return {
     ...state,
@@ -179,15 +184,37 @@ function OrderCareActions({ order }: { order: CustomerOrder }) {
   );
 }
 
-function OrderRow({ order }: { order: CustomerOrder }) {
+function OrderRow({
+  order,
+  highlighted = false,
+}: {
+  order: CustomerOrder;
+  highlighted?: boolean;
+}) {
   const itemCount = order.items.reduce((n, it) => n + (Number(it.qty) || 0), 0);
   return (
-    <li className="rounded-2xl border border-[var(--line)] bg-[var(--paper)]/60 p-4 sm:p-5">
+    <li
+      id={`order-${order.order_code.toUpperCase()}`}
+      className={cn(
+        "scroll-mt-32 rounded-2xl border p-4 transition-colors sm:p-5",
+        highlighted
+          ? "border-[var(--plum)] bg-[var(--plum-soft)]/25 ring-2 ring-[var(--plum)]/20"
+          : "border-[var(--line)] bg-[var(--paper)]/60"
+      )}
+    >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <p className="font-mono text-sm font-semibold text-[var(--ink)]" translate="no">
-            {order.order_code}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-mono text-sm font-semibold text-[var(--ink)]" translate="no">
+              {order.order_code}
+            </p>
+            {highlighted ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--plum-border)] bg-[var(--plum-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--plum)]">
+                <Bot className="size-3" aria-hidden="true" />
+                Đơn vừa thao tác trong chat
+              </span>
+            ) : null}
+          </div>
           <p className="mt-0.5 text-[13px] text-[var(--ink-faint)]">
             {formatDate(order.created_at)} · {itemCount} sản phẩm ·{" "}
             {formatPaymentMethod(order.payment_method, order.installment_months)}
@@ -224,8 +251,48 @@ function OrderRow({ order }: { order: CustomerOrder }) {
   );
 }
 
-function OrdersPanel({ customerId }: { customerId: number }) {
-  const orders = useMyOrders(customerId);
+function OrdersPanel({
+  customerId,
+  focusedOrderCode,
+  orderEventNonce,
+}: {
+  customerId: number;
+  focusedOrderCode: string | null;
+  orderEventNonce: number;
+}) {
+  const orders = useMyOrders(customerId, orderEventNonce);
+  const reduce = useReducedMotionSafe();
+  const lastScrolledKeyRef = useRef("");
+
+  useEffect(() => {
+    if (orders.status !== "ready") {
+      return;
+    }
+    const targetId = focusedOrderCode
+      ? `order-${focusedOrderCode.toUpperCase()}`
+      : orderEventNonce > 0
+        ? "account-tabs"
+        : "";
+    if (!targetId) {
+      return;
+    }
+    const scrollKey = `${targetId}:${orderEventNonce}:${orders.items.length}`;
+    if (lastScrolledKeyRef.current === scrollKey) {
+      return;
+    }
+    const el = document.getElementById(targetId);
+    if (!el) {
+      return;
+    }
+    lastScrolledKeyRef.current = scrollKey;
+    const timer = window.setTimeout(() => {
+      el.scrollIntoView({
+        behavior: reduce ? "auto" : "smooth",
+        block: focusedOrderCode ? "center" : "start",
+      });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [orders.status, orders.items.length, focusedOrderCode, orderEventNonce, reduce]);
 
   if (orders.status === "loading") {
     return (
@@ -281,7 +348,14 @@ function OrdersPanel({ customerId }: { customerId: number }) {
   return (
     <ul className="space-y-3">
       {orders.items.map((order) => (
-        <OrderRow key={order.order_code} order={order} />
+        <OrderRow
+          key={order.order_code}
+          order={order}
+          highlighted={
+            Boolean(focusedOrderCode) &&
+            order.order_code.toUpperCase() === focusedOrderCode?.toUpperCase()
+          }
+        />
       ))}
     </ul>
   );
@@ -484,9 +558,39 @@ function KnownFact({ icon: Icon, label, value }: { icon: typeof Phone; label: st
 const TAB_CLASS =
   "press relative z-10 inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold sm:gap-2 sm:px-4 sm:text-sm whitespace-nowrap text-[var(--ink-dim)] transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] data-[active]:text-white sm:flex-none";
 
+type AccountTabKey = "orders" | "profile" | "security";
+
+function parseAccountTab(raw: string | null): AccountTabKey {
+  if (raw === "profile" || raw === "security") {
+    return raw;
+  }
+  return "orders";
+}
+
 export function AccountView() {
   const session = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const autopilot = useStoreAutopilot();
+
+  const urlTab = searchParams.get("tab");
+  const urlOrder = searchParams.get("order")?.trim().toUpperCase() || null;
+  const focusedOrderCode = urlOrder ?? autopilot.focusedOrderCode;
+  const syncKey = `${urlTab ?? ""}|${urlOrder ?? ""}|${autopilot.orderEventNonce}`;
+
+  const [activeTab, setActiveTab] = useState<AccountTabKey>(() =>
+    urlOrder ? "orders" : parseAccountTab(urlTab)
+  );
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
+    const nextTab: AccountTabKey =
+      urlOrder || autopilot.orderEventNonce > 0 ? "orders" : parseAccountTab(urlTab);
+    if (activeTab !== nextTab) {
+      setActiveTab(nextTab);
+    }
+  }
 
   if (session.status === "loading") {
     return (
@@ -607,7 +711,16 @@ export function AccountView() {
         </aside>
       </div>
 
-      <Tabs.Root defaultValue="orders" className="mt-6">
+      <Tabs.Root
+        id="account-tabs"
+        value={activeTab}
+        onValueChange={(val) => {
+          if (val === "orders" || val === "profile" || val === "security") {
+            setActiveTab(val);
+          }
+        }}
+        className="mt-6 scroll-mt-24"
+      >
         <Tabs.List
           aria-label="Quản lý tài khoản"
           className="relative flex w-full gap-1 overflow-x-auto rounded-full border border-[var(--line)] bg-[rgb(var(--tint)/0.05)] p-1 sm:inline-flex sm:w-auto"
@@ -629,7 +742,11 @@ export function AccountView() {
 
         <Tabs.Panel value="orders" className={cn(PANEL_CLASS, "mt-4 focus-visible:outline-2 focus-visible:outline-[var(--plum)]")}>
           <h2 className="mb-4 text-lg font-bold text-[var(--ink)]">Đơn hàng của tôi</h2>
-          <OrdersPanel customerId={customer.id} />
+          <OrdersPanel
+            customerId={customer.id}
+            focusedOrderCode={focusedOrderCode}
+            orderEventNonce={autopilot.orderEventNonce}
+          />
         </Tabs.Panel>
         <Tabs.Panel value="profile" className={cn(PANEL_CLASS, "mt-4 focus-visible:outline-2 focus-visible:outline-[var(--plum)]")}>
           <h2 className="mb-4 text-lg font-bold text-[var(--ink)]">Thông tin cá nhân</h2>

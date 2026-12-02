@@ -4,6 +4,7 @@ import type {
   ChatHistoryMessageOut,
   ChatMessageItem,
   OrderArtifact,
+  OrderPaymentStatusResponse,
   QrArtifact,
 } from "./types";
 
@@ -190,4 +191,127 @@ export function mergeApprovalUpdates(
     return { ...message, artifacts };
   });
   return changed ? updated : messages;
+}
+
+export type OrderStatusPatch = Pick<
+  OrderPaymentStatusResponse,
+  "order_code" | "payment_status" | "order_status"
+> &
+  Partial<Pick<OrderPaymentStatusResponse, "allow_simulation" | "total" | "discount">>;
+
+/** Cập nhật trạng thái thanh toán/tổng tiền vào các thẻ `order` và `qr` của cùng mã đơn. */
+export function applyOrderStatusToMessages(
+  messages: ChatMessageItem[],
+  update: OrderStatusPatch
+): { messages: ChatMessageItem[]; changed: boolean } {
+  const { order_code, payment_status, order_status, allow_simulation, total, discount } = update;
+  let changed = false;
+  const next = messages.map((msg) => {
+    if (!msg.artifacts?.length) {
+      return msg;
+    }
+    let msgChanged = false;
+    const nextArts: ChatArtifact[] = msg.artifacts.map((art) => {
+      if ((art.type === "order" || isQr(art)) && art.order_code === order_code) {
+        if (art.type === "order") {
+          const nextTotal = total ?? art.total;
+          const nextDiscount = discount ?? art.discount;
+          if (
+            art.payment_status !== payment_status ||
+            art.order_status !== order_status ||
+            art.total !== nextTotal ||
+            art.discount !== nextDiscount
+          ) {
+            msgChanged = true;
+            return { ...art, payment_status, order_status, total: nextTotal, discount: nextDiscount };
+          }
+        } else {
+          const nextSim = allow_simulation ?? art.allow_simulation ?? null;
+          const nextAmount = total ?? art.amount;
+          if (
+            art.payment_status !== payment_status ||
+            art.order_status !== order_status ||
+            (art.allow_simulation ?? null) !== nextSim ||
+            art.amount !== nextAmount
+          ) {
+            let url = art.url;
+            if (art.amount !== nextAmount) {
+              try {
+                const updatedQr = new URL(url);
+                updatedQr.searchParams.set("amount", String(nextAmount));
+                url = updatedQr.href;
+              } catch {
+                // QrBlock already hides malformed QR URLs.
+              }
+            }
+            msgChanged = true;
+            return {
+              ...art,
+              payment_status,
+              order_status,
+              allow_simulation: nextSim,
+              amount: nextAmount,
+              url,
+            };
+          }
+        }
+      }
+      return art;
+    });
+    if (!msgChanged) {
+      return msg;
+    }
+    changed = true;
+    return { ...msg, artifacts: nextArts };
+  });
+  return changed ? { messages: next, changed: true } : { messages, changed: false };
+}
+
+function firstOrderCodeOf(artifacts: ChatArtifact[] | undefined): string | null {
+  for (const art of artifacts ?? []) {
+    if (
+      (art.type === "order" ||
+        isQr(art) ||
+        (art.type === "approval" && ["approved", "rejected"].includes(art.status))) &&
+      art.order_code?.trim()
+    ) {
+      return art.order_code.trim().toUpperCase();
+    }
+  }
+  return null;
+}
+
+/**
+ * Phát hiện lượt poll `/history` vừa nhận quyết định duyệt phiếu hoặc tin chủ động liên quan đơn hàng
+ * để cửa hàng (`/tai-khoan`) tự làm mới danh sách đơn theo thời gian thực.
+ */
+export function detectApprovalOrderActivity(
+  prevMessages: ChatMessageItem[],
+  nextMessages: ChatMessageItem[],
+  history: ChatHistoryMessageOut[]
+): { changed: boolean; orderCode: string | null } {
+  if (prevMessages === nextMessages) {
+    return { changed: false, orderCode: null };
+  }
+  const prevById = new Map(prevMessages.map((m) => [m.id, m]));
+  for (let i = nextMessages.length - 1; i >= 0; i -= 1) {
+    const nextMsg = nextMessages[i];
+    const prevMsg = prevById.get(nextMsg.id);
+    if (!prevMsg || prevMsg !== nextMsg) {
+      const code = firstOrderCodeOf(nextMsg.artifacts);
+      if (code) {
+        return { changed: true, orderCode: code };
+      }
+    }
+  }
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const histMsg = history[i];
+    if (histMsg.proactive && !prevById.has(histMsg.id)) {
+      const code = firstOrderCodeOf(histMsg.artifacts);
+      if (code) {
+        return { changed: true, orderCode: code };
+      }
+    }
+  }
+  return { changed: false, orderCode: null };
 }

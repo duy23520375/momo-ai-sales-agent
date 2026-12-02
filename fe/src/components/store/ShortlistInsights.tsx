@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import { coShopping } from "./co-shopping";
 import { shortlist, type ShortlistItem } from "./shortlist";
+import { isWideDesktopViewport } from "./store-autopilot";
 import { useCatalog } from "./use-catalog";
 import { useReducedMotionSafe } from "./Reveal";
 
@@ -173,7 +174,9 @@ export function DeskMap({
                   href={`/san-pham?danh-muc=${encodeURIComponent(slot.categories[0])}`}
                   onClick={() => {
                     coShopping.setFilterActive(false);
-                    shortlist.setOpen(false);
+                    if (!isWideDesktopViewport()) {
+                      shortlist.setOpen(false);
+                    }
                   }}
                   className="press flex h-full min-h-[4.5rem] flex-col items-start gap-1 rounded-xl border border-dashed border-[var(--line-strong)] p-2 text-[var(--ink-faint)] hover:border-[var(--plum-border)] hover:text-[var(--plum)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
                 >
@@ -205,7 +208,11 @@ export function DeskMap({
         ) : (
           <Link
             href={chatHref(askPrompt)}
-            onClick={() => shortlist.setOpen(false)}
+            onClick={() => {
+              if (!isWideDesktopViewport()) {
+                shortlist.setOpen(false);
+              }
+            }}
             className="press mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-[var(--plum-border)] px-3 text-[13px] font-semibold text-[var(--plum)] hover:bg-[var(--plum-soft)] focus-visible:outline-2 focus-visible:outline-[var(--plum)] sm:min-h-9"
           >
             <Sparkles className="size-3.5" aria-hidden="true" />

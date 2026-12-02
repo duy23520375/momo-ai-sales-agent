@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import { shortlist } from "./shortlist";
+import { isWideDesktopViewport } from "./store-autopilot";
 
 export interface PendingWidgetSample {
   sampleRef: string;
@@ -45,8 +46,10 @@ export const chatWidget = {
       pendingSample = null;
       pendingFile = null;
     }
-    // Khung chat và ngăn kéo báo giá cùng nằm bên phải: chỉ để một lớp mở.
-    shortlist.setOpen(false);
+    // Trên màn hẹp (< 1280px), đóng ngăn kéo báo giá để không chồng lên khung chat; màn lớn mở song song.
+    if (!isWideDesktopViewport()) {
+      shortlist.setOpen(false);
+    }
     emit({ open: true, mounted: true, nonce: text ? state.nonce + 1 : state.nonce });
   },
   /** Mở khung chat nổi và gửi thẳng ảnh mẫu Vision + câu hỏi chỉ với 1 chạm. */
@@ -58,7 +61,9 @@ export const chatWidget = {
     };
     pending = null;
     pendingFile = null;
-    shortlist.setOpen(false);
+    if (!isWideDesktopViewport()) {
+      shortlist.setOpen(false);
+    }
     emit({ open: true, mounted: true, nonce: state.nonce + 1 });
   },
   /** Mở khung chat nổi kèm file ảnh thật khách vừa chọn từ máy. */
@@ -66,7 +71,9 @@ export const chatWidget = {
     pendingFile = { file, prompt: prompt.trim().slice(0, 1000), autoSend: Boolean(options.autoSend) };
     pending = null;
     pendingSample = null;
-    shortlist.setOpen(false);
+    if (!isWideDesktopViewport()) {
+      shortlist.setOpen(false);
+    }
     emit({ open: true, mounted: true, nonce: state.nonce + 1 });
   },
   close() {

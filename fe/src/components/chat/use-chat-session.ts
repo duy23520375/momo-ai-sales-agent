@@ -7,6 +7,8 @@ import { coShopping } from "@/components/store/co-shopping";
 import { CHAT_SESSION_KEY, onIdentityChange } from "@/lib/auth";
 import {
   appendProactiveMessages,
+  applyOrderStatusToMessages,
+  detectApprovalOrderActivity,
   isPendingApproval,
   mergeApprovalUpdates,
 } from "@/lib/chat-approval-updates";
@@ -76,6 +78,25 @@ function settleRunningTools(
 export interface UseChatSessionOptions {
   /** Gọi đúng 1 lần khi mount: câu hỏi cần tự gửi sau khi nạp lại lịch sử phiên. */
   getInitialPrompt?: () => string;
+  /** Gọi ngay khi bắt đầu gửi lượt chat của khách trên cửa hàng. */
+  onUserTurnStart?: (params: {
+    turnKey: string;
+    text: string;
+    imageRef: string | null;
+  }) => void;
+  /** Gọi khi nhận sự kiện `message` từ trợ lý AI trên cửa hàng. */
+  onAssistantMessage?: (params: {
+    turnKey: string;
+    userText: string;
+    assistantText: string;
+    artifacts: ChatArtifact[];
+  }) => void;
+  /** Gọi khi trạng thái đơn hàng thay đổi nền (mô phỏng thanh toán / SePay / chủ shop duyệt phiếu). */
+  onOrderActivity?: (orderCode?: string | null) => void;
+  /** Gọi trong khối finally khi một lượt chat kết thúc (kể cả lỗi/hủy). */
+  onTurnSettled?: (turnKey: string) => void;
+  /** Gọi thêm khi bắt đầu cuộc trò chuyện mới. */
+  onResetSession?: () => void;
 }
 
 /**
@@ -83,13 +104,40 @@ export interface UseChatSessionOptions {
  * Dùng chung cho trang /chat và khung chat nổi trên cửa hàng: cùng session id trong localStorage
  * nên khách mở trang nào cũng thấy tiếp cuộc trò chuyện.
  */
-export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {}) {
+export function useChatSession({
+  getInitialPrompt,
+  onUserTurnStart,
+  onAssistantMessage,
+  onOrderActivity,
+  onTurnSettled,
+  onResetSession,
+}: UseChatSessionOptions = {}) {
   const getInitialPromptRef = useRef(getInitialPrompt);
+  const callbacksRef = useRef({
+    onUserTurnStart,
+    onAssistantMessage,
+    onOrderActivity,
+    onTurnSettled,
+    onResetSession,
+  });
+  useEffect(() => {
+    callbacksRef.current = {
+      onUserTurnStart,
+      onAssistantMessage,
+      onOrderActivity,
+      onTurnSettled,
+      onResetSession,
+    };
+  });
   // Câu hỏi gửi sẵn được giữ lại tới khi gửi thật: StrictMode (dev) chạy effect mount 2 lần,
   // lần 1 bị hủy ngay — nếu đọc thẳng từ hàng đợi thì lần 2 không còn gì để gửi.
   const initialPromptRef = useRef<string | null>(null);
   const sessionIdRef = useRef<string>("");
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const messagesRef = useRef<ChatMessageItem[]>(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const [input, setInput] = useState<string>("");
   const [attachment, setAttachment] = useState<PendingImageAttachment | null>(null);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
@@ -277,6 +325,7 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     setIsStreaming(false);
     if (!isolatedArenaRef.current) {
       coShopping.clear();
+      callbacksRef.current.onResetSession?.();
     }
   }
 
@@ -413,6 +462,11 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     const { text, imageRef = null, imageUrl = null, retryAssistantId } = params;
     const activeSessionId = ensureSessionId();
     const assistantMsgId = retryAssistantId ?? crypto.randomUUID();
+    const turnKey = crypto.randomUUID();
+
+    if (!isolatedArenaRef.current) {
+      callbacksRef.current.onUserTurnStart?.({ turnKey, text, imageRef });
+    }
 
     setIsStreaming(true);
     if (retryAssistantId) {
@@ -494,13 +548,21 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
               text: evt.data.text,
               artifacts: evt.data.artifacts,
             }));
-            const extracted = coShopping.extractFromArtifacts(evt.data.artifacts);
-            if (extracted) {
-              coShopping.publish({
-                skus: extracted.skus,
-                relatedSkus: extracted.relatedSkus,
-                label: text,
-                activateFilter: true,
+            if (!isolatedArenaRef.current) {
+              const extracted = coShopping.extractFromArtifacts(evt.data.artifacts);
+              if (extracted) {
+                coShopping.publish({
+                  skus: extracted.skus,
+                  relatedSkus: extracted.relatedSkus,
+                  label: text,
+                  activateFilter: true,
+                });
+              }
+              callbacksRef.current.onAssistantMessage?.({
+                turnKey,
+                userText: text,
+                assistantText: evt.data.text,
+                artifacts: evt.data.artifacts ?? [],
               });
             }
           } else if (evt.event === "error") {
@@ -552,6 +614,9 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
         }));
       }
     } finally {
+      if (!isolatedArenaRef.current) {
+        callbacksRef.current.onTurnSettled?.(turnKey);
+      }
       if (abortRef.current === controller) {
         abortRef.current = null;
         setIsStreaming(false);
@@ -622,83 +687,27 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
     update: Pick<OrderPaymentStatusResponse, "order_code" | "payment_status" | "order_status"> &
       Partial<Pick<OrderPaymentStatusResponse, "allow_simulation" | "total" | "discount">>
   ) {
-    const { order_code, payment_status, order_status, allow_simulation, total, discount } = update;
-    setMessages((prev) => {
-      let changed = false;
-      const next = prev.map((msg) => {
-        if (!msg.artifacts?.length) {
-          return msg;
-        }
-        let msgChanged = false;
-        const nextArts: ChatArtifact[] = msg.artifacts.map((art) => {
-          if (
-            (art.type === "order" || art.type === "qr" || art.type === "vietqr") &&
-            art.order_code === order_code
-          ) {
-            if (art.type === "order") {
-              const nextTotal = total ?? art.total;
-              const nextDiscount = discount ?? art.discount;
-              if (
-                art.payment_status !== payment_status ||
-                art.order_status !== order_status ||
-                art.total !== nextTotal ||
-                art.discount !== nextDiscount
-              ) {
-                msgChanged = true;
-                return { ...art, payment_status, order_status, total: nextTotal, discount: nextDiscount };
-              }
-            } else {
-              const nextSim = allow_simulation ?? art.allow_simulation ?? null;
-              const nextAmount = total ?? art.amount;
-              if (
-                art.payment_status !== payment_status ||
-                art.order_status !== order_status ||
-                (art.allow_simulation ?? null) !== nextSim ||
-                art.amount !== nextAmount
-              ) {
-                let url = art.url;
-                if (art.amount !== nextAmount) {
-                  try {
-                    const updatedQr = new URL(url);
-                    updatedQr.searchParams.set("amount", String(nextAmount));
-                    url = updatedQr.href;
-                  } catch {
-                    // QrBlock already hides malformed QR URLs.
-                  }
-                }
-                msgChanged = true;
-                return {
-                  ...art,
-                  payment_status,
-                  order_status,
-                  allow_simulation: nextSim,
-                  amount: nextAmount,
-                  url,
-                };
-              }
-            }
-          }
-          return art;
-        });
-        if (!msgChanged) {
-          return msg;
-        }
-        changed = true;
-        return { ...msg, artifacts: nextArts };
-      });
-      return changed ? next : prev;
-    });
+    const { changed } = applyOrderStatusToMessages(messagesRef.current, update);
+    setMessages((prev) => applyOrderStatusToMessages(prev, update).messages);
+    if (changed && !isolatedArenaRef.current) {
+      callbacksRef.current.onOrderActivity?.(update.order_code);
+    }
   }
 
   async function handleSimulateOrderPayment(orderCode: string) {
     const sid = ensureSessionId();
     const res = await simulateOrderPayment(orderCode, sid);
     if (res.payment_status && res.order_status) {
-      applyOrderStatusUpdate({
+      const patch = {
         order_code: orderCode,
         payment_status: res.payment_status,
         order_status: res.order_status,
-      });
+      };
+      const hadChange = applyOrderStatusToMessages(messagesRef.current, patch).changed;
+      applyOrderStatusUpdate(patch);
+      if (!hadChange && !isolatedArenaRef.current) {
+        callbacksRef.current.onOrderActivity?.(orderCode);
+      }
     }
   }
 
@@ -747,11 +756,20 @@ export function useChatSession({ getInitialPrompt }: UseChatSessionOptions = {})
           skipAuth: isolatedArenaRef.current,
         });
         if (data.exists && data.session_id === sid && !controller.signal.aborted) {
+          const prevSnap = messagesRef.current;
+          const nextSnap = mergeApprovalUpdates(
+            appendProactiveMessages(prevSnap, data.messages),
+            data.messages
+          );
+          const activity = detectApprovalOrderActivity(prevSnap, nextSnap, data.messages);
           setMessages((prev) =>
             sessionIdRef.current === sid && !controller.signal.aborted
               ? mergeApprovalUpdates(appendProactiveMessages(prev, data.messages), data.messages)
               : prev
           );
+          if (activity.changed && !isolatedArenaRef.current) {
+            callbacksRef.current.onOrderActivity?.(activity.orderCode);
+          }
         }
       } catch (error) {
         accessDenied = error instanceof ApiRequestError &&
