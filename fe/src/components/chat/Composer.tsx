@@ -184,7 +184,7 @@ export function Composer({
       }`}
     >
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto pr-5 pb-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] [scrollbar-width:none] sm:pr-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center gap-1.5 overflow-x-auto pr-8 pb-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {showQuickChips
             ? QUICK_CHIPS.map((chip) => (
                 <button
@@ -313,13 +313,15 @@ export function Composer({
               onPaste={handlePaste}
               placeholder={
                 isDragging
-                  ? "Thả ảnh vào đây để đính kèm (PNG/JPEG/WebP <= 5MB)..."
+                  ? "Thả ảnh vào đây..."
                   : compact
                     ? "Nhắn cho trợ lý…"
-                    : "Nhắn nhu cầu, dán/kéo ảnh thiết bị, danh sách sỉ B2B hoặc biên lai CK..."
+                    : "Nhắn nhu cầu hoặc gửi ảnh..."
               }
               disabled={disabled}
-              className="max-h-36 min-h-[24px] min-w-0 flex-1 resize-none bg-transparent [scrollbar-width:thin] py-1 text-[14.5px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none disabled:opacity-60"
+              className={`max-h-36 min-h-[36px] min-w-0 flex-1 resize-none ${
+                value ? "overflow-y-auto" : "overflow-y-hidden"
+              } bg-transparent [scrollbar-width:thin] py-2 text-[14.5px] leading-5 text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none disabled:opacity-60`}
             />
 
             {disabled && onStop ? (
