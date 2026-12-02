@@ -199,7 +199,6 @@ func ParseOCRResponse(rawText string) (Extraction, error) {
 // ReceiptSettings là cấu hình cần cho đối soát biên lai.
 type ReceiptSettings struct {
 	ShopAccountNo          string
-	MockMode               bool
 	AllowPaymentSimulation bool
 	PaymentWebhookAPIKey   string
 }
@@ -213,7 +212,7 @@ func (s ReceiptSettings) validReceiver(recv *string, imageRef string) bool {
 	if r == "" {
 		return true
 	}
-	if s.MockMode && s.AllowPaymentSimulation && strings.HasPrefix(imageRef, "sample:") && r == demoAccountNo {
+	if s.AllowPaymentSimulation && strings.HasPrefix(imageRef, "sample:") && r == demoAccountNo {
 		return true
 	}
 	return r == shop
@@ -286,9 +285,21 @@ func amountAny(a *int64) any {
 
 // VerifyAndReconcileReceipt port verify_and_reconcile_receipt (đã chọn require_bank_webhook).
 func VerifyAndReconcileReceipt(ctx context.Context, db store.TxStarter, cfg ReceiptSettings, orderCode, imageRef string, ex Extraction) (map[string]any, error) {
-	_, isSample := MockSampleReceipts[imageRef]
-	offlineDemo := cfg.AllowPaymentSimulation && cfg.MockMode && business.PyStrip(cfg.PaymentWebhookAPIKey) == "" && isSample
-	return verifyReceipt(ctx, db, cfg, orderCode, imageRef, ex, !offlineDemo)
+	return verifyReceipt(ctx, db, cfg, orderCode, imageRef, ex, !OfflineDemoReceipt(cfg, imageRef))
+}
+
+// OfflineDemoReceipt: biên lai mẫu đi kèm repo được tự đối soát (không chờ ngân hàng báo có) khi bật
+// ALLOW_PAYMENT_SIMULATION và chưa cấu hình PAYMENT_WEBHOOK_API_KEY, đúng hợp đồng API (không phụ thuộc LLM_MODE).
+func OfflineDemoReceipt(cfg ReceiptSettings, imageRef string) bool {
+	_, isSample := MockSampleReceipts[business.PyStrip(imageRef)]
+	return cfg.AllowPaymentSimulation && business.PyStrip(cfg.PaymentWebhookAPIKey) == "" && isSample
+}
+
+// UseSampleExtraction: khi bật giả lập, ảnh biên lai mẫu dùng dữ liệu cố định đã biết thay vì cho Vision đọc lại
+// (ảnh tổng hợp dễ bị đọc sai tài khoản hoặc gắn cờ chỉnh sửa nhầm).
+func UseSampleExtraction(allowSimulation bool, imageRef string) bool {
+	_, ok := MockSampleReceipts[business.PyStrip(imageRef)]
+	return allowSimulation && ok
 }
 
 func verifyReceipt(ctx context.Context, db store.TxStarter, cfg ReceiptSettings, orderCode, imageRef string, ex Extraction, requireBank bool) (map[string]any, error) {

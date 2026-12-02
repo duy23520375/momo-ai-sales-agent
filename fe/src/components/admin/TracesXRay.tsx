@@ -68,7 +68,7 @@ export function TracesXRay({
         <div className="flex flex-wrap gap-1.5">
           {[
             { flagged: false, label: "Tất cả phiên chat" },
-            { flagged: true, label: "Có Tool / Guardrail" },
+            { flagged: true, label: "Vướng Guardrail" },
           ].map((opt) => (
             <button
               key={String(opt.flagged)}
@@ -193,6 +193,11 @@ export function TracesXRay({
                           <span className="inline-flex items-center gap-1 font-mono text-[var(--ink-dim)] tabular-nums">
                             <Clock className="size-3.5" aria-hidden="true" />
                             {turn.latency_ms}ms
+                          </span>
+                        ) : null}
+                        {turn.model ? (
+                          <span className="font-mono text-[var(--ink-dim)]" title="Model AI đã trả lời lượt này">
+                            {turn.model}
                           </span>
                         ) : null}
                         {turn.guardrail ? (

@@ -88,6 +88,22 @@ Lấy danh sách sản phẩm trong DB (phục vụ kiểm tra dữ liệu và d
 
 ## 3. Tải ảnh đầu vào (`POST /api/uploads` & `GET /api/uploads/{image_ref}`)
 
+### `GET /api/products/compatibility/{sku}`
+
+Dùng cho trang chi tiết `/san-pham/{sku}` (đặt sau `/compatibility` vì Encore không cho tham số trùng vị trí với route tĩnh ở trên): nhãn tương thích của **một** SKU với từng loại máy hỗ trợ (cùng logic `compat_core` của endpoint trên) và tối đa 6 sản phẩm đi kèm lấy từ `kb_edges` (`ACCESSORY_OF`, `COMPATIBLE_WITH`, `RELATED`). SKU không tồn tại trả `404`.
+
+```json
+{
+  "sku": "HUB-004",
+  "devices": [
+    {"key": "macbook", "label": "MacBook (USB-C/Thunderbolt)", "status": "ok", "reason": "Cắm thẳng cổng USB-C của máy", "suggest_sku": null}
+  ],
+  "related": [
+    {"sku": "CBL-002", "name": "Cáp Thunderbolt 4", "price": 590000, "stock": 20, "rel": "COMPATIBLE_WITH"}
+  ]
+}
+```
+
 ### `POST /api/uploads`
 
 Nhận `multipart/form-data` với trường `file`. File tối đa **5 MiB**, toàn bộ body multipart tối đa **5 MiB + 64 KiB**. Backend kiểm tra magic bytes, MIME và khả năng giải mã ảnh (`image/png`, `image/jpeg`, `image/webp`). Tổng số pixel của tất cả khung hình tối đa **25 triệu**. Ảnh hợp lệ được lưu bằng tên ngẫu nhiên `img_<24hex>`.
@@ -296,13 +312,13 @@ Tải lại lịch sử hội thoại, tool trace, trạng thái Guardrail và `
 }
 ```
 
-**Response `200 OK` (khi phiên đã lưu lịch sử):**
+**Response `200 OK` (khi phiên đã lưu lịch sử):** `slots` gộp các thông tin khách **tự cung cấp** trong phiên qua `save_customer_profile` (`name`, `phone`, `email`, `customer_type`, `device`, `budget`, `company`, `tax_id`, `address`, `notes`), kể cả khi khách chưa cho SĐT (tên công ty/MST được ghi nhận vào phiên và tự gộp vào hồ sơ khi khách cung cấp SĐT). `slots` không bao giờ chứa dữ liệu cũ đọc từ hồ sơ khách.
 ```json
 {
   "session_id": "550e8400-e29b-41d4-a716-446655440000",
   "exists": true,
   "stage": "consult",
-  "slots": {},
+  "slots": {"name": "Tuấn", "phone": "0988777666", "device": "MacBook Air M3", "budget": 3000000},
   "messages": [
     {
       "id": "msg-1",
@@ -537,6 +553,7 @@ Giả lập ngân hàng báo có cho môi trường dev/demo (mặc định tắ
 | `PATCH /api/auth/me` | Bất kỳ trường nào trong `name`, `email`, `address`, `customer_type` (`retail`/`b2b`), `company`, `tax_id`, `device` | `200 customer`. Chỉ đổi trường được gửi; chuỗi rỗng xóa trường tùy chọn. Không đổi được `phone`. |
 | `POST /api/auth/me/password` | `{"current_password", "new_password"}` | `200 {"token", "customer"}` — token mới cho phiên hiện tại, mọi token cũ bị thu hồi. `400` nếu mật khẩu hiện tại sai. |
 | `GET /api/auth/me/orders` | — | `200 {"items": [order]}` — tối đa 20 đơn mới nhất gắn với khách: `order_code`, `items[]` (`sku`, `name`, `qty`, `unit_price`, `line_total`), `subtotal`, `discount`, `total`, `payment_method`, `installment_months`, `payment_status`, `order_status`, `shipping_address`, `created_at`. |
+| `GET /api/auth/me/sessions` | — | `200 {"items": [session]}` — tối đa 20 phiên chat gắn với tài khoản (mới nhất trước), bỏ phiên chưa có tin nhắn: `session_id`, `title` (tin đầu của khách, cắt gọn), `last_message` (câu trả lời gần nhất), `turn_count`, `order_codes[]` (mã `DH-xxxx` xuất hiện trong phiên), `updated_at`. Trang `/tai-khoan` dùng để mở lại đúng lịch sử qua `GET /api/chat/sessions/{session_id}`. |
 
 Các tool `save_customer_profile` và `create_order_with_qr` của Agent không ghi đè, không gắn đơn mới và không trả hồ sơ/mã đơn của SĐT đã có tài khoản bảo vệ bằng mật khẩu, trừ khi người đang chat đăng nhập đúng tài khoản đó (trả `ACCOUNT_PROTECTED`).
 
@@ -558,11 +575,11 @@ Nhóm endpoint tách biệt hoàn toàn với tài khoản khách hàng (`§7`):
 | `GET /api/admin/approvals` | `require_owner` | Danh sách `AP-xxxx` kèm `order_context` (bao gồm `preview_discount_vnd` / `preview_total_vnd` tính bằng `Decimal` ở Backend) và `receipt_context` (`image_url`, `receipt_risk`, `risk_reason`, `extracted` OCR, `ledger_rows` từ `payment_receipts`). |
 | `GET /api/admin/approvals/{code}/preview-discount?pct=1..50` | `require_owner` | Tính trước tiền giảm & tổng mới bằng `Decimal` cho `b2b_discount` trước khi Chủ shop bấm Duyệt (`BR-01`). |
 | `POST /api/admin/approvals/{code}/approve` & `/reject` | `require_owner` | Ủy quyền cùng giao dịch `FOR UPDATE` của `§5` (duyệt sỉ B2B tính lại tổng đơn, gán giao dịch chưa khớp bằng `assign_order_code`, hoàn tiền cộng hoàn tồn kho). |
-| `GET /api/admin/orders` | `require_owner` | Danh sách đơn `DH-xxxx` (lọc `payment_status`, tìm kiếm `q`) kèm sổ phụ `payment_receipts`. |
-| `GET /api/admin/inventory` | `require_owner` | Tồn kho SKU sắp xếp cạn kho trước (`stock_filter`: `all \| alert \| out_of_stock \| low_stock`), kèm gợi ý thay thế `REPLACES` từ `kb_edges`. |
+| `GET /api/admin/orders` | `require_owner` | Danh sách đơn `DH-xxxx` (lọc `payment_status`, tìm kiếm `q`) kèm sổ phụ `payment_receipts`. Khi lọc `payment_status`, đơn `cancelled`/`refund_approved` bị loại để khớp số đếm của `GET /api/admin/overview`. |
+| `GET /api/admin/inventory` | `require_owner` | Tồn kho SKU sắp xếp cạn kho trước (`stock_filter`: `all \| alert \| out_of_stock \| low_stock`), kèm gợi ý thay thế `replacements` còn hàng: ưu tiên cạnh `REPLACES` từ `kb_edges`, nếu không có thì tối đa 2 sản phẩm cùng nhóm còn hàng (tồn > 5) có giá gần nhất. |
 | `GET /api/admin/tickets` & `PATCH /api/admin/tickets/{code}` | `require_owner` | Theo dõi & cập nhật trạng thái phiếu bảo hành `BH-xxxx` (`open \| in_progress \| resolved \| closed`) + ghi chú Chủ shop (khóa dòng `FOR UPDATE`). |
-| `POST /api/admin/assistant` | `require_owner` | Trợ lý số liệu: body `{"question": "Doanh thu quý này"}` (≤ 500 ký tự). Backend nhận diện `intent` (`revenue \| top_selling \| overstock \| low_stock \| overview \| help`) và kỳ `period` (`day \| week \| month \| quarter \| year`, giờ Việt Nam, "trước" = kỳ liền trước), trả `answer` (markdown), `period_label`, `metrics[]` (`label, value, unit: vnd\|count, change_pct`), `table` (`columns, rows`), `series[]` (`label, value`) và `suggestions[]`. Doanh thu chỉ tính đơn `paid` không `cancelled`/`refund_approved`; mọi số tính bằng số nguyên VND tại Backend, không qua LLM. |
-| `GET /api/admin/traces` | `require_owner` | Lịch sử các phiên chat kèm `stage`, `slots`, lượt user (có `image_url`), `tools`, `latency_ms`, kết quả 5 Khiên Guardrails và `artifacts` (`only_flagged=true` lọc riêng phiên có tool/retry). |
+| `POST /api/admin/assistant` | `require_owner` | Trợ lý số liệu: body `{"question": "Doanh thu quý này"}` (≤ 500 ký tự). Backend nhận diện `intent` (`revenue \| top_selling \| overstock \| low_stock \| overview \| help`) và kỳ `period` (`day \| week \| month \| quarter \| year`, giờ Việt Nam, "trước" = kỳ liền trước), trả `answer` (markdown), `period_label`, `metrics[]` (`label, value, unit: vnd\|count, change_pct`), `table` (`columns, rows`), `series[]` (`label, value`) và `suggestions[]`. Doanh thu chỉ tính đơn `paid` không `cancelled`/`refund_approved`; câu hỏi nhắc "trạng thái thanh toán"/"chờ thanh toán"/"công nợ" được thêm bảng tách số đơn và giá trị theo đã thanh toán · chờ thanh toán · chờ rà soát; mọi số tính bằng số nguyên VND tại Backend, không qua LLM. |
+| `GET /api/admin/traces` | `require_owner` | Lịch sử các phiên chat kèm `stage`, `slots`, lượt user (có `image_url`), `tools`, `latency_ms`, `model` (model LLM thật sự trả lời lượt, null nếu không rõ), kết quả 5 Khiên Guardrails và `artifacts` (`only_flagged=true` lọc riêng phiên có lượt vướng Guardrail: bị chặn hoặc phải tự sửa). |
 
 Trợ lý số liệu dùng ngày tạo đơn theo giờ Việt Nam cho báo cáo đơn đã thanh toán.
 Hỗ trợ kỳ tương đối, tháng hoặc quý có số và năm cụ thể. Yêu cầu so sánh hai kỳ cùng loại

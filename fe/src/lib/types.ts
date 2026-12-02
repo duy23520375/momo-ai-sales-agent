@@ -323,6 +323,28 @@ export interface CompatibilityResponse {
   items: CompatItem[];
 }
 
+/** Nhãn tương thích của MỘT sản phẩm với từng loại máy (`GET /api/products/compatibility/{sku}`). */
+export interface ProductCompatDevice extends CompatDevice {
+  status: CompatStatus;
+  reason: string;
+  suggest_sku: string | null;
+}
+
+export interface ProductCompatRelated {
+  sku: string;
+  name: string;
+  price: number;
+  stock: number;
+  /** Quan hệ trong đồ thị kb_edges: ACCESSORY_OF | COMPATIBLE_WITH | RELATED. */
+  rel: string;
+}
+
+export interface ProductCompatibilityResponse {
+  sku: string;
+  devices: ProductCompatDevice[];
+  related: ProductCompatRelated[];
+}
+
 export interface ProductsListResponse {
   items: CatalogProduct[];
   total: number;
@@ -372,6 +394,19 @@ export interface CustomerOrder {
   order_status: string;
   shipping_address: string;
   created_at: string | null;
+}
+
+/** Phiên chat đã gắn với tài khoản khách (GET /api/auth/me/sessions). */
+export interface CustomerChatSession {
+  session_id: string;
+  /** Tin nhắn đầu tiên của khách (đã cắt gọn). */
+  title: string;
+  /** Câu trả lời gần nhất của trợ lý (đã cắt gọn). */
+  last_message: string;
+  turn_count: number;
+  /** Các mã đơn DH-xxxx được tạo/tra cứu trong phiên. */
+  order_codes: string[];
+  updated_at: string;
 }
 
 /* ──────────────────────── Bàn điều hành Chủ shop (/api/admin/*) ──────────────────────── */
@@ -539,6 +574,8 @@ export interface AdminTraceTurn {
   guardrail: GuardrailResult | null;
   artifacts: ChatArtifact[];
   latency_ms: number | null;
+  /** Model LLM thật sự trả lời lượt này (vd `glm-5.3-flash`, hoặc Gemini khi dự phòng); null nếu không rõ. */
+  model?: string | null;
   created_at: string;
 }
 

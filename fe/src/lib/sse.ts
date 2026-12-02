@@ -2,6 +2,7 @@ import type {
   ApiErrorResponse,
   ChatSessionHistoryResponse,
   CompatibilityResponse,
+  ProductCompatibilityResponse,
   ProductsListResponse,
   OrderPaymentStatusResponse,
   SimulatePaymentResponse,
@@ -254,6 +255,35 @@ export async function fetchCompatibility(
       );
     }
     return (await response.json()) as CompatibilityResponse;
+  } catch (err) {
+    if (didTimeout()) {
+      throw new Error("Máy chủ phản hồi chậm, chưa kiểm tra được độ tương thích.");
+    }
+    throw err;
+  } finally {
+    cleanup();
+  }
+}
+
+/** Nhãn tương thích của một SKU với từng loại máy + phụ kiện đi kèm (trang chi tiết sản phẩm, `GET /api/products/compatibility/{sku}`). */
+export async function fetchProductCompatibility(
+  sku: string,
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<ProductCompatibilityResponse> {
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(signal, timeoutMs);
+  try {
+    const response = await apiFetch(`/api/products/compatibility/${encodeURIComponent(sku)}`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new ApiRequestError(
+        await readErrorDetail(response, "Chưa kiểm tra được độ tương thích."),
+        response.status
+      );
+    }
+    return (await response.json()) as ProductCompatibilityResponse;
   } catch (err) {
     if (didTimeout()) {
       throw new Error("Máy chủ phản hồi chậm, chưa kiểm tra được độ tương thích.");

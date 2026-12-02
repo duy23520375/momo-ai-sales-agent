@@ -13,13 +13,16 @@ import (
 	"techdesk.local/be/internal/pyre"
 )
 
+// cuMillion là tiếng lóng "củ" = triệu đồng; loại trừ "củ sạc/nguồn/cắm/adapter" là tên phụ kiện.
+const cuMillion = `củ(?!\s*(?:sạc|nguồn|cắm|adapter|chuyển))`
+
 var (
 	AmountRE           = pyre.MustCompile(`(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đồng|vnđ|vnd|đ|₫)(?![A-Za-zÀ-ỹ0-9_])`, true)
 	capStreetAfterDong = pyre.MustCompile(`^\s+[A-ZĐÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ]`, false)
 	streetAbbrevD      = pyre.MustCompile(`\s+Đ$`, false)
 	phoneCandidateRE   = pyre.MustCompile(`(?<!\d)(?:\+?84|0)[.\-\s()]*(?:3|5|7|8|9)(?:[.\-\s()]*\d){8}(?!\d)`, false)
-	millionRE          = pyre.MustCompile(`(?<![\dA-Za-zÀ-ỹ])(?:(\d{1,3})\s*(?:triệu|tr)\s*(\d{1,2})|(\d+(?:[.,]\d+)?)\s*(?:triệu|tr)(?:\s+(rưỡi))?)(?![\dA-Za-zÀ-ỹ])`, true)
-	thousandRE         = pyre.MustCompile(`(?<![\dA-Za-zÀ-ỹ])(\d+(?:[.,]\d+)?)\s*(k|nghìn|ngàn)(?![A-Za-zÀ-ỹ0-9_])`, true)
+	millionRE          = pyre.MustCompile(`(?<![\dA-Za-zÀ-ỹ])(?:(\d{1,3})\s*(?:triệu|tr|`+cuMillion+`)\s*(\d{1,2})|(\d+(?:[.,]\d+)?)\s*(?:triệu|tr|`+cuMillion+`)(?:\s+(rưỡi))?)(?![\dA-Za-zÀ-ỹ])`, true)
+	thousandRE         = pyre.MustCompile(`(?<![\dA-Za-zÀ-ỹ])(\d+(?:[.,]\d+)?)\s*(k|nghìn|ngàn|cành)(?![A-Za-zÀ-ỹ0-9_])`, true)
 	budgetPrefixClean  = pyre.MustCompile(`\b(?:tầm|mức|khoảng|ngân\s+sách|dưới|trên|quanh)\s+giá\b`, true)
 	budgetDelimiter    = pyre.MustCompile(`(?:,|\b(?:hơn|dưới|trên|vượt|so\s+với|ngân\s+sách|tầm|khoảng)\b)`, true)
 	priceKeyword       = pyre.MustCompile(`\b(?:giá|giảm\s+(?:còn|xuống)|khuyến\s+mãi|ưu\s+đãi|tổng(?:\s+(?:đơn|tiền|cộng|thanh\s+toán))?|thành\s+tiền|tạm\s+tính|góp|mỗi\s+(?:tháng|kỳ))\b`, true)
@@ -284,7 +287,10 @@ func wholeNumberIn(raw, haystack string) bool {
 
 func amountHint(text string) Violation {
 	return Violation{Code: "ungrounded_amount", Hint: fmt.Sprintf(
-		"Số tiền '%s' chưa có trong kết quả tool của lượt này. Hãy gọi search_products, search_faq hoặc calculate_quote để lấy số tiền thật.", text)}
+		"Số tiền '%s' chưa có trong kết quả tool của lượt này (thường do tự cộng giá nhiều món hoặc tự chia kỳ trả góp). "+
+			"Viết lại câu trả lời: KHÔNG tự cộng/chia; mốc chính sách (trả góp tối thiểu, phí ship, đổi trả...) thì gọi search_faq; "+
+			"tổng tiền hay tiền mỗi kỳ thì gọi calculate_quote với đúng SKU/số lượng (kỳ 3 hoặc 6 tháng); nếu không có tool nào trả về số này thì XÓA nó, "+
+			"chỉ nêu giá từng món đúng như tool trả về.", text)}
 }
 
 func checkAmounts(reply string, records []ToolRecord, userAmounts, verified map[int64]bool, tr *pyre.Tracker) *Violation {

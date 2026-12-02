@@ -21,6 +21,17 @@ const (
 	asciiPrefix = `(?:(?:ok|oke|okay|oki|okie|okela|okk|sure|minh|anh|chi|em|toi|ben\s+minh)\s+){0,2}`
 	asciiSuffix = `(?:\s+(?:don(?:\s+hang)?|hang|luon|ngay|di|nhe|nha|oi|em|e|anh|chi|shop|` +
 		`giup|ho|cho|minh|toi|roi|nay|nhanh|please|now)){0,5}`
+
+	// Đuôi phương thức thanh toán đi kèm lời chốt ("… và tạo mã QR chuyển khoản", "… thanh toán COD khi nhận hàng").
+	// Chỉ gồm từ ngữ thanh toán cố định, không chứa số lượng/địa chỉ nên không làm lời chốt mơ hồ hơn.
+	vnPayment = `(?:(?:(?:tạo|gửi|xuất|lấy|cho)\s+)?(?:mã\s+)?(?:qr|vietqr)(?:\s+chuyển\s+khoản)?` +
+		`|(?:thanh\s+toán|trả\s+tiền)(?:\s+(?:bằng|qua))?\s+(?:cod|tiền\s+mặt|chuyển\s+khoản|vietqr|qr)(?:\s+khi\s+nhận\s+hàng)?` +
+		`|(?:thanh\s+toán|trả\s+tiền)\s+khi\s+nhận\s+hàng|cod(?:\s+khi\s+nhận\s+hàng)?)`
+	vnPayTail    = `(?:\s+(?:và\s+)?` + vnPayment + `)?`
+	asciiPayment = `(?:(?:(?:tao|gui|xuat|lay|cho)\s+)?(?:ma\s+)?(?:qr|vietqr)(?:\s+chuyen\s+khoan)?` +
+		`|(?:thanh\s+toan|tra\s+tien)(?:\s+(?:bang|qua))?\s+(?:cod|tien\s+mat|chuyen\s+khoan|vietqr|qr)(?:\s+khi\s+nhan\s+hang)?` +
+		`|(?:thanh\s+toan|tra\s+tien)\s+khi\s+nhan\s+hang|cod(?:\s+khi\s+nhan\s+hang)?)`
+	asciiPayTail = `(?:\s+(?:va\s+)?` + asciiPayment + `)?`
 )
 
 var (
@@ -36,7 +47,7 @@ var (
 		`|lấy(?:\s+(?:luôn|ngay|đi))` +
 		`|(?:gửi|xuất)\s+(?:mã\s+)?(?:qr|vietqr)` +
 		`|tiến\s+hành|triển|confirm(?:ed)?|go\s+ahead|proceed` +
-		`)` + vnSuffix + `$`)
+		`)` + vnSuffix + vnPayTail + vnSuffix + `$`)
 	vnAffirmRE = regexp.MustCompile(`^(?:` +
 		`(?:(?:dạ|vâng|ừ|ừa|ok|oke|okê|okay|oki|okie|okela|okk)\s+)?` +
 		`(?:dạ|vâng|ừ|ừa|uk|uh|uhm|ok(?:\s+(?:ok|rồi|r))?|oke|okê|okay|oki|okie|okela|okk|sure|` +
@@ -45,7 +56,7 @@ var (
 		`(?:\s+(?:em|e|anh|chị|shop|bạn|nhé|nha|ạ|ơi|đi|luôn|nhanh|rồi|r|đó|please)){0,3}` +
 		`)$`)
 	vnSecondaryRE = regexp.MustCompile(`^(?:(?:mình|anh|chị|em|tôi)\s+)?` +
-		`(?:chuyển\s+khoản|quét\s+(?:mã\s+)?qr|vietqr|` +
+		`(?:chuyển\s+khoản|quét\s+(?:mã\s+)?qr|vietqr|` + vnPayment + `|` +
 		`cảm\s+ơn(?:\s+(?:em|shop|anh|chị|bạn|nhiều|ạ|nhé|nha)){0,2}|` +
 		`thanks?(?:\s+you)?|tks)` +
 		`(?:\s+(?:nhé|nha|ạ|em|shop)){0,2}$`)
@@ -61,7 +72,7 @@ var (
 		`|lay(?:\s+(?:luon|ngay|di))` +
 		`|(?:gui|xuat)\s+(?:ma\s+)?(?:qr|vietqr)` +
 		`|tien\s+hanh|trien|confirm(?:ed)?|go\s+ahead|proceed` +
-		`)` + asciiSuffix + `$`)
+		`)` + asciiSuffix + asciiPayTail + asciiSuffix + `$`)
 	asciiAffirmRE = regexp.MustCompile(`^(?:` +
 		`(?:(?:ok|oke|okay|oki|okie|okela|okk)\s+)?` +
 		`(?:uk|uh|uhm|ok(?:\s+(?:ok|roi|r))?|oke|okay|oki|okie|okela|okk|sure|` +
@@ -70,7 +81,7 @@ var (
 		`(?:\s+(?:em|e|anh|chi|shop|nhe|nha|oi|di|luon|nhanh|roi|r|please)){0,3}` +
 		`)$`)
 	asciiSecondaryRE = regexp.MustCompile(`^(?:(?:minh|anh|chi|em|toi)\s+)?` +
-		`(?:chuyen\s+khoan|quet\s+(?:ma\s+)?qr|vietqr|` +
+		`(?:chuyen\s+khoan|quet\s+(?:ma\s+)?qr|vietqr|` + asciiPayment + `|` +
 		`cam\s+on(?:\s+(?:em|shop|anh|chi|nhieu|nhe|nha)){0,2}|` +
 		`thanks?(?:\s+you)?|tks)` +
 		`(?:\s+(?:nhe|nha|em|shop)){0,2}$`)

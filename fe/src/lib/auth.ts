@@ -4,13 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import { AUTH_TOKEN_KEY, readAuthToken, writeAuthToken } from "./auth-token";
 import { ApiRequestError, apiFetch, formatFriendlyNetworkError, readErrorDetail } from "./sse";
-import type {
-  AuthResponse,
-  Customer,
-  CustomerOrder,
-  ProfileUpdatePayload,
-  RegisterPayload,
-} from "./types";
+import type { AuthResponse, Customer, CustomerChatSession, CustomerOrder, ProfileUpdatePayload, RegisterPayload } from "./types";
 
 /**
  * Trạng thái đăng nhập dùng chung (header, trang tài khoản, khung chat).
@@ -233,6 +227,11 @@ export const auth = {
 
   async listOrders(signal?: AbortSignal): Promise<CustomerOrder[]> {
     const data = await authRequest<{ items: CustomerOrder[] }>("/api/auth/me/orders", { signal });
+    return data.items;
+  },
+
+  async listChatSessions(signal?: AbortSignal): Promise<CustomerChatSession[]> {
+    const data = await authRequest<{ items: CustomerChatSession[] }>("/api/auth/me/sessions", { signal });
     return data.items;
   },
 };

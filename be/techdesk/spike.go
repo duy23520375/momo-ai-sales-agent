@@ -299,7 +299,7 @@ func (s *Service) SpikeReceipt(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	res, err := payments.VerifyAndReconcileReceipt(req.Context(), s.store.Pool(), payments.ReceiptSettings{
-		ShopAccountNo: s.cfg.ShopAccountNo, MockMode: s.cfg.LLMModeEffective() == "mock",
+		ShopAccountNo:          s.cfg.ShopAccountNo,
 		AllowPaymentSimulation: s.cfg.AllowPaymentSimulation, PaymentWebhookAPIKey: s.cfg.PaymentWebhookAPIKey,
 	}, in.OrderCode, in.ImageRef, in.Extracted)
 	if err != nil {

@@ -108,7 +108,7 @@ func Load() Config {
 		GLMVisionModel:       strings.TrimSpace(os.Getenv("GLM_VISION_MODEL")),
 		GLMVisionBackupModel: envString("GLM_VISION_BACKUP_MODEL", "glm-4.6v"),
 		GoogleAPIKey:         strings.TrimSpace(os.Getenv("GOOGLE_API_KEY")),
-		GeminiModel:          envString("GEMINI_MODEL", "gemini-2.5-flash"),
+		GeminiModel:          envString("GEMINI_MODEL", "gemini-3.8-flash"),
 		LLMTimeout:           time.Duration(llmTimeoutSec * float64(time.Second)),
 		VisionTimeout:        time.Duration(visionTimeoutSec * float64(time.Second)),
 		LLMMaxRetries:        maxRetries,

@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 
 import { CatalogError } from "./HomeSections";
 import { ProductCard } from "./ProductCard";
+import { ProductCompatibility } from "./ProductCompatibility";
 import { Reveal, useReducedMotionSafe } from "./Reveal";
 import { flyToShortlist } from "./fly-to-shortlist";
 import { shortlist } from "./shortlist";
@@ -238,7 +239,7 @@ export function ProductDetail({ params }: { params: Promise<{ sku: string }> }) 
           </p>
         </motion.div>
 
-        <div>
+        <div className="min-w-0">
           <motion.p
             {...enter(0.04)}
             className="text-[13px] font-semibold text-[var(--plum)]"
@@ -364,6 +365,10 @@ export function ProductDetail({ params }: { params: Promise<{ sku: string }> }) 
               </dl>
             </motion.div>
           ) : null}
+
+          <motion.div {...enter(0.34)}>
+            <ProductCompatibility sku={product.sku} />
+          </motion.div>
 
           {inBox.length > 0 ? (
             <motion.div {...enter(0.36)} className="mt-8">
