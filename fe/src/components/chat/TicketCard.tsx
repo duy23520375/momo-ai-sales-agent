@@ -75,9 +75,15 @@ export function TicketCard({ artifact }: TicketCardProps) {
   return (
     <Card className="w-full max-w-md gap-3 border border-[var(--line-strong)] bg-[var(--surface)] py-4 ring-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
       <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[var(--line-strong)] px-4 pb-2.5">
-        <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[var(--ink)]">
+        <CardTitle className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-semibold text-[var(--ink)]">
           <LifeBuoy className="size-4 shrink-0 text-[var(--plum)]" />
-          <span className="truncate">Phiếu bảo hành · {artifact.code}</span>
+          <span className="whitespace-nowrap">Phiếu bảo hành</span>
+          <span
+            translate="no"
+            className="shrink-0 rounded bg-[var(--plum-soft)] px-1.5 py-0.5 font-mono text-xs font-bold text-[var(--plum)]"
+          >
+            {artifact.code}
+          </span>
         </CardTitle>
         <Button
           type="button"

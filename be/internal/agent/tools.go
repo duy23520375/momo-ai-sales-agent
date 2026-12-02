@@ -539,7 +539,7 @@ func toolVerifyPaymentReceipt(ctx context.Context, d *Deps, args map[string]any,
 		return errResult("INVALID_ORDER_CODE", "Mã đơn hàng chưa đúng định dạng DH-xxxx. Anh/chị kiểm tra lại giúp em ạ.")
 	}
 	ref := business.PyStrip(imageRef)
-	if strings.HasPrefix(ref, "sample:") && d.LiveMode && !d.AllowSim {
+	if strings.HasPrefix(ref, "sample:") && !payments.IsFraudDemoSampleReceipt(ref) && d.LiveMode && !d.AllowSim {
 		return errResult("SAMPLE_RECEIPT_DISABLED", "Ảnh biên lai mẫu chỉ dùng trên môi trường demo giả lập. "+
 			"Anh/chị vui lòng tải lên ảnh chụp biên lai giao dịch thực tế ạ.")
 	}

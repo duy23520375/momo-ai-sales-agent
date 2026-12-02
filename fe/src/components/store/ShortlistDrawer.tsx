@@ -1,10 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Drawer } from "@base-ui/react/drawer";
-import { Bot, Minus, Plus, Trash2, X } from "lucide-react";
+import { Bot, Minus, Package, Plus, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { chatHref, formatVnd } from "@/lib/catalog";
@@ -14,6 +13,36 @@ import { useChatWidget } from "./chat-widget";
 import { shortlist, shortlistPrompt, useShortlist } from "./shortlist";
 import { DeskMap, WholesaleProgress } from "./ShortlistInsights";
 import { isWideDesktopViewport, useWideDesktopViewport } from "./store-autopilot";
+
+function ShortlistThumb({ src, sku, alt }: { src: string; sku: string; alt: string }) {
+  const skuFallback = `/products/${sku}.webp`;
+  const [stage, setStage] = useState<"primary" | "fallback" | "failed">("primary");
+  const activeSrc =
+    stage === "primary" ? src || skuFallback : stage === "fallback" ? skuFallback : null;
+
+  return (
+    <div className="flex h-[62px] w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--surface-warm)]">
+      {activeSrc ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={activeSrc}
+          alt={alt}
+          width={80}
+          height={62}
+          loading="eager"
+          onError={() =>
+            setStage((prev) =>
+              prev === "primary" && activeSrc !== skuFallback ? "fallback" : "failed"
+            )
+          }
+          className="size-full object-cover"
+        />
+      ) : (
+        <Package className="size-6 text-[var(--ink-faint)]" aria-hidden="true" />
+      )}
+    </div>
+  );
+}
 
 export function ShortlistDrawer({
   onSubmitPrompt,
@@ -133,16 +162,7 @@ export function ShortlistDrawer({
                         transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
                         className="flex gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
                       >
-                        <div className="h-[62px] w-20 shrink-0 overflow-hidden rounded-xl bg-[var(--surface-warm)]">
-                          <Image
-                            src={it.image}
-                            alt={it.name}
-                            width={80}
-                            height={62}
-                            unoptimized={!it.image.startsWith("/")}
-                            className="size-full object-cover"
-                          />
-                        </div>
+                        <ShortlistThumb src={it.image} sku={it.sku} alt={it.name} />
                         <div className="min-w-0 flex-1">
                           <Link
                             href={`/san-pham/${encodeURIComponent(it.sku)}`}

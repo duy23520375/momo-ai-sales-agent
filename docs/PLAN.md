@@ -48,9 +48,9 @@ Thay vì tách nhiều bot rời dễ lỗi chuyển ca, đội xây dựng **01
 
 | Giai đoạn | Phạm vi |
 | :--- | :--- |
-| **Phase 1 — Core MVP *(Ưu tiên số 1)*** | Hoàn chỉnh trọn vẹn **AI Sales Agent** + Giao diện web chat Next.js hiển thị thẻ sản phẩm, bảng trả góp, mã VietQR, upload ảnh và 5 nút *"Thử nhanh kịch bản"* cho BGK tự test. |
-| **Phase 2 — Mở rộng *(Khi lõi ổn định)*** | Bổ sung cột **Live Inspector** bên cạnh khung chat để hiển thị đơn hàng & tồn kho nhảy số theo thời gian thực, hàng đợi nút duyệt nhanh 1 chạm và nhật ký AI Trace. |
-| **Ngoài phạm vi (Out of Scope)** | Không tách 3 con bot rời (Lead/Sale/Care độc lập); không làm Owner Copilot riêng; không tự host LLM nặng bằng GPU; không tích hợp cổng thanh toán ngân hàng thật (dùng VietQR QuickLink + đối soát ảnh biên lai). |
+| **Phase 1 — Core MVP *(Ưu tiên số 1)*** | Hoàn chỉnh trọn vẹn **AI Sales Agent** + Giao diện web Next.js (`/` storefront, `/san-pham` Co-Shopping & Device Lens, `ChatPanel` / `/chat` kèm thẻ sản phẩm, báo giá trả góp 0%, VietQR, upload ảnh) và bộ kịch bản thử nhanh cho BGK. |
+| **Phase 2 — Mở rộng *(Hoàn thiện vận hành)*** | Bổ sung **Store Autopilot** (tự chuyển kệ hàng, khay giá sỉ & trạm đơn hàng `/tai-khoan` theo thời gian thực), **Bàn điều hành Chủ shop `/admin`** (phê duyệt HITL `AP-xxxx`, X-Ray 5 Khiên Guardrails, nhật ký Tool/Trace & Xem Đôi Khách ↔ Chủ shop). |
+| **Ngoài phạm vi (Out of Scope)** | Không tách 3 con bot rời (Lead/Sale/Care độc lập); không làm Owner Copilot riêng biệt tách khỏi `/admin`; không tự host LLM nặng bằng GPU; không tích hợp cổng thanh toán ngân hàng thật (dùng VietQR QuickLink + SePay webhook / đối soát ảnh biên lai). |
 
 ---
 
@@ -58,18 +58,18 @@ Thay vì tách nhiều bot rời dễ lỗi chuyển ca, đội xây dựng **01
 
 ```mermaid
 flowchart LR
-    FE["Next.js 15 UI<br/>(Chat + Artifacts + Quick Chips)"] -->|POST /api/chat/stream<br/>SSE| BE["FastAPI Backend"]
-    BE --> LG["LangGraph Loop<br/>(MemorySaver / PG Checkpointer)"]
-    LG --> LLM["GLM-5.3-Flash (Primary + Vision)<br/>→ Fallback: Gemini 2.5 Flash (+Vision)"]
-    LG --> TOOLS["9 Business Tools"]
+    FE["Next.js 16 UI<br/>(Storefront + Chat + Autopilot + Admin)"] -->|POST /api/chat/stream<br/>SSE| BE["Encore.go Backend (Go 1.27)"]
+    BE --> EINO["CloudWeGo Eino Orchestrator<br/>(Session State + Tool Recovery)"]
+    EINO --> LLM["GLM-5.3-Flash (Primary + Vision)<br/>→ Fallback: Gemini 2.5 Flash (+Vision)"]
+    EINO --> TOOLS["9 Business Tools"]
     TOOLS --> RAG["Lightweight GraphRAG<br/>(Vector + ILIKE + 1-hop kb_edges)"]
     RAG --> EMB["Self-hosted Embedder<br/>(multilingual-e5-small 384d CPU)"]
     RAG --> PG[("PostgreSQL 16 + pgvector")]
     TOOLS --> PG
-    LG --> GUARD["4 Guardrails<br/>(Python Pure Checks)"]
-    GUARD -->|Fail & retry < 1| LG
+    EINO --> GUARD["5 Guardrails<br/>(Pure Go + regexp2 Checks)"]
+    GUARD -->|Fail & retry < 1| EINO
     GUARD -->|Pass| BE
-    LG -.->|Optional Trace| LF["Langfuse Cloud"]
+    EINO -.->|Optional Trace| LF["Langfuse Cloud"]
 ```
 
 ---
@@ -78,12 +78,12 @@ flowchart LR
 
 | Thành phần | Công nghệ lựa chọn | Vai trò |
 | :--- | :--- | :--- |
-| **Frontend (`fe/`)** | Next.js (App Router, TypeScript) · Tailwind CSS · shadcn/ui · SSE (`fetch` stream) | Giao diện chat, render thẻ sản phẩm/báo giá/VietQR, upload ảnh, nút test nhanh cho BGK. |
-| **Backend (`be/`)** | Python 3.12 · FastAPI · SQLAlchemy 2.0 (async) · `asyncpg` · Alembic · Pydantic v2 · `sse-starlette` · VietQR QuickLink | REST & SSE API, tính toán tiền tệ/trả góp chuẩn xác, quản lý đơn hàng, biên lai và phiếu hỗ trợ. |
-| **AI — Điều phối & LLM** | LangGraph · `langchain-openai` (GLM OpenAI-compatible) · `langchain-google-genai` (Gemini Flash fallback & Vision) | Điều phối vòng lặp Agent-Tool-Guardrail, giữ trạng thái phiên, tự chuyển dự phòng khi lỗi/timeout. |
-| **AI — Tìm kiếm & RAG** | Self-hosted `intfloat/multilingual-e5-small` (384 chiều, `embedder/`) + Lightweight GraphRAG trên PostgreSQL (`pgvector` + `kb_edges`) | Tạo vector 384 chiều không phụ thuộc API ngoài (huấn luyện riêng cho retrieval, dùng tiền tố `query:` / `passage:`); kết hợp hybrid search và mở rộng quan hệ 1-hop. |
-| **AI — Kiểm duyệt & Trace** | Guardrails thuần Python (`be/app/guardrails/`) + Langfuse Cloud | Chặn bịa số tiền/SKU/trạng thái đơn và chống phát lại bill cũ; theo dõi độ trễ/trace LLM. |
-| **Hạ tầng & Deploy** | Docker Compose (`db`, `embedder`, `be`) · Vercel (FE) · HF Spaces Docker + Neon Postgres hoặc VPS (BE/DB) | Môi trường dev đồng nhất cho 3 thành viên; deploy online ổn định tới hết `11/12/2026`. |
+| **Frontend (`fe/`)** | Next.js 16.4 (App Router, React 19, TypeScript) · Tailwind CSS 4 · shadcn/ui (Base UI) · SSE (`fetch` stream) | Storefront Co-Shopping, DeviceLens, ShortlistDrawer, Store Autopilot, Chat & Admin `/admin`. |
+| **Backend (`be/`)** | Go 1.27 · Encore.go · `pgx/v5` · `regexp2` · SSE · VietQR QuickLink · SePay Webhook | REST & SSE API, tính toán tiền tệ/trả góp số nguyên VND, auto-migrate `EnsureSchema`, quản lý đơn hàng, biên lai & phiếu hỗ trợ. |
+| **AI — Điều phối & LLM** | `CloudWeGo Eino` (`github.com/cloudwego/eino`) + OpenAI-compatible HTTP client (GLM-5.3-Flash / Gemini 2.5 Flash) | Điều phối vòng lặp Agent–Tool–Guardrail, lưu trạng thái phiên PostgreSQL, tự chuyển dự phòng khi lỗi/timeout. |
+| **AI — Tìm kiếm & RAG** | Self-hosted `intfloat/multilingual-e5-small` (384 chiều, `embedder/`) + Lightweight GraphRAG trên PostgreSQL (`pgvector` + `kb_edges`) | Tạo vector 384 chiều không phụ thuộc API ngoài (dùng tiền tố `query:` / `passage:`); kết hợp hybrid search và mở rộng quan hệ 1-hop. |
+| **AI — Kiểm duyệt & Trace** | 5 Guardrails thuần Go (`be/internal/guardrails/`) + Trace JSONB & X-Ray (`/admin`) + Langfuse Cloud | Chặn bịa số tiền/SKU/trạng thái đơn/SĐT và chống phát lại bill cũ; theo dõi độ trễ/trace LLM. |
+| **Hạ tầng & Deploy** | Docker Compose (`db`, `embedder`, `be`) · Vercel (FE) · AWS EC2 + Caddy HTTPS + PostgreSQL/pgvector | Môi trường dev đồng nhất (`db:5433`, `embedder:8001`, `encore run :4000`); deploy online ổn định tới hết `11/12/2026`. |
 
 ---
 
@@ -93,23 +93,22 @@ flowchart LR
 momo-ai-sales-agent/
 ├─ README.md                      # Hướng dẫn cài đặt, chạy nhanh & khai báo công nghệ/nguồn gốc
 ├─ CONTRIBUTING.md                # Quy trình Git Flow, Conventional Commits & tạo PR
-├─ docker-compose.yml             # Chạy db (pgvector), embedder (384d), be (FastAPI)
+├─ docker-compose.yml             # Chạy db (pgvector), embedder (384d), be (Encore prod profile)
 ├─ .env.example                   # Mẫu biến môi trường gốc (copy thành .env)
 ├─ .github/
 │  ├─ CODEOWNERS                  # @duy23520375 review mặc định mọi PR
 │  ├─ pull_request_template.md    # Mẫu PR chuẩn kèm checklist CI & test
 │  ├─ ISSUE_TEMPLATE/feature.yml  # Mẫu tạo issue tính năng
-│  └─ workflows/ci.yml            # CI: gitleaks + ruff/pytest (BE) + lint/tsc/build (FE)
-├─ docs/
-│  ├─ PLAN.md                     # Tài liệu kế hoạch tổng thể (file này)
-│  └─ API_CONTRACT.md             # Đặc tả REST endpoints & SSE events giữa FE và BE
+│  └─ workflows/ci.yml            # CI: gitleaks + go vet/test/encore test (BE) + lint/tsc/build (FE)
 ├─ embedder/                      # Dịch vụ Python độc lập host model embedding 384 chiều
-├─ be/                            # FastAPI + LangGraph + GraphRAG + Guardrails + Alembic + Tests
-│  ├─ app/                        # Mã nguồn ứng dụng (api, agent, rag, guardrails, services)
-│  ├─ data/                       # Bộ dữ liệu giả lập (JSON)
-│  ├─ scripts/                    # Script seed dữ liệu & eval hồi quy
-│  └─ tests/                      # Unit/integration test không phụ thuộc DB/network
-└─ fe/                            # Next.js App Router (TypeScript)
+├─ be/                            # Encore.go + CloudWeGo Eino + GraphRAG + Guardrails + Seed + Tests
+│  ├─ api/                        # HTTP helpers & validation (`ctx`, SSE, JSON)
+│  ├─ techdesk/                   # Service Encore, HTTP endpoints & auto-migrate
+│  ├─ internal/                   # agent, guardrails, business, catalog, orders, payments, retrieval, auth, migrate, seed, store...
+│  ├─ cmd/seed/                   # Lệnh CLI nạp dữ liệu tổng hợp & embedding 384d
+│  ├─ data/                       # Bộ dữ liệu giả lập (50 SKU, 20 FAQ, 124 edges, ảnh mẫu)
+│  └─ testdata/                   # Benchmark & kiểm tra tương thích FE↔BE (`fe_client_parity.mjs`)
+└─ fe/                            # Next.js 16 App Router (TypeScript)
 ```
 
 ---
@@ -130,40 +129,39 @@ momo-ai-sales-agent/
 
 ---
 
-## 8. Thiết kế Agent (`LangGraph`) & Bộ 9 Tools
+## 8. Thiết kế Agent (`CloudWeGo Eino`) & Bộ 9 Tools
 
-### State của Agent (`be/app/agent/state.py`)
-- `messages`: Lịch sử tin nhắn hội thoại (`add_messages`).
-- `turn_id`: Mã duy nhất của lượt hiện tại để lọc chính xác tool calls & artifacts trong lượt.
-- `tool_records`: Danh sách kết quả gọi tool `(turn_id, name, ok, output)`.
-- `guard_retries`: Số lần tự sửa sau khi Guardrail chặn (tối đa `1` lần).
-- `guard_result`: Kết quả kiểm duyệt cuối cùng (`passed`, `violations`, `retried`).
+### State của Agent (`be/internal/agent/state.go`)
+- `Messages`: Lịch sử tin nhắn hội thoại (`[]*schema.Message`).
+- `TurnID`: Mã duy nhất của lượt hiện tại để lọc chính xác tool calls & artifacts trong lượt.
+- `Records`: Danh sách kết quả gọi tool `(TurnID, ToolCallID, Name, OK, Output)`.
+- `guardRetries`: Số lần tự sửa sau khi Guardrail chặn (tối đa `1` lần).
 
-### Vòng lặp Graph (`be/app/agent/graph.py`)
-`START → agent → (nếu có tool_calls → tools → agent) → guardrail → (nếu vi phạm & guard_retries < 1 → agent | ngược lại → END)`
+### Vòng lặp Agent (`be/internal/agent/orchestrator.go`)
+`UserMessage → agentStep (LLM + Context) → (nếu có tool_calls → 9 Tools → agentStep) → Guardrails → (nếu vi phạm & guardRetries < 1 → agentStep | ngược lại → Final SSE)`
 
-### Chế độ `MockLLM`
-Khi chưa cấu hình API key (`LLM_MODE=auto` hoặc `LLM_MODE=mock`), `MockLLM` tự động gọi `search_products` lấy SKU thật từ Postgres + trả lời gắn nhãn `[MOCK]`, giúp chạy thử E2E không phụ thuộc bên thứ ba.
+### Chế độ `MockLLM` (`be/internal/agent/llm.go`)
+Khi chưa cấu hình API key (`LLM_MODE=auto` hoặc `LLM_MODE=mock`), `MockLLM` tự động gọi `search_products` / tool nghiệp vụ tương ứng lấy dữ liệu thật từ Postgres, giúp chạy thử E2E deterministic không phụ thuộc bên thứ ba.
 
-### Danh sách 9 Tools nghiệp vụ
+### Danh sách 9 Tools nghiệp vụ (`be/internal/agent/tools.go`)
 
-| # | Tool | Mô tả ngắn | Trạng thái v0.1 |
+| # | Tool | Mô tả ngắn | Trạng thái |
 | :-: | :--- | :--- | :---: |
-| 1 | `search_products` | Tìm kiếm hybrid (vector 384d + ILIKE) + mở rộng 1-hop phụ kiện từ `kb_edges` | ✅ Baseline |
-| 2 | `search_faq` | Tìm kiếm chính sách bán hàng, bảo hành, trả góp & hướng dẫn sửa lỗi | ✅ Baseline |
-| 3 | `calculate_quote` | Tính tổng tiền, giảm giá sỉ, kiểm kho & lịch trả góp 0% bằng `Decimal` ở server | ✅ Baseline |
-| 4 | `save_customer_profile` | Lưu thông tin khách hàng & nhận diện khách quen qua SĐT | ✅ Issue #2 |
-| 5 | `create_order_with_qr` | Tạo đơn hàng `DH-xxxx` trong transaction trừ kho & sinh link VietQR động | ✅ Issue #3 |
-| 6 | `verify_payment_receipt` | Dùng Vision đọc bill chuyển khoản, đối chiếu số tiền/nội dung & chặn trùng `tx_ref` | ✅ Issue #4 |
-| 7 | `verify_and_lookup_order` | Xác thực khớp `Mã đơn + SĐT` trước khi trả thông tin đơn & bảo hành | ✅ Issue #5 |
-| 8 | `upsert_support_ticket` | Tạo phiếu bảo hành `BH-xxxx` hoặc nối comment vào phiếu cùng sự cố | ✅ Issue #5 |
-| 9 | `request_owner_approval` | Tạo yêu cầu chờ chủ shop duyệt (`AP-xxxx`: giảm sỉ >10%, bill nghi giả, đổi trả) | ✅ Issue #6 |
+| 1 | `search_products` | Tìm kiếm hybrid (vector 384d + ILIKE) + mở rộng 1-hop phụ kiện từ `kb_edges` | ✅ Hoàn tất |
+| 2 | `search_faq` | Tìm kiếm chính sách bán hàng, bảo hành, trả góp & hướng dẫn sửa lỗi | ✅ Hoàn tất |
+| 3 | `calculate_quote` | Tính tổng tiền, giảm giá sỉ (5%/10%), kiểm kho & lịch trả góp 0% bằng số nguyên VND ở server | ✅ Hoàn tất |
+| 4 | `save_customer_profile` | Lưu thông tin khách hàng & nhận diện khách quen qua SĐT | ✅ Hoàn tất |
+| 5 | `create_order_with_qr` | Tạo đơn hàng `DH-xxxx` trong transaction trừ kho (`FOR UPDATE`) & sinh link VietQR động | ✅ Hoàn tất |
+| 6 | `verify_payment_receipt` | Dùng Vision đọc bill chuyển khoản, đối chiếu số tiền/nội dung & chặn trùng `tx_ref` | ✅ Hoàn tất |
+| 7 | `verify_and_lookup_order` | Xác thực khớp `Mã đơn + SĐT` trước khi trả thông tin đơn & bảo hành | ✅ Hoàn tất |
+| 8 | `upsert_support_ticket` | Tạo phiếu bảo hành `BH-xxxx` hoặc nối comment vào phiếu cùng sự cố | ✅ Hoàn tất |
+| 9 | `request_owner_approval` | Tạo yêu cầu chờ chủ shop duyệt (`AP-xxxx`: giảm sỉ >10%, bill nghi giả, đổi trả) | ✅ Hoàn tất |
 
 ---
 
-## 9. 5 Chốt Chặn Guardrails (`be/app/guardrails/checks.py`)
+## 9. 5 Chốt Chặn Guardrails (`be/internal/guardrails/checks.go`)
 
-Mọi câu trả lời cuối cùng của Agent đều đi qua kiểm tra thuần Python (không I/O, dễ viết unit test):
+Mọi câu trả lời cuối cùng của Agent đều đi qua kiểm tra thuần Go (`Guardrails` + `regexp2`, không I/O, có test đơn vị):
 
 1. **Tính tiền & Số tiền có căn cứ (`ungrounded_amount`):** Mọi số tiền kèm đơn vị tiền tệ (`đ`, `₫`, `VNĐ`, `VND`) xuất hiện trong câu trả lời phải khớp giá trị số nguyên xuất hiện trong kết quả tool thành công của phiên (cho phép nhắc lại mốc ngân sách do chính khách nêu ở ngữ cảnh ngân sách, vẫn chặn bịa giá/tổng đơn/kỳ góp).
 2. **Ràng buộc SKU thật (`unknown_sku`):** Mọi mã SKU dạng `[A-Z]{2,4}-\d{3}` được nhắc tới phải tồn tại trong kết quả tool của phiên.
@@ -249,6 +247,6 @@ Xem chi tiết tại [docs/API_CONTRACT.md](./API_CONTRACT.md).
 
 | Rủi ro | Phương án xử lý |
 | :--- | :--- |
-| Rate-limit (`429`) hoặc lỗi từ API GLM miễn phí | Tự động fallback sang `Gemini 2.5 Flash` trong `be/app/agent/llm.py`. |
-| Cold-start / server ngủ đông trên nền tảng host free | Đặt lịch ping `/health` mỗi 10–15 phút từ `03/12` đến `11/12`; tách FE lên Vercel không bị ngủ đông. |
+| Cold-start / rate-limit API GLM miễn phí | Tự động fallback sang `Gemini 2.5 Flash` trong `be/internal/agent/llm.go`. |
+| Cold-start / gián đoạn dịch vụ trên cloud | Tách FE lên Vercel (CDN không ngủ đông); BE/DB/Embedder chạy container Docker trên AWS EC2 với Caddy HTTPS & health check `/health`. |
 | Vision đọc nhầm số tiền hoặc mã giao dịch trên ảnh bill | Bắt buộc kiểm tra đối chiếu + trùng `tx_ref`; mọi ca nghi ngờ đẩy về hàng đợi *Chờ chủ shop duyệt* (`AP-...`). |

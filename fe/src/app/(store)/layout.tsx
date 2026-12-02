@@ -17,7 +17,7 @@ export default function StoreLayout({ children }: { children: ReactNode }) {
           Bỏ qua tới nội dung chính
         </a>
         <SiteHeader />
-        <main id="noi-dung">{children}</main>
+        <main id="noi-dung" className="pb-16 sm:pb-12">{children}</main>
         <SiteFooter />
         <ChatWidget />
         <ShortlistDrawer />

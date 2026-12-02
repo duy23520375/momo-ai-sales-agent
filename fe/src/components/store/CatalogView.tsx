@@ -455,7 +455,7 @@ export function CatalogView() {
   const activeMeta = CATEGORIES.find((c) => c.name === category);
 
   return (
-    <div className="relative isolate mx-auto max-w-7xl px-4 pt-26 pb-12 sm:px-8 sm:pt-32">
+    <div className="relative isolate mx-auto max-w-7xl px-4 pt-26 pb-24 sm:px-8 sm:pt-32">
       <AuroraBackdrop className="inset-auto top-0 left-1/2 h-[560px] w-screen -translate-x-1/2" />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-end">
         <div>
@@ -582,8 +582,8 @@ export function CatalogView() {
               ) : null}
             </label>
 
-            <div className="flex shrink-0 items-center gap-2">
-              <label className="flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper)] px-3.5 text-[13px] font-medium text-[var(--ink)] select-none">
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              <label className="flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--ink)] select-none sm:gap-2 sm:px-3.5 sm:text-[13px]">
                 <input
                   type="checkbox"
                   checked={inStockOnly}
@@ -605,7 +605,7 @@ export function CatalogView() {
                       "sap-xep": e.target.value === "noi-bat" ? null : e.target.value,
                     })
                   }
-                  className="h-9 appearance-none rounded-full border border-[var(--line)] bg-[var(--paper)] pr-8 pl-3.5 text-[13px] font-medium text-[var(--ink)] focus-visible:ring-2 focus-visible:ring-[var(--plum)]/30 focus-visible:outline-none"
+                  className="h-9 appearance-none bg-none py-0 leading-none [-webkit-appearance:none] rounded-full border border-[var(--line)] bg-[var(--paper)] pr-7 pl-3 text-xs font-medium text-[var(--ink)] focus-visible:ring-2 focus-visible:ring-[var(--plum)]/30 focus-visible:outline-none sm:pr-8 sm:pl-3.5 sm:text-[13px]"
                 >
                   {SORTS.map((s) => (
                     <option key={s.key} value={s.key}>
@@ -622,7 +622,7 @@ export function CatalogView() {
           </div>
 
           <div
-            className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 pt-0.5 [scrollbar-width:none] sm:flex-wrap [&::-webkit-scrollbar]:hidden"
+            className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 pr-6 pt-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] [scrollbar-width:none] sm:flex-wrap sm:pr-1 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden"
             role="group"
             aria-label="Lọc theo danh mục"
           >

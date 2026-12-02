@@ -79,7 +79,7 @@ func (s *Service) receiptOCR(ctx context.Context, imageRef, dataURL string) paym
 		return unreadable
 	}
 	prompt := agent.ReceiptOCRSystemPrompt
-	if s.cfg.AllowPaymentSimulation && strings.HasPrefix(ref, "sample:") {
+	if (s.cfg.AllowPaymentSimulation && strings.HasPrefix(ref, "sample:")) || payments.IsFraudDemoSampleReceipt(ref) {
 		prompt += agent.DemoOCRSyntheticNote
 	}
 	url := dataURL
@@ -146,7 +146,7 @@ func (s *Service) ChatStream(w http.ResponseWriter, req *http.Request) {
 	if payload.ImageRef != nil {
 		imageRef = business.PyStrip(*payload.ImageRef)
 	}
-	if imageRef != "" && strings.HasPrefix(imageRef, "sample:bill_") && s.cfg.LLMModeEffective() == "live" && !s.cfg.AllowPaymentSimulation {
+	if imageRef != "" && strings.HasPrefix(imageRef, "sample:bill_") && !payments.IsFraudDemoSampleReceipt(imageRef) && s.cfg.LLMModeEffective() == "live" && !s.cfg.AllowPaymentSimulation {
 		api.WriteDetailError(w, http.StatusForbidden, "Ảnh biên lai mẫu chỉ dùng trên môi trường demo giả lập.", nil)
 		return
 	}
@@ -259,12 +259,12 @@ func (s *Service) ChatStream(w http.ResponseWriter, req *http.Request) {
 		Final: func(text string, g map[string]any) {
 			finalText, guardPayload = text, g
 			send("guardrail", g)
-			send("message", map[string]any{"text": text, "artifacts": nonNilArts(agent.DedupTurnArtifacts(turnArts))})
+			send("message", map[string]any{"text": text, "artifacts": nonNilArts(agent.FinalizeTurnArtifacts(turnArts, text))})
 		},
 	}
 	id := agent.Identity{SessionID: payload.SessionID, CustomerID: loggedIn, PasswordTag: tag}
 	result, err := s.runner.RunTurn(ctx, st, id, turnID, ev)
-	finalArts := agent.DedupTurnArtifacts(turnArts)
+	finalArts := agent.FinalizeTurnArtifacts(turnArts, finalText)
 	if err != nil {
 		if result != nil && len(result.NewRecs) > 0 {
 			recText := agent.InterruptedTurnRecoveryText(result.NewRecs)

@@ -150,6 +150,8 @@ function UserAttachmentImage({ url }: { url: string }) {
 }
 interface ArtifactRendererProps {
   artifact: ChatArtifact;
+  compact: boolean;
+  onSelectPrompt: (prompt: string) => void;
   onQuickQuote: (sku: string, name: string, outOfStock: boolean) => void;
   onBundleQuote: (prompt: string) => void;
   onSimulatePayment?: (orderCode: string) => Promise<void>;
@@ -158,6 +160,8 @@ interface ArtifactRendererProps {
 
 function ArtifactRenderer({
   artifact,
+  compact,
+  onSelectPrompt,
   onQuickQuote,
   onBundleQuote,
   onSimulatePayment,
@@ -167,6 +171,7 @@ function ArtifactRenderer({
     return (
       <ProductCards
         artifact={artifact}
+        compact={compact}
         onQuickQuote={onQuickQuote}
         onBundleQuote={onBundleQuote}
         disabled={disabled}
@@ -174,7 +179,7 @@ function ArtifactRenderer({
     );
   }
   if (artifact.type === "quote") {
-    return <QuoteTable artifact={artifact} />;
+    return <QuoteTable artifact={artifact} onActionPrompt={onSelectPrompt} disabled={disabled} />;
   }
   if (artifact.type === "qr" || artifact.type === "vietqr") {
     return <QrBlock artifact={artifact} onSimulatePayment={onSimulatePayment} />;
@@ -393,6 +398,8 @@ export function MessageList({
                   <ArtifactRenderer
                     key={`${msg.id}-art-${idx}`}
                     artifact={artifact}
+                    compact={compact}
+                    onSelectPrompt={onSelectPrompt}
                     onQuickQuote={handleQuickQuote}
                     onBundleQuote={onSelectPrompt}
                     onSimulatePayment={onSimulatePayment}

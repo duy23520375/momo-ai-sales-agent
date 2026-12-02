@@ -2,9 +2,11 @@ package agent
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"techdesk.local/be/internal/business"
+	"techdesk.local/be/internal/retrieval"
 	"techdesk.local/be/internal/store"
 )
 
@@ -237,6 +239,148 @@ func DedupTurnArtifacts(arts []map[string]any) []map[string]any {
 		if !(a["type"] == "products" && !store.Truthy(a["items"])) {
 			out = append(out, a)
 		}
+	}
+	return out
+}
+
+var finalTextSKURE = regexp.MustCompile(`\b[A-Za-z]{2,4}-\d{3}\b`)
+
+const maxFallbackProductCards = 4
+
+func productItemSKU(item map[string]any) string {
+	return strings.ToUpper(business.PyStrip(business.PyStr(item["sku"])))
+}
+
+func productItemRelatedSKUs(item map[string]any) []string {
+	var out []string
+	switch rel := item["related"].(type) {
+	case []retrieval.RelatedProduct:
+		for _, r := range rel {
+			if sku := strings.ToUpper(business.PyStrip(r.SKU)); sku != "" {
+				out = append(out, sku)
+			}
+		}
+	case []map[string]any:
+		for _, r := range rel {
+			if sku := strings.ToUpper(business.PyStrip(business.PyStr(r["sku"]))); sku != "" {
+				out = append(out, sku)
+			}
+		}
+	case []any:
+		for _, raw := range rel {
+			switch r := raw.(type) {
+			case retrieval.RelatedProduct:
+				if sku := strings.ToUpper(business.PyStrip(r.SKU)); sku != "" {
+					out = append(out, sku)
+				}
+			case map[string]any:
+				if sku := strings.ToUpper(business.PyStrip(business.PyStr(r["sku"]))); sku != "" {
+					out = append(out, sku)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func normalizeArtifactItems(raw any) []map[string]any {
+	switch list := raw.(type) {
+	case []map[string]any:
+		return list
+	case []any:
+		out := make([]map[string]any, 0, len(list))
+		for _, v := range list {
+			if m, ok := v.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+// FinalizeTurnArtifacts gộp các thẻ `products` trong một lượt thành tối đa 1 thẻ khử trùng SKU,
+// đồng thời lọc bỏ các SKU nhiễu không được câu trả lời nhắc tới (tối đa 4 thẻ khi chưa nhắc mã cụ thể).
+func FinalizeTurnArtifacts(arts []map[string]any, finalText string) []map[string]any {
+	cleaned := DedupTurnArtifacts(arts)
+	if len(cleaned) == 0 {
+		return cleaned
+	}
+
+	var merged []map[string]any
+	seenSKU := map[string]bool{}
+	firstProductsIdx := -1
+	for i, a := range cleaned {
+		if a["type"] != "products" {
+			continue
+		}
+		if firstProductsIdx < 0 {
+			firstProductsIdx = i
+		}
+		for _, item := range normalizeArtifactItems(a["items"]) {
+			sku := productItemSKU(item)
+			if sku == "" || seenSKU[sku] {
+				continue
+			}
+			seenSKU[sku] = true
+			merged = append(merged, item)
+		}
+	}
+	if firstProductsIdx < 0 || len(merged) == 0 {
+		return cleaned
+	}
+
+	mentioned := map[string]bool{}
+	for _, m := range finalTextSKURE.FindAllString(finalText, -1) {
+		mentioned[strings.ToUpper(m)] = true
+	}
+
+	selected := merged
+	if len(mentioned) > 0 {
+		var matched []map[string]any
+		for _, item := range merged {
+			if mentioned[productItemSKU(item)] {
+				matched = append(matched, item)
+				continue
+			}
+			for _, relSKU := range productItemRelatedSKUs(item) {
+				if mentioned[relSKU] {
+					matched = append(matched, item)
+					break
+				}
+			}
+		}
+		if len(matched) > 0 {
+			selected = matched
+		} else if len(selected) > maxFallbackProductCards {
+			selected = selected[:maxFallbackProductCards]
+		}
+	} else if len(selected) > maxFallbackProductCards {
+		selected = selected[:maxFallbackProductCards]
+	}
+
+	out := make([]map[string]any, 0, len(cleaned))
+	inserted := false
+	for _, a := range cleaned {
+		if a["type"] != "products" {
+			out = append(out, a)
+			continue
+		}
+		if inserted {
+			continue
+		}
+		inserted = true
+		packed := make([]any, len(selected))
+		for idx, item := range selected {
+			packed[idx] = item
+		}
+		cloned := make(map[string]any, len(a))
+		for k, v := range a {
+			cloned[k] = v
+		}
+		cloned["items"] = packed
+		out = append(out, cloned)
 	}
 	return out
 }

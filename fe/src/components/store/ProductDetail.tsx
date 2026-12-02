@@ -347,7 +347,7 @@ export function ProductDetail({ params }: { params: Promise<{ sku: string }> }) 
           ) : null}
 
           {tableSpecs.length > 0 ? (
-            <Reveal className="mt-8">
+            <motion.div {...enter(0.32)} className="mt-8">
               <p className="text-[13px] font-semibold text-[var(--ink)]">
                 Thông số kỹ thuật
               </p>
@@ -362,11 +362,11 @@ export function ProductDetail({ params }: { params: Promise<{ sku: string }> }) 
                   </div>
                 ))}
               </dl>
-            </Reveal>
+            </motion.div>
           ) : null}
 
           {inBox.length > 0 ? (
-            <Reveal className="mt-8">
+            <motion.div {...enter(0.36)} className="mt-8">
               <p className="text-[13px] font-semibold text-[var(--ink)]">
                 Phụ kiện trong hộp
               </p>
@@ -378,7 +378,7 @@ export function ProductDetail({ params }: { params: Promise<{ sku: string }> }) 
                   </li>
                 ))}
               </ul>
-            </Reveal>
+            </motion.div>
           ) : null}
         </div>
       </div>

@@ -95,10 +95,10 @@ export function AuthView({ mode }: { mode: Mode }) {
   }
 
   return (
-    <div className="relative isolate mx-auto max-w-6xl px-4 pt-26 pb-16 sm:px-8 sm:pt-32">
+    <div className="relative isolate mx-auto max-w-6xl px-4 pt-24 pb-16 sm:px-8 sm:pt-28">
       <AuroraBackdrop className="inset-auto top-0 left-1/2 h-[520px] w-screen -translate-x-1/2" />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:gap-10">
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
         <motion.section
           initial={{ opacity: 0, y: reduce ? 0 : 12 }}
           animate={{ opacity: 1, y: 0 }}

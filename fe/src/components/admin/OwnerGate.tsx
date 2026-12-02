@@ -67,7 +67,7 @@ export function OwnerGate() {
     <div className="relative isolate flex min-h-dvh flex-col">
       <AuroraBackdrop className="inset-auto top-0 left-1/2 h-[540px] w-screen -translate-x-1/2" />
 
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-5 sm:px-8">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3.5 sm:px-8 sm:py-4">
         <div className="flex items-center gap-3">
           <Link
             href="/"
@@ -81,10 +81,10 @@ export function OwnerGate() {
         <ThemeToggle className="size-11 sm:size-10" />
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-4 pb-16 sm:px-8">
-        <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-stretch">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-4 pb-8 sm:px-8">
+        <div className="grid w-full grid-cols-1 gap-5 lg:grid-cols-[1.1fr_1fr] lg:items-stretch">
           {/* Cột trái: Giá trị & Nút vào nhanh cho Ban Giám Khảo */}
-          <section className="theme-dark edge-glow relative flex flex-col justify-between overflow-hidden rounded-3xl bg-[var(--panel)] p-6 text-[var(--ink)] sm:p-8">
+          <section className="theme-dark edge-glow relative flex flex-col justify-between overflow-hidden rounded-3xl bg-[var(--panel)] p-5 text-[var(--ink)] sm:p-7">
             <AuroraBackdrop />
             <div className="relative">
               <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#ff8fc8]/35 bg-[#ff2d95]/15 px-3 py-1 text-[11px] font-semibold text-[#ff9fd0] sm:text-xs">
@@ -140,7 +140,7 @@ export function OwnerGate() {
           </section>
 
           {/* Cột phải: Đăng nhập Chủ shop bằng mật khẩu thật */}
-          <section className="edge-glow flex flex-col justify-center rounded-3xl bg-[var(--surface)] p-6 shadow-[var(--lift-shadow)] sm:p-8">
+          <section className="edge-glow flex flex-col justify-center rounded-3xl bg-[var(--surface)] p-5 shadow-[var(--lift-shadow)] sm:p-7">
             <div className="flex items-center gap-3">
               <span className="flex size-11 items-center justify-center rounded-2xl bg-[var(--plum-soft)] text-[var(--plum-bright)]">
                 <KeyRound className="size-5" aria-hidden="true" />
