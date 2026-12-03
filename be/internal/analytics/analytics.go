@@ -44,6 +44,8 @@ type Query struct {
 	ComparisonOffset *int
 	SKU              string
 	Sales            *Query
+	// ByPaymentStatus: câu hỏi muốn tách doanh thu theo trạng thái thanh toán (đã/chờ thanh toán/chờ rà soát).
+	ByPaymentStatus bool
 }
 
 func help() Query { return Query{Intent: "help", Period: "month", Limit: defaultLimit} }
@@ -131,13 +133,22 @@ func periodRequest(q string, now time.Time) (string, int, error) {
 
 // Parse port parse_admin_question.
 func Parse(text string, now time.Time) Query {
+	out := parse(text, now)
+	if out.Intent == "revenue" || out.Intent == "overview" {
+		out.ByPaymentStatus = has(foldText(text), `trang thai thanh toan`, `theo thanh toan`, `chua thanh toan`,
+			`cho thanh toan`, `cong no`)
+	}
+	return out
+}
+
+func parse(text string, now time.Time) Query {
 	q := foldText(text)
 	if q == "" {
 		return help()
 	}
 	if loc := combineRE.FindStringSubmatchIndex(q); loc != nil {
 		firstPart, secondPart := q[:loc[0]], q[loc[2]:]
-		first, second := Parse(firstPart, now), Parse(secondPart, now)
+		first, second := parse(firstPart, now), parse(secondPart, now)
 		set := map[string]bool{first.Intent: true, second.Intent: true}
 		if len(set) == 2 && set["revenue"] && set["top_selling"] {
 			revenue, sales, salesPart := first, second, secondPart
@@ -462,7 +473,39 @@ func answerRevenue(orders []Order, q Query, now time.Time) Answer {
 		{"label": cmpLabel + " · " + prevLabel, "value": prevRevenue, "unit": "vnd", "change_pct": nil},
 	}
 	a.Series = series(q.Period, start, end, cur)
+	if q.ByPaymentStatus {
+		addPaymentStatusBreakdown(&a, orders, start, end, label)
+	}
 	return a
+}
+
+// addPaymentStatusBreakdown thêm bảng/metric tách giá trị đơn trong kỳ theo trạng thái thanh toán
+// (bỏ đơn đã hủy/hoàn, giống cách tính doanh thu).
+func addPaymentStatusBreakdown(a *Answer, orders []Order, start, end time.Time, label string) {
+	groups := []struct{ key, name string }{{"paid", "Đã thanh toán"}, {"pending", "Chờ thanh toán"}, {"review_required", "Chờ rà soát"}}
+	count, sum := map[string]int{}, map[string]int64{}
+	for _, o := range orders {
+		if o.CreatedAt.Before(start) || !o.CreatedAt.Before(end) || o.OrderStatus == "cancelled" || o.OrderStatus == "refund_approved" {
+			continue
+		}
+		k := o.PaymentStatus
+		if k != "paid" && k != "review_required" {
+			k = "pending"
+		}
+		count[k]++
+		sum[k] += o.Total
+	}
+	rows := make([]any, len(groups))
+	for i, g := range groups {
+		rows[i] = []any{g.name, count[g.key], vnd(sum[g.key])}
+	}
+	a.Table = map[string]any{"columns": []string{"Trạng thái thanh toán", "Số đơn", "Giá trị đơn"}, "rows": rows}
+	a.Metrics = append(a.Metrics,
+		map[string]any{"label": "Chờ thanh toán", "value": sum["pending"], "unit": "vnd", "change_pct": nil},
+		map[string]any{"label": "Chờ rà soát", "value": sum["review_required"], "unit": "vnd", "change_pct": nil})
+	a.Answer += fmt.Sprintf(" Theo trạng thái thanh toán %s: đã thanh toán %d đơn (%s), chờ thanh toán %d đơn (%s), chờ rà soát %d đơn (%s).",
+		strings.ToLower(label), count["paid"], vnd(sum["paid"]), count["pending"], vnd(sum["pending"]),
+		count["review_required"], vnd(sum["review_required"]))
 }
 
 func answerTopSelling(orders []Order, q Query, now time.Time) Answer {

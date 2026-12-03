@@ -40,6 +40,9 @@ type OpenAICompat struct {
 
 var _ model.ToolCallingChatModel = (*OpenAICompat)(nil)
 
+// ModelName trả tên model để ghi vào trace (model nào thật sự trả lời lượt chat).
+func (m *OpenAICompat) ModelName() string { return m.Model }
+
 // WithTools trả bản sao gắn tool (không đổi model gốc).
 func (m *OpenAICompat) WithTools(tools []*schema.ToolInfo) (model.ToolCallingChatModel, error) {
 	cp := *m
@@ -353,7 +356,7 @@ func (f *Fallback) Generate(ctx context.Context, in []*schema.Message, opts ...m
 		msg, err := m.Generate(ctx, in, opts...)
 		if err == nil {
 			f.clearCooldown(i)
-			return msg, nil
+			return tagModel(msg, m), nil
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -365,7 +368,7 @@ func (f *Fallback) Generate(ctx context.Context, in []*schema.Message, opts ...m
 		msg, err := f.Models[i].Generate(ctx, in, opts...)
 		if err == nil {
 			f.clearCooldown(i)
-			return msg, nil
+			return tagModel(msg, f.Models[i]), nil
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -373,6 +376,34 @@ func (f *Fallback) Generate(ctx context.Context, in []*schema.Message, opts ...m
 		lastErr = err
 	}
 	return nil, lastErr
+}
+
+// modelNamer là model báo được tên của mình (OpenAICompat).
+type modelNamer interface{ ModelName() string }
+
+// tagModel ghi tên model đã trả lời vào Extra["model"] để lưu trace.
+func tagModel(msg *schema.Message, m model.ToolCallingChatModel) *schema.Message {
+	n, ok := m.(modelNamer)
+	if msg == nil || !ok || n.ModelName() == "" {
+		return msg
+	}
+	if msg.Extra == nil {
+		msg.Extra = map[string]any{}
+	}
+	msg.Extra["model"] = n.ModelName()
+	return msg
+}
+
+// TurnModel trả tên model của tin trợ lý gần nhất có ghi model trong lượt ("" nếu không rõ, vd mock).
+func TurnModel(msgs []*schema.Message) string {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if m := msgs[i]; m != nil && m.Role == schema.Assistant {
+			if name, ok := m.Extra["model"].(string); ok && name != "" {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 // Stream không dùng.

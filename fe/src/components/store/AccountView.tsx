@@ -24,9 +24,9 @@ import {
   formatPaymentMethod,
   resolveOrderDisplayBadges,
 } from "@/components/chat/OrderCard";
-import { auth, initialsOf, useAuth } from "@/lib/auth";
+import { auth, CHAT_SESSION_KEY, initialsOf, useAuth } from "@/lib/auth";
 import { chatHref, formatVnd } from "@/lib/catalog";
-import type { Customer, CustomerOrder } from "@/lib/types";
+import type { Customer, CustomerChatSession, CustomerOrder } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { chatWidget } from "./chat-widget";
@@ -67,6 +67,127 @@ function StatusBadge({ meta }: { meta?: { label: string; className: string } }) 
 }
 
 const PANEL_CLASS = "edge-glow relative rounded-3xl bg-[var(--surface)]/85 p-5 backdrop-blur-xl sm:p-7";
+
+/* ───────────────────────────── Trò chuyện cũ ───────────────────────────── */
+
+type ChatSessionsState =
+  | { status: "loading"; items: CustomerChatSession[]; error: null }
+  | { status: "ready"; items: CustomerChatSession[]; error: null }
+  | { status: "error"; items: CustomerChatSession[]; error: string };
+
+function useMyChatSessions(customerId: number): ChatSessionsState & { retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<ChatSessionsState>({ status: "loading", items: [], error: null });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    auth.listChatSessions(controller.signal).then(
+      (items) => setState({ status: "ready", items, error: null }),
+      (err: unknown) => {
+        if (!controller.signal.aborted) {
+          setState({
+            status: "error",
+            items: [],
+            error: err instanceof Error ? err.message : "Không tải được lịch sử trò chuyện.",
+          });
+        }
+      }
+    );
+    return () => controller.abort();
+  }, [customerId, attempt]);
+
+  return {
+    ...state,
+    retry: () => {
+      setState({ status: "loading", items: [], error: null });
+      setAttempt((n) => n + 1);
+    },
+  };
+}
+
+function ChatSessionsPanel({ customerId }: { customerId: number }) {
+  const sessions = useMyChatSessions(customerId);
+  const router = useRouter();
+
+  /** Mở lại đúng phiên cũ: trang /chat đọc session_id từ localStorage khi dựng khung chat. */
+  function reopenChatSession(sessionId: string) {
+    try {
+      window.localStorage.setItem(CHAT_SESSION_KEY, sessionId);
+    } catch {
+      // Trình duyệt chặn localStorage: vẫn mở /chat với phiên hiện tại.
+    }
+    router.push("/chat");
+  }
+
+  if (sessions.status === "loading") {
+    return (
+      <div className="space-y-3" aria-busy="true" aria-label="Đang tải lịch sử trò chuyện">
+        {[0, 1].map((i) => (
+          <div key={i} className="shimmer h-24 rounded-2xl border border-[var(--line)] bg-[var(--surface-warm)]" />
+        ))}
+      </div>
+    );
+  }
+  if (sessions.status === "error") {
+    return (
+      <div className="space-y-3">
+        <FormAlert tone="error">{sessions.error}</FormAlert>
+        <button
+          type="button"
+          onClick={sessions.retry}
+          className="press inline-flex h-11 items-center rounded-full border border-[var(--line-strong)] px-5 text-sm font-semibold text-[var(--ink)] hover:border-[var(--plum)] focus-visible:outline-2 focus-visible:outline-[var(--plum)]"
+        >
+          Thử lại
+        </button>
+      </div>
+    );
+  }
+  if (sessions.items.length === 0) {
+    return (
+      <p className="rounded-2xl border border-dashed border-[var(--line-strong)] px-5 py-8 text-center text-sm text-[var(--ink-dim)]">
+        Chưa có cuộc trò chuyện nào gắn với tài khoản. Các cuộc chat khi đã đăng nhập sẽ hiện ở đây để mở lại.
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-3">
+      {sessions.items.map((s) => (
+        <li
+          key={s.session_id}
+          className="rounded-2xl border border-[var(--line)] bg-[var(--surface-warm)] p-4 sm:flex sm:items-center sm:justify-between sm:gap-4"
+        >
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-[var(--ink)]">{s.title}</p>
+            {s.last_message ? (
+              <p className="mt-1 line-clamp-2 text-sm text-[var(--ink-dim)]">{s.last_message}</p>
+            ) : null}
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-faint)]">
+              <span>{formatDate(s.updated_at)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{s.turn_count} lượt hỏi</span>
+              {s.order_codes.map((code) => (
+                <span
+                  key={code}
+                  className="rounded-full border border-[var(--line)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-dim)]"
+                >
+                  {code}
+                </span>
+              ))}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => reopenChatSession(s.session_id)}
+            className="press mt-3 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-[var(--plum)] px-5 text-sm font-semibold text-white hover:bg-[var(--plum-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] sm:mt-0"
+          >
+            <MessageCircleMore className="size-4" aria-hidden="true" />
+            Mở lại
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /* ───────────────────────────── Đơn hàng ───────────────────────────── */
 
@@ -630,10 +751,10 @@ function KnownFact({ icon: Icon, label, value }: { icon: typeof Phone; label: st
 const TAB_CLASS =
   "press relative z-10 inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold sm:gap-2 sm:px-4 sm:text-sm whitespace-nowrap text-[var(--ink-dim)] transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plum)] data-[active]:text-white sm:flex-none";
 
-type AccountTabKey = "orders" | "profile" | "security";
+type AccountTabKey = "orders" | "chats" | "profile" | "security";
 
 function parseAccountTab(raw: string | null): AccountTabKey {
-  if (raw === "profile" || raw === "security") {
+  if (raw === "chats" || raw === "profile" || raw === "security") {
     return raw;
   }
   return "orders";
@@ -787,7 +908,7 @@ export function AccountView() {
         id="account-tabs"
         value={activeTab}
         onValueChange={(val) => {
-          if (val === "orders" || val === "profile" || val === "security") {
+          if (val === "orders" || val === "chats" || val === "profile" || val === "security") {
             setActiveTab(val);
           }
         }}
@@ -798,15 +919,19 @@ export function AccountView() {
           className="relative flex w-full gap-1 overflow-x-auto rounded-full border border-[var(--line)] bg-[rgb(var(--tint)/0.05)] p-1 sm:inline-flex sm:w-auto"
         >
           <Tabs.Tab value="orders" className={TAB_CLASS}>
-            <ShoppingBag className="size-4" aria-hidden="true" />
+            <ShoppingBag className="hidden size-4 sm:block" aria-hidden="true" />
             Đơn hàng
           </Tabs.Tab>
+          <Tabs.Tab value="chats" className={TAB_CLASS}>
+            <MessageCircleMore className="hidden size-4 sm:block" aria-hidden="true" />
+            Trò chuyện
+          </Tabs.Tab>
           <Tabs.Tab value="profile" className={TAB_CLASS}>
-            <UserRound className="size-4" aria-hidden="true" />
+            <UserRound className="hidden size-4 sm:block" aria-hidden="true" />
             Hồ sơ
           </Tabs.Tab>
           <Tabs.Tab value="security" className={TAB_CLASS}>
-            <KeyRound className="size-4" aria-hidden="true" />
+            <KeyRound className="hidden size-4 sm:block" aria-hidden="true" />
             Mật khẩu
           </Tabs.Tab>
           <Tabs.Indicator className="absolute top-1/2 left-0 z-0 h-[calc(100%-0.5rem)] w-[var(--active-tab-width)] translate-x-[var(--active-tab-left)] -translate-y-1/2 rounded-full bg-[var(--carbon)] shadow-xs transition-[translate,width] duration-200 ease-[var(--ease-out)]" />
@@ -819,6 +944,10 @@ export function AccountView() {
             focusedOrderCode={focusedOrderCode}
             orderEventNonce={autopilot.orderEventNonce}
           />
+        </Tabs.Panel>
+        <Tabs.Panel value="chats" className={cn(PANEL_CLASS, "mt-4 focus-visible:outline-2 focus-visible:outline-[var(--plum)]")}>
+          <h2 className="mb-4 text-lg font-bold text-[var(--ink)]">Cuộc trò chuyện của tôi</h2>
+          <ChatSessionsPanel customerId={customer.id} />
         </Tabs.Panel>
         <Tabs.Panel value="profile" className={cn(PANEL_CLASS, "mt-4 focus-visible:outline-2 focus-visible:outline-[var(--plum)]")}>
           <h2 className="mb-4 text-lg font-bold text-[var(--ink)]">Thông tin cá nhân</h2>

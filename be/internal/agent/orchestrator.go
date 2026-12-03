@@ -734,8 +734,14 @@ func InterruptedTurnRecoveryText(recs []Record) string {
 	return "Hệ thống đã ghi nhận bước xử lý của lượt này trước khi kết nối gián đoạn ạ."
 }
 
-const gracefulLiveError = "Dạ hiện kết nối phân tích dữ liệu đang quá tải tạm thời, " +
-	"anh/chị vui lòng thử gửi lại sau ít giây hoặc mô tả ngắn nội dung ảnh để em hỗ trợ ngay ạ."
+// gracefulLiveErrorText là câu xin lỗi khi mọi model LLM đều lỗi; chỉ gợi ý mô tả ảnh khi lượt có ảnh.
+func gracefulLiveErrorText(vision bool) string {
+	if vision {
+		return "Dạ hiện kết nối phân tích dữ liệu đang quá tải tạm thời, " +
+			"anh/chị vui lòng thử gửi lại sau ít giây hoặc mô tả ngắn nội dung ảnh để em hỗ trợ ngay ạ."
+	}
+	return "Dạ hiện kết nối phân tích dữ liệu đang quá tải tạm thời, anh/chị vui lòng thử gửi lại sau ít giây để em hỗ trợ ngay ạ."
+}
 
 func (r *Runner) agentStep(ctx context.Context, st *State, id Identity, turnID string, tc *turnCtx) (*schema.Message, error) {
 	count := 0
@@ -789,7 +795,7 @@ func (r *Runner) agentStep(ctx context.Context, st *State, id Identity, turnID s
 			return nil, ctx.Err()
 		}
 		if r.LiveGraceful {
-			return schema.AssistantMessage(gracefulLiveError, nil), nil
+			return schema.AssistantMessage(gracefulLiveErrorText(vision), nil), nil
 		}
 		return nil, err
 	}
@@ -951,6 +957,18 @@ var guardrailRecordNames = map[string]bool{"search_products": true, "calculate_q
 	"verify_payment_receipt": true, "verify_and_lookup_order": true, "upsert_support_ticket": true,
 	"request_owner_approval": true, "proactive_approval_notice": true}
 
+// latestUserText là tin nhắn gần nhất của khách (bỏ qua tin nhắc nội bộ [HỆ THỐNG ...]).
+func latestUserText(msgs []*schema.Message) string {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if m := msgs[i]; m != nil && m.Role == schema.User {
+			if text := MessageText(m); !strings.HasPrefix(text, "[HỆ THỐNG") {
+				return text
+			}
+		}
+	}
+	return ""
+}
+
 // guardrailStep port guardrail_node. Trả (message thay thế cuối, payload guardrail, hint thử lại).
 func (r *Runner) guardrailStep(ctx context.Context, st *State, id Identity, turnID string, tc *turnCtx, retries int) (*schema.Message, map[string]any, *schema.Message) {
 	var records, prior []guardrails.ToolRecord
@@ -1045,6 +1063,14 @@ func (r *Runner) guardrailStep(ctx context.Context, st *State, id Identity, turn
 		VerifiedPaidOrders: paid, VerifiedUnpaidOrders: unpaid, UserPhones: userPhones, UserAmounts: userAmounts,
 		VerifiedAmounts: profileAmounts})
 	if len(violations) == 0 {
+		reply = EnsureEmpathyOpening(latestUserText(st.Messages), reply)
+		var turnRecs []Record
+		for _, rec := range st.Records {
+			if rec.TurnID == turnID {
+				turnRecs = append(turnRecs, rec)
+			}
+		}
+		reply = EnsureRefundPolicyNote(turnRecs, reply)
 		var replaced *schema.Message
 		if reply != original {
 			cp := *last

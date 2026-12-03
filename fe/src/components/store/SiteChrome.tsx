@@ -75,14 +75,6 @@ export function SiteFooter() {
                 Tra cứu đơn &amp; bảo hành
               </Link>
             </li>
-            <li>
-              <Link
-                href="/admin"
-                className="inline-flex min-h-11 items-center rounded font-medium text-[var(--ink)] transition-colors hover:text-[var(--plum)] focus-visible:outline-2 focus-visible:outline-[var(--plum)] md:min-h-0"
-              >
-                Bàn điều hành Chủ shop
-              </Link>
-            </li>
           </ul>
         </div>
       </div>

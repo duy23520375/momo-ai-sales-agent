@@ -2,8 +2,12 @@ package techdesk
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
+
+	"encore.dev"
+	"github.com/jackc/pgx/v5"
 
 	"techdesk.local/be/api"
 	"techdesk.local/be/internal/catalog"
@@ -118,4 +122,60 @@ func (s *Service) ProductsCompatibility(w http.ResponseWriter, req *http.Request
 		"devices": devices,
 		"items":   items,
 	})
+}
+
+// productDeviceVerdicts là nhãn tương thích của một sản phẩm với từng loại máy hỗ trợ (cùng logic catalog.CheckProduct).
+func productDeviceVerdicts(specs map[string]any) []map[string]any {
+	out := make([]map[string]any, 0, len(catalog.Devices))
+	for _, d := range catalog.Devices {
+		v := catalog.CheckProduct(specs, d).AsItem("")
+		out = append(out, map[string]any{"key": d.Key, "label": d.Label, "status": v.Status, "reason": v.Reason,
+			"suggest_sku": v.SuggestSKU})
+	}
+	return out
+}
+
+// ProductCompatibility GET /api/products/compatibility/{sku}: nhãn tương thích của một SKU với từng loại máy
+// và phụ kiện đi kèm từ đồ thị kb_edges (trang chi tiết sản phẩm).
+//
+//encore:api public raw method=GET path=/api/products/compatibility/:sku
+func (s *Service) ProductCompatibility(w http.ResponseWriter, req *http.Request) {
+	sku := strings.ToUpper(strings.TrimSpace(encore.CurrentRequest().PathParams.Get("sku")))
+	ctx := req.Context()
+	db := s.store.Pool()
+	var specs []byte
+	if err := db.QueryRow(ctx, "SELECT specs FROM products WHERE sku = $1", sku).Scan(&specs); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			api.WriteDetailError(w, http.StatusNotFound, "Không tìm thấy sản phẩm.", nil)
+			return
+		}
+		s.internalError(w, "product compatibility", err)
+		return
+	}
+	rows, err := db.Query(ctx, `SELECT DISTINCT ON (p.sku) p.sku, p.name, p.price, p.stock, e.rel FROM kb_edges e
+		JOIN products p ON p.sku = CASE WHEN e.src_id = $1 THEN e.dst_id ELSE e.src_id END
+		WHERE e.src_type = 'product' AND e.dst_type = 'product' AND (e.src_id = $1 OR e.dst_id = $1)
+			AND e.rel IN ('ACCESSORY_OF', 'COMPATIBLE_WITH', 'RELATED') AND p.sku <> $1
+		ORDER BY p.sku, e.id LIMIT 6`, sku)
+	if err != nil {
+		s.internalError(w, "product compatibility related", err)
+		return
+	}
+	defer rows.Close()
+	related := []any{}
+	for rows.Next() {
+		var rsku, name, rel string
+		var price, stock int64
+		if err := rows.Scan(&rsku, &name, &price, &stock, &rel); err != nil {
+			s.internalError(w, "product compatibility scan", err)
+			return
+		}
+		related = append(related, map[string]any{"sku": rsku, "name": name, "price": price, "stock": stock, "rel": rel})
+	}
+	if err := rows.Err(); err != nil {
+		s.internalError(w, "product compatibility rows", err)
+		return
+	}
+	api.WriteJSON(w, http.StatusOK, map[string]any{"sku": sku, "devices": productDeviceVerdicts(store.DecodeObject(specs)),
+		"related": related})
 }

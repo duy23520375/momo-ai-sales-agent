@@ -21,6 +21,8 @@ type Turn struct {
 	CustomerID                                               *int64
 	// Extra là các khóa trace bổ sung của Go (agent_messages, tool_records); Python bỏ qua.
 	Extra map[string]any
+	// Slots là thông tin khách tự cung cấp trong lượt (tên, SĐT, thiết bị, ngân sách, công ty, MST...) để gộp vào chat_sessions.slots.
+	Slots map[string]any
 }
 
 // BuildAssistantTrace port build_assistant_trace.
@@ -73,9 +75,15 @@ func PersistTurn(ctx context.Context, pool store.TxStarter, t Turn) error {
 		if err != nil {
 			return err
 		}
+		slotsJSON := []byte("{}")
+		if len(t.Slots) > 0 {
+			if b, err := json.Marshal(t.Slots); err == nil {
+				slotsJSON = b
+			}
+		}
 		if cs == nil {
 			if _, err := tx.Exec(ctx, `INSERT INTO chat_sessions (id, customer_id, stage, cart, slots)
-				VALUES ($1, $2, 'consult', '[]'::jsonb, '{}'::jsonb)`, t.SessionID, validCustomer); err != nil {
+				VALUES ($1, $2, 'consult', '[]'::jsonb, $3::jsonb)`, t.SessionID, validCustomer, string(slotsJSON)); err != nil {
 				return err
 			}
 		} else {
@@ -94,8 +102,8 @@ func PersistTurn(ctx context.Context, pool store.TxStarter, t Turn) error {
 					}
 				}
 			}
-			if _, err := tx.Exec(ctx, "UPDATE chat_sessions SET customer_id = $2, updated_at = $3 WHERE id = $1",
-				t.SessionID, owner, time.Now()); err != nil {
+			if _, err := tx.Exec(ctx, "UPDATE chat_sessions SET customer_id = $2, updated_at = $3, slots = coalesce(slots, '{}'::jsonb) || $4::jsonb WHERE id = $1",
+				t.SessionID, owner, time.Now(), string(slotsJSON)); err != nil {
 				return err
 			}
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -337,6 +338,70 @@ func (s *Service) ChangePassword(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	api.WriteJSON(w, http.StatusOK, s.authResponse(c))
+}
+
+// MySessions GET /api/auth/me/sessions: các phiên chat đã gắn với tài khoản đang đăng nhập (mới nhất trước),
+// để khách mở lại đúng lịch sử tin nhắn + artifact từ trang tài khoản.
+//
+//encore:api public raw method=GET path=/api/auth/me/sessions
+func (s *Service) MySessions(w http.ResponseWriter, req *http.Request) {
+	c := s.currentCustomer(w, req)
+	if c == nil {
+		return
+	}
+	rows, err := s.store.Pool().Query(req.Context(), `SELECT s.id, s.updated_at,
+		(SELECT count(*) FROM chat_messages m WHERE m.session_id = s.id AND m.role = 'user'),
+		coalesce((SELECT m.content FROM chat_messages m WHERE m.session_id = s.id AND m.role = 'user' ORDER BY m.id ASC LIMIT 1), ''),
+		coalesce((SELECT m.content FROM chat_messages m WHERE m.session_id = s.id AND m.role = 'assistant' ORDER BY m.id DESC LIMIT 1), ''),
+		coalesce((SELECT array_agg(DISTINCT a->>'order_code') FROM chat_messages m,
+			jsonb_array_elements(CASE WHEN jsonb_typeof(m.trace->'artifacts') = 'array' THEN m.trace->'artifacts' ELSE '[]'::jsonb END) a
+			WHERE m.session_id = s.id AND a->>'type' = 'order' AND a->>'order_code' IS NOT NULL), '{}')
+		FROM chat_sessions s WHERE s.customer_id = $1 ORDER BY s.updated_at DESC LIMIT 20`, c.ID)
+	if err != nil {
+		s.internalError(w, "my sessions", err)
+		return
+	}
+	defer rows.Close()
+	items := []any{}
+	for rows.Next() {
+		var id, first, last string
+		var updated time.Time
+		var turns int64
+		var codes []string
+		if err := rows.Scan(&id, &updated, &turns, &first, &last, &codes); err != nil {
+			s.internalError(w, "my sessions scan", err)
+			return
+		}
+		if turns == 0 {
+			continue
+		}
+		if codes == nil {
+			codes = []string{}
+		}
+		items = append(items, map[string]any{"session_id": id, "title": sessionPreview(first, 80),
+			"last_message": sessionPreview(last, 140), "turn_count": turns, "order_codes": codes, "updated_at": store.PyISO(updated)})
+	}
+	if err := rows.Err(); err != nil {
+		s.internalError(w, "my sessions rows", err)
+		return
+	}
+	api.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// sessionPreview bỏ thẻ ảnh nội bộ và dấu markdown, gộp khoảng trắng và cắt gọn theo số ký tự.
+func sessionPreview(text string, limit int) string {
+	if i := strings.Index(text, "[ĐÍNH KÈM ẢNH"); i >= 0 {
+		text = text[:i]
+	}
+	text = strings.NewReplacer("**", "", "__", "", "`", "").Replace(text)
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return "(Ảnh đính kèm)"
+	}
+	if r := []rune(text); len(r) > limit {
+		return strings.TrimSpace(string(r[:limit])) + "…"
+	}
+	return text
 }
 
 // MyOrders port GET /api/auth/me/orders.

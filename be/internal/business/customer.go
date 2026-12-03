@@ -160,7 +160,17 @@ func PrepareCustomerUpsert(in CustomerInput) (*CustomerUpsert, map[string]any) {
 	if phone == "" {
 		return nil, ToolError("INVALID_PHONE", "Số điện thoại chưa đúng định dạng 10 số Việt Nam (vd 0901234567).")
 	}
+	up, errOut := PrepareCustomerFields(in)
+	if errOut != nil {
+		return nil, errOut
+	}
+	up.Phone = phone
+	return up, nil
+}
 
+// PrepareCustomerFields kiểm tra/chuẩn hóa các trường hồ sơ (trừ SĐT), dùng cả khi khách chưa cho SĐT
+// để ghi nhận tạm vào phiên chat.
+func PrepareCustomerFields(in CustomerInput) (*CustomerUpsert, map[string]any) {
 	var budget *int64
 	invalidBudget := ToolError("INVALID_BUDGET", "Ngân sách dự kiến cần là số nguyên VND lớn hơn 0đ ạ.")
 	if in.Budget != nil {
@@ -189,7 +199,7 @@ func PrepareCustomerUpsert(in CustomerInput) (*CustomerUpsert, map[string]any) {
 		return nil, ToolError("INVALID_CUSTOMER_TYPE", "Loại khách hàng chỉ hỗ trợ khách lẻ (retail) hoặc doanh nghiệp (b2b).")
 	}
 	up := &CustomerUpsert{
-		Phone: phone, Name: CleanOptStr(in.Name, 120, true), Email: email, ProfilePatch: map[string]any{},
+		Name: CleanOptStr(in.Name, 120, true), Email: email, ProfilePatch: map[string]any{},
 	}
 	set := func(key, val string) {
 		if val != "" {

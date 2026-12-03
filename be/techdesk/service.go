@@ -110,7 +110,7 @@ func (s *Service) newRunner() *agent.Runner {
 	ss := s.sessionSettings()
 	d := &agent.Deps{
 		Pool: s.store.Pool(), Embed: s.embed, Uploads: s.uploads, Bank: ss.Bank,
-		Receipt: payments.ReceiptSettings{ShopAccountNo: s.cfg.ShopAccountNo, MockMode: s.cfg.LLMModeEffective() == "mock",
+		Receipt: payments.ReceiptSettings{ShopAccountNo: s.cfg.ShopAccountNo,
 			AllowPaymentSimulation: s.cfg.AllowPaymentSimulation, PaymentWebhookAPIKey: s.cfg.PaymentWebhookAPIKey},
 		LiveMode: s.cfg.LLMModeEffective() == "live", AllowSim: s.cfg.AllowPaymentSimulation,
 		ReceiptOCR: s.receiptOCR, TokenMatches: s.signer.TokenMatches,

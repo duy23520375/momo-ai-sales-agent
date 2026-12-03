@@ -511,6 +511,21 @@ func (s *Service) AdminReject(w http.ResponseWriter, req *http.Request) {
 	s.decide(w, req, encore.CurrentRequest().PathParams.Get("code"), "rejected")
 }
 
+// adminOrderPaymentFilter dựng điều kiện lọc theo trạng thái thanh toán. Đơn đã hủy/hoàn không còn
+// "chờ"/"đã" thanh toán nên bị loại, khớp cách đếm của ô tổng quan (AdminOverview).
+func adminOrderPaymentFilter(ps string, args []any) ([]string, []any, bool) {
+	clean := strings.ToLower(business.PyStrip(ps))
+	if clean == "" {
+		return nil, args, true
+	}
+	if clean != "pending" && clean != "paid" && clean != "review_required" {
+		return nil, args, false
+	}
+	args = append(args, clean)
+	return []string{fmt.Sprintf("o.payment_status = $%d", len(args)),
+		"o.order_status NOT IN ('cancelled','refund_approved')"}, args, true
+}
+
 // AdminOrders port GET /api/admin/orders.
 //
 //encore:api public raw method=GET path=/api/admin/orders
@@ -525,16 +540,13 @@ func (s *Service) AdminOrders(w http.ResponseWriter, req *http.Request) {
 	if errs.Write(w) {
 		return
 	}
-	var where []string
-	var args []any
-	if hasPS && business.PyStrip(ps) != "" {
-		clean := strings.ToLower(business.PyStrip(ps))
-		if clean != "pending" && clean != "paid" && clean != "review_required" {
-			api.WriteDetailError(w, 400, "Trạng thái thanh toán không hợp lệ.", nil)
-			return
-		}
-		args = append(args, clean)
-		where = append(where, fmt.Sprintf("o.payment_status = $%d", len(args)))
+	if !hasPS {
+		ps = ""
+	}
+	where, args, ok := adminOrderPaymentFilter(ps, nil)
+	if !ok {
+		api.WriteDetailError(w, 400, "Trạng thái thanh toán không hợp lệ.", nil)
+		return
 	}
 	if clean := business.PyStrip(q); clean != "" {
 		args = append(args, "%"+catalog.EscapeILike(clean)+"%")
@@ -696,21 +708,55 @@ func (s *Service) AdminInventory(w http.ResponseWriter, req *http.Request) {
 		if int64(i) >= limit {
 			break
 		}
-		seen := map[string]bool{p.SKU: true}
-		hints := []any{}
-		for _, r := range repl[p.SKU] {
-			if seen[r] {
-				continue
-			}
-			seen[r] = true
-			if rp, ok := bySKU[r]; ok && rp.Stock > 0 {
-				hints = append(hints, map[string]any{"sku": rp.SKU, "name": rp.Name, "price": rp.Price, "stock": rp.Stock})
-			}
-		}
+		hints := inventoryReplacements(p, repl, bySKU, all)
 		items = append(items, map[string]any{"sku": p.SKU, "name": p.Name, "category": p.Category, "brand": p.Brand,
 			"price": p.Price, "stock": p.Stock, "warranty_months": p.WarrantyMonths, "replacements": hints})
 	}
 	api.WriteJSON(w, 200, map[string]any{"items": items, "total": len(filtered), "out_of_stock_count": outCount, "low_stock_count": lowCount})
+}
+
+// inventoryReplacements gợi ý mã thay thế còn hàng: ưu tiên cạnh REPLACES của đồ thị tri thức; nếu đồ thị
+// không có (phần lớn SKU sắp hết) thì lấy tối đa 2 sản phẩm cùng nhóm còn hàng, giá gần nhất.
+func inventoryReplacements(p store.Product, repl map[string][]string, bySKU map[string]store.Product, all []store.Product) []any {
+	seen := map[string]bool{p.SKU: true}
+	hints := []any{}
+	add := func(rp store.Product) {
+		hints = append(hints, map[string]any{"sku": rp.SKU, "name": rp.Name, "price": rp.Price, "stock": rp.Stock})
+	}
+	for _, r := range repl[p.SKU] {
+		if seen[r] {
+			continue
+		}
+		seen[r] = true
+		if rp, ok := bySKU[r]; ok && rp.Stock > 0 {
+			add(rp)
+		}
+	}
+	if len(hints) > 0 {
+		return hints
+	}
+	var same []store.Product
+	for _, c := range all {
+		if !seen[c.SKU] && c.Category == p.Category && c.Stock > lowStockThreshold {
+			same = append(same, c)
+		}
+	}
+	gap := func(c store.Product) int64 {
+		if d := c.Price - p.Price; d >= 0 {
+			return d
+		}
+		return p.Price - c.Price
+	}
+	sort.SliceStable(same, func(i, j int) bool {
+		if gap(same[i]) != gap(same[j]) {
+			return gap(same[i]) < gap(same[j])
+		}
+		return same[i].SKU < same[j].SKU
+	})
+	for i := 0; i < len(same) && i < 2; i++ {
+		add(same[i])
+	}
+	return hints
 }
 
 func warrantyOut(t *store.Ticket) map[string]any {
@@ -868,9 +914,9 @@ func (s *Service) AdminTraces(w http.ResponseWriter, req *http.Request) {
 	db := s.store.Pool()
 	cond := ""
 	if onlyFlagged {
+		// Chỉ phiên có lượt vướng Guardrail (bị chặn hoặc phải tự sửa); gần như lượt nào cũng gọi tool nên tool không phải "cờ".
 		cond = ` WHERE EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.id AND m.role = 'assistant' AND (
-			m.trace->'guardrail'->>'passed' = 'false' OR m.trace->'guardrail'->>'retried' = 'true'
-			OR jsonb_array_length(coalesce(m.trace->'tools', '[]'::jsonb)) > 0))`
+			m.trace->'guardrail'->>'passed' = 'false' OR m.trace->'guardrail'->>'retried' = 'true'))`
 	}
 	rows, err := db.Query(ctx, `SELECT s.id, s.stage, s.slots, s.updated_at, c.name, c.phone FROM chat_sessions s
 		LEFT JOIN customers c ON s.customer_id = c.id`+cond+` ORDER BY s.updated_at DESC LIMIT $1`, limit)
@@ -977,10 +1023,10 @@ func (s *Service) AdminTraces(w http.ResponseWriter, req *http.Request) {
 			}
 			turns = append(turns, map[string]any{"turn_id": tid, "user_text": userText, "image_ref": imgRef, "image_url": imgURL,
 				"assistant_text": ser["text"], "tools": chips, "guardrail": guardOut, "artifacts": ser["artifacts"],
-				"latency_ms": ser["latency_ms"], "created_at": ser["created_at"]})
+				"latency_ms": ser["latency_ms"], "model": m.Trace["model"], "created_at": ser["created_at"]})
 			pending = nil
 		}
-		if onlyFlagged && retried == 0 && blocked == 0 && toolTotal == 0 {
+		if onlyFlagged && retried == 0 && blocked == 0 {
 			continue
 		}
 		rev := make([]any, len(turns))
@@ -1038,8 +1084,13 @@ func (s *Service) AdminAssistant(w http.ResponseWriter, req *http.Request) {
 		if needItems {
 			cols += ", items"
 		}
+		paidOnly := "payment_status = 'paid' AND "
+		if q.ByPaymentStatus {
+			// Cần cả đơn chờ thanh toán/chờ rà soát để tách bảng; doanh thu vẫn chỉ tính đơn paid (analytics.revenueOrder).
+			paidOnly = ""
+		}
 		rows, err := db.Query(ctx, "SELECT "+cols+` FROM orders
-			WHERE payment_status = 'paid' AND order_status NOT IN ('cancelled','refund_approved') AND (`+strings.Join(conds, " OR ")+`)`, args...)
+			WHERE `+paidOnly+`order_status NOT IN ('cancelled','refund_approved') AND (`+strings.Join(conds, " OR ")+`)`, args...)
 		if err != nil {
 			s.internalError(w, "assistant orders", err)
 			return

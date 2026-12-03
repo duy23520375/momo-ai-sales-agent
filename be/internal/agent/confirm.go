@@ -546,7 +546,9 @@ var (
 		`thanh toan|giam gia|chiet khau|bien lai|theo doi|tra cuu don|kiem tra don|` +
 		`doi tra|doi san pham|hoan tien|` +
 		`yeu cau bao hanh|gui bao hanh|can bao hanh|bi loi|don hang|ngan sach|` +
-		`duoi|tren muc)\b`)
+		`duoi|tren muc|` +
+		// Báo lỗi/lập phiếu kèm mã SKU hoặc mã đơn là việc hậu mãi, không phải tra cứu sản phẩm.
+		`phieu|loi phan cung|bao loi|bi hong|hu hong|chap chon|liet|khong nhan|khong hoat dong|dh-?\d{3,})\b`)
 	lookupRE = regexp.MustCompile(`\b(thong tin|chi tiet|tu van|ma san pham|xem|tim|gioi thieu|hinh anh|` +
 		`la (?:gi|san pham nao)|co gi|co khong|gia|bao nhieu|con hang|het hang|ton kho|` +
 		`thong so|dac diem|bao hanh)\b`)

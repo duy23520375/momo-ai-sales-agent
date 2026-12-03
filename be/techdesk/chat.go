@@ -69,7 +69,7 @@ func activeSessionLocks() int {
 // receiptOCR port extract_receipt_from_image.
 func (s *Service) receiptOCR(ctx context.Context, imageRef, dataURL string) payments.Extraction {
 	ref := business.PyStrip(imageRef)
-	if s.cfg.LLMModeEffective() == "mock" {
+	if s.cfg.LLMModeEffective() == "mock" || payments.UseSampleExtraction(s.cfg.AllowPaymentSimulation, ref) {
 		return payments.MockExtraction(ref, s.cfg.ShopAccountNo, s.cfg.ShopAccountName)
 	}
 	unreadable := payments.NewExtraction()
@@ -280,7 +280,9 @@ func (s *Service) ChatStream(w http.ResponseWriter, req *http.Request) {
 				UserImageRef: imageRef, LatencyMS: time.Since(started).Milliseconds(), ToolCalls: completed,
 				Guardrail: map[string]any{"passed": true, "violations": []string{}, "retried": false},
 				Artifacts: arts, CustomerID: customerID,
-				Extra: map[string]any{"agent_messages": agent.EncodeMessages(savedMsgs), "tool_records": result.NewRecs},
+				Slots: agent.SessionSlotsPatch(result.NewRecs),
+				Extra: map[string]any{"agent_messages": agent.EncodeMessages(savedMsgs), "tool_records": result.NewRecs,
+					"model": nilIfEmpty(agent.TurnModel(savedMsgs))},
 			}); perr != nil {
 				rlog.Warn("failed to persist interrupted chat turn", "session_id", payload.SessionID, "err", perr)
 			}
@@ -312,7 +314,9 @@ func (s *Service) ChatStream(w http.ResponseWriter, req *http.Request) {
 			SessionID: payload.SessionID, TurnID: turnID, UserText: display, AssistantText: finalText,
 			UserImageRef: imageRef, LatencyMS: time.Since(started).Milliseconds(), ToolCalls: completed,
 			Guardrail: guardPayload, Artifacts: arts, CustomerID: customerID,
-			Extra: map[string]any{"agent_messages": agent.EncodeMessages(result.NewMsgs), "tool_records": result.NewRecs},
+			Slots: agent.SessionSlotsPatch(result.NewRecs),
+			Extra: map[string]any{"agent_messages": agent.EncodeMessages(result.NewMsgs), "tool_records": result.NewRecs,
+				"model": nilIfEmpty(agent.TurnModel(result.NewMsgs))},
 		}); err != nil {
 			rlog.Warn("failed to persist chat turn", "session_id", payload.SessionID, "err", err)
 		}
@@ -359,4 +363,12 @@ func (s *Service) chatHistory(w http.ResponseWriter, req *http.Request, sessionI
 		return
 	}
 	api.WriteJSON(w, http.StatusOK, hist)
+}
+
+// nilIfEmpty lưu null thay vì chuỗi rỗng (vd mock không có tên model).
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }

@@ -214,13 +214,36 @@ func toolSaveCustomerProfile(ctx context.Context, d *Deps, args map[string]any, 
 	} else if b != nil {
 		in.Budget = *b
 	}
+	inChat := strings.TrimSpace(cfg.ChatSessionID) != ""
+	if business.CleanOptStr(in.Phone, 500, false) == "" && cfg.CustomerID != nil && d.Pool != nil {
+		// Khách đã đăng nhập: dùng SĐT của chính tài khoản thay vì hỏi lại.
+		var own string
+		if err := d.Pool.QueryRow(ctx, "SELECT phone FROM customers WHERE id = $1", *cfg.CustomerID).Scan(&own); err == nil && own != "" {
+			in.Phone = &own
+		}
+	}
+	if business.CleanOptStr(in.Phone, 500, false) == "" {
+		// Chưa có SĐT: vẫn ghi nhận thông tin khách vừa khai (vd tên công ty/MST) vào phiên chat, gộp vào hồ sơ khi có SĐT.
+		if inChat {
+			fields, errOut := business.PrepareCustomerFields(in)
+			if errOut != nil {
+				return errOut
+			}
+			if patch := slotsFromUpsert(fields); len(patch) > 0 {
+				return map[string]any{"ok": true, "saved_to": "session", "pending_phone": true, "slots_patch": patch,
+					"message": "Đã ghi nhận thông tin khách vào phiên chat hiện tại. Cần số điện thoại để lưu vào hồ sơ khách hàng; " +
+						"nếu khách muốn lưu hồ sơ/xuất hóa đơn thì xin SĐT."}
+			}
+		}
+	} else if inChat {
+		fillFromSlots(&in, loadSessionSlots(ctx, d, cfg.ChatSessionID))
+	}
 	data, errOut := business.PrepareCustomerUpsert(in)
 	if errOut != nil {
 		return errOut
 	}
 	dbErr := errResult("DB_ERROR", "Không thể lưu hồ sơ khách hàng lúc này, anh/chị vui lòng thử lại sau ạ.")
 	auth := cfg.CustomerID
-	inChat := strings.TrimSpace(cfg.ChatSessionID) != ""
 	name := data.Name
 	if name == "" {
 		name = business.DefaultCustomerName
@@ -315,23 +338,26 @@ func toolSaveCustomerProfile(ctx context.Context, d *Deps, args map[string]any, 
 	}
 	returning := !isNew
 	profile := store.DecodeObject(rProfile)
+	if auth == nil && returning {
+		// Chưa đăng nhập: chỉ biết SĐT không đủ để đọc hồ sơ cũ (tên, công ty, thiết bị, ngân sách, đơn cũ).
+		v := anonymousReturningView(data, rName, rEmail, rType, profile)
+		customer := map[string]any{"id": id, "name": v.Name, "phone": rPhone, "email": v.Email,
+			"customer_type": v.CustomerType, "profile": v.Profile}
+		msg := fmt.Sprintf("SĐT %s đã có hồ sơ khách quen. Phiên chưa đăng nhập nên chỉ ghi nhận thêm thông tin mới; "+
+			"không được đọc lại hay suy đoán dữ liệu cũ của hồ sơ.", rPhone)
+		out := map[string]any{"ok": true, "returning": true, "customer": customer, "past_order_count": 0,
+			"recent_order": nil, "message": msg, "slots_patch": slotsFromUpsert(data)}
+		if len(v.Unchanged) > 0 {
+			out["unchanged_fields"] = v.Unchanged
+			out["message"] = msg + " Các trường " + strings.Join(v.Unchanged, ", ") +
+				" đã có giá trị riêng nên KHÔNG bị thay đổi; tuyệt đối không nói với khách là đã cập nhật các trường này, " +
+				"hãy mời khách đăng nhập để tự sửa."
+		}
+		return out
+	}
 	var outEmail any
 	if rEmail != nil {
 		outEmail = *rEmail
-	}
-	if auth == nil && returning {
-		for _, k := range []string{"address", "tax_id"} {
-			v, ok := data.ProfilePatch[k]
-			if !ok || profile[k] != v {
-				delete(profile, k)
-			}
-		}
-		if inChat {
-			if data.Email == "" || rEmail == nil || *rEmail != data.Email {
-				outEmail = nil
-			}
-			recent = nil
-		}
 	}
 	customer := map[string]any{"id": id, "name": rName, "phone": rPhone, "email": outEmail, "customer_type": rType, "profile": profile}
 	msg := fmt.Sprintf("Đã lưu hồ sơ khách hàng mới %s (%s).", rName, rPhone)
@@ -339,7 +365,60 @@ func toolSaveCustomerProfile(ctx context.Context, d *Deps, args map[string]any, 
 		msg = fmt.Sprintf("Đã nhận diện khách quen %s (%s) và cập nhật hồ sơ.", rName, rPhone)
 	}
 	return map[string]any{"ok": true, "returning": returning, "customer": customer, "past_order_count": pastCount,
-		"recent_order": recent, "message": msg}
+		"recent_order": recent, "message": msg, "slots_patch": slotsFromUpsert(data)}
+}
+
+// sameJSON so sánh 2 giá trị hồ sơ theo dạng JSON (số đọc từ DB có thể là float64 hoặc json.Number).
+func sameJSON(a, b any) bool {
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	return errA == nil && errB == nil && string(ja) == string(jb)
+}
+
+// anonView là phần hồ sơ khách quen được phép trả cho phiên chưa đăng nhập.
+type anonView struct {
+	Name         string
+	Email        any
+	CustomerType any
+	Profile      map[string]any
+	Unchanged    []string // trường khách yêu cầu đổi nhưng hồ sơ giữ giá trị cũ
+}
+
+// anonymousReturningView chỉ phản hồi lại thông tin người đang chat vừa cung cấp (và khớp hồ sơ),
+// không bao giờ lộ giá trị cũ đã lưu.
+func anonymousReturningView(data *business.CustomerUpsert, storedName string, storedEmail *string, storedType string,
+	stored map[string]any) anonView {
+	v := anonView{Name: business.DefaultCustomerName, Profile: map[string]any{}}
+	if data.Name != "" {
+		v.Name = data.Name
+		if storedName != data.Name && storedName != business.DefaultCustomerName {
+			v.Unchanged = append(v.Unchanged, "name")
+		}
+	}
+	if data.Email != "" {
+		if storedEmail != nil && *storedEmail == data.Email {
+			v.Email = data.Email
+		} else if storedEmail != nil {
+			v.Unchanged = append(v.Unchanged, "email")
+		}
+	}
+	if data.CustomerType != "" && data.CustomerType == storedType {
+		v.CustomerType = data.CustomerType
+	}
+	keys := make([]string, 0, len(data.ProfilePatch))
+	for k := range data.ProfilePatch {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		want := data.ProfilePatch[k]
+		if old, ok := stored[k]; ok && sameJSON(old, want) {
+			v.Profile[k] = want
+		} else if ok {
+			v.Unchanged = append(v.Unchanged, k)
+		}
+	}
+	return v
 }
 
 var errAccountProtected = errors.New("account protected")

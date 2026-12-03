@@ -198,7 +198,12 @@ func Truthy(v any) bool {
 		return x != 0
 	case int64:
 		return x != 0
+	case int:
+		return x != 0
 	case []any:
+		return len(x) > 0
+	case []string:
+		// Quote.Warnings là []string{} khi không có cảnh báo; thiếu nhánh này thì giỏ nháp hợp lệ bị coi là có lỗi.
 		return len(x) > 0
 	case map[string]any:
 		return len(x) > 0
